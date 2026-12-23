@@ -1,0 +1,12 @@
+<article class="post-detail">
+  <h2>{{.Post.Title}}</h2>
+  {{if .Post.Author}}
+  <p class="author">By {{.Post.Author.Name}}</p>
+  {{end}}
+  <div class="body">{{.Post.Body}}</div>
+  {{if .Post.Tags}}
+  <ul class="tags">
+    {{range .Post.Tags}}<li>#{{.Name}}</li>{{end}}
+  </ul>
+  {{end}}
+</article>

@@ -1,0 +1,275 @@
+package forest
+
+import (
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+	"net/http"
+	"reflect"
+	"strconv"
+	"strings"
+)
+
+type typedRouteHandler struct {
+	fn  HandlerFunc
+	req reflect.Type
+	res reflect.Type
+}
+
+func (t typedRouteHandler) toHandlerFunc() HandlerFunc { return t.fn }
+func (t typedRouteHandler) reqType() reflect.Type      { return t.req }
+func (t typedRouteHandler) resType() reflect.Type      { return t.res }
+
+// Handle wraps a typed NestJS/Fastify-style handler func(*Ctx, Req) (Res, error).
+//
+// It automatically:
+//  1. Binds path:"...", query:"...", header:"...", and JSON body fields into Req
+//  2. Runs active Pipes on the bound Req
+//  3. Validates Req via `validate:"..."` struct tags and Validatable.Validate()
+//  4. Invokes fn(ctx, req)
+//  5. Writes Res as JSON (201 Created for POST, 200 OK otherwise) unless already written
+//  6. Registers Req and Res types for automatic OpenAPI 3.1 schema generation
+func Handle[Req any, Res any](fn func(ctx *Ctx, req Req) (Res, error)) RouteHandler {
+	reqT := TypeOf[Req]()
+	resT := TypeOf[Res]()
+	return typedRouteHandler{
+		req: reqT,
+		res: resT,
+		fn: func(ctx *Ctx) error {
+			var req Req
+			if err := bindRequest(ctx, &req); err != nil {
+				return err
+			}
+			// Run registered pipes
+			var val any = req
+			for _, p := range ctx.pipes {
+				var err error
+				val, err = p.Transform(ctx, val)
+				if err != nil {
+					return err
+				}
+			}
+			if typed, ok := val.(Req); ok {
+				req = typed
+			}
+			if err := Validate(&req); err != nil {
+				return err
+			}
+
+			res, err := fn(ctx, req)
+			if err != nil {
+				return err
+			}
+			if ctx.Written() {
+				return nil
+			}
+			status := http.StatusOK
+			if ctx.Method() == http.MethodPost {
+				status = http.StatusCreated
+			}
+			return ctx.JSON(status, res)
+		},
+	}
+}
+
+// HandleNoBody wraps a typed handler that takes no DTO input: func(*Ctx) (Res, error).
+func HandleNoBody[Res any](fn func(ctx *Ctx) (Res, error)) RouteHandler {
+	resT := TypeOf[Res]()
+	return typedRouteHandler{
+		res: resT,
+		fn: func(ctx *Ctx) error {
+			res, err := fn(ctx)
+			if err != nil {
+				return err
+			}
+			if ctx.Written() {
+				return nil
+			}
+			return ctx.JSON(http.StatusOK, res)
+		},
+	}
+}
+
+// HandleVoid wraps a typed handler that accepts Req and returns only an error
+// (defaults to 204 No Content on nil error unless the handler wrote a response).
+func HandleVoid[Req any](fn func(ctx *Ctx, req Req) error) RouteHandler {
+	reqT := TypeOf[Req]()
+	return typedRouteHandler{
+		req: reqT,
+		fn: func(ctx *Ctx) error {
+			var req Req
+			if err := bindRequest(ctx, &req); err != nil {
+				return err
+			}
+			var val any = req
+			for _, p := range ctx.pipes {
+				var err error
+				val, err = p.Transform(ctx, val)
+				if err != nil {
+					return err
+				}
+			}
+			if typed, ok := val.(Req); ok {
+				req = typed
+			}
+			if err := Validate(&req); err != nil {
+				return err
+			}
+			if err := fn(ctx, req); err != nil {
+				return err
+			}
+			if !ctx.Written() {
+				return ctx.NoContent()
+			}
+			return nil
+		},
+	}
+}
+
+// bindRequest decodes JSON body (when present and applicable) and populates
+// path, query, and header tagged fields into dst.
+func bindRequest(ctx *Ctx, dst any) error {
+	rv := reflect.ValueOf(dst)
+	if rv.Kind() != reflect.Pointer || rv.IsNil() {
+		return nil
+	}
+	elem := rv.Elem()
+	if elem.Kind() != reflect.Struct {
+		return nil
+	}
+
+	// Decode JSON body if the request has a body and the struct has JSON-bindable fields.
+	if hasJSONFields(elem.Type()) && ctx.req.Body != nil && ctx.Method() != http.MethodGet && ctx.Method() != http.MethodHead {
+		if ctx.req.ContentLength != 0 || strings.Contains(ctx.Header("Content-Type"), "application/json") {
+			dec := json.NewDecoder(ctx.req.Body)
+			if err := dec.Decode(dst); err != nil && !errors.Is(err, io.EOF) {
+				return BadRequest("invalid JSON body: %v", err)
+			}
+		}
+	}
+
+	// Bind path, query, and header fields
+	return bindStructTags(ctx, elem)
+}
+
+func hasJSONFields(rt reflect.Type) bool {
+	for i := 0; i < rt.NumField(); i++ {
+		sf := rt.Field(i)
+		if !sf.IsExported() {
+			continue
+		}
+		if sf.Tag.Get("path") != "" || sf.Tag.Get("query") != "" || sf.Tag.Get("header") != "" {
+			continue
+		}
+		if sf.Tag.Get("json") == "-" {
+			continue
+		}
+		return true
+	}
+	return false
+}
+
+func bindStructTags(ctx *Ctx, elem reflect.Value) error {
+	rt := elem.Type()
+	queryVals := ctx.req.URL.Query()
+	for i := 0; i < rt.NumField(); i++ {
+		sf := rt.Field(i)
+		if !sf.IsExported() {
+			continue
+		}
+		fv := elem.Field(i)
+		if sf.Anonymous && fv.Kind() == reflect.Struct {
+			if err := bindStructTags(ctx, fv); err != nil {
+				return err
+			}
+			continue
+		}
+
+		var raw string
+		var found bool
+		var source string
+
+		if name := sf.Tag.Get("path"); name != "" && name != "-" {
+			raw = ctx.Param(name)
+			found = raw != ""
+			source = "path parameter " + name
+		} else if name := sf.Tag.Get("query"); name != "" && name != "-" {
+			if vals, ok := queryVals[name]; ok && len(vals) > 0 {
+				raw = vals[0]
+				found = true
+			} else if def := sf.Tag.Get("default"); def != "" {
+				raw = def
+				found = true
+			}
+			source = "query parameter " + name
+		} else if name := sf.Tag.Get("header"); name != "" && name != "-" {
+			raw = ctx.Header(name)
+			found = raw != ""
+			source = "header " + name
+		}
+
+		if !found {
+			continue
+		}
+		if err := setFieldFromString(fv, raw); err != nil {
+			return BadRequest("invalid %s: %v", source, err)
+		}
+	}
+	return nil
+}
+
+func setFieldFromString(fv reflect.Value, raw string) error {
+	if fv.Kind() == reflect.Pointer {
+		ptr := reflect.New(fv.Type().Elem())
+		if err := setFieldFromString(ptr.Elem(), raw); err != nil {
+			return err
+		}
+		fv.Set(ptr)
+		return nil
+	}
+	switch fv.Kind() {
+	case reflect.String:
+		fv.SetString(raw)
+	case reflect.Int, reflect.Int8, reflect.Int16, reflect.Int32, reflect.Int64:
+		n, err := strconv.ParseInt(raw, 10, fv.Type().Bits())
+		if err != nil {
+			return err
+		}
+		fv.SetInt(n)
+	case reflect.Uint, reflect.Uint8, reflect.Uint16, reflect.Uint32, reflect.Uint64:
+		n, err := strconv.ParseUint(raw, 10, fv.Type().Bits())
+		if err != nil {
+			return err
+		}
+		fv.SetUint(n)
+	case reflect.Float32, reflect.Float64:
+		n, err := strconv.ParseFloat(raw, fv.Type().Bits())
+		if err != nil {
+			return err
+		}
+		fv.SetFloat(n)
+	case reflect.Bool:
+		b, err := strconv.ParseBool(raw)
+		if err != nil {
+			return err
+		}
+		fv.SetBool(b)
+	case reflect.Slice:
+		if fv.Type().Elem().Kind() == reflect.String {
+			parts := strings.Split(raw, ",")
+			out := make([]string, 0, len(parts))
+			for _, p := range parts {
+				if trimmed := strings.TrimSpace(p); trimmed != "" {
+					out = append(out, trimmed)
+				}
+			}
+			fv.Set(reflect.ValueOf(out))
+			return nil
+		}
+		return fmt.Errorf("unsupported slice element type %v", fv.Type().Elem())
+	default:
+		return fmt.Errorf("unsupported field type %v", fv.Type())
+	}
+	return nil
+}

@@ -1,0 +1,11 @@
+<section class="post-list">
+  <h2>Published Posts</h2>
+  {{range .Posts}}
+  <article>
+    <h3><a href="/blog/{{.Slug}}">{{.Title}}</a></h3>
+    <p>{{.Body}}</p>
+  </article>
+  {{else}}
+  <p>No published posts yet.</p>
+  {{end}}
+</section>

@@ -1,0 +1,26 @@
+# Binaries & build outputs
+bin/
+dist/
+*.exe
+*.exe~
+*.dll
+*.so
+*.dylib
+*.test
+*.out
+coverage.html
+
+# Local reference clone (not part of the Forest git repo)
+reference/
+
+# Environment & local state
+.env
+.env.local
+.forest/
+*.log
+
+# OS & editor files
+.DS_Store
+.idea/
+.vscode/
+*.swp

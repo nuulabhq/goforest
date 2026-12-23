@@ -1,0 +1,16 @@
+# Keep container images lean: exclude examples, docs, reference repos, and local state
+.git/
+.github/
+.forest/
+examples/
+reference/
+docs/
+assets/
+bin/
+dist/
+*_test.go
+*.md
+*.log
+.env
+.env.*
+.DS_Store

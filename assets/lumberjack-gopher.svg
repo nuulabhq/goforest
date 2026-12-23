@@ -1,0 +1,82 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" width="256" height="256" role="img" aria-label="Forest Lumberjack Gopher Mascot">
+  <defs>
+    <pattern id="plaid" width="16" height="16" patternUnits="userSpaceOnUse">
+      <rect width="16" height="16" fill="#C82333"/>
+      <rect x="0" y="0" width="8" height="16" fill="#991B1B" opacity="0.65"/>
+      <rect x="0" y="0" width="16" height="8" fill="#1F2937" opacity="0.45"/>
+      <rect x="0" y="0" width="8" height="8" fill="#111827" opacity="0.72"/>
+    </pattern>
+  </defs>
+
+  <!-- Subtle forest badge backdrop -->
+  <circle cx="128" cy="132" r="108" fill="#ECFDF5" stroke="#065F46" stroke-width="5"/>
+
+  <!-- Background pine trees -->
+  <g fill="#10B981" opacity="0.35">
+    <polygon points="56,176 74,132 92,176"/>
+    <polygon points="168,176 186,126 204,176"/>
+  </g>
+
+  <!-- Lumberjack Axe behind right shoulder -->
+  <g transform="rotate(24 182 145)">
+    <rect x="176" y="72" width="11" height="128" rx="5" fill="#B45309" stroke="#1E293B" stroke-width="4"/>
+    <path d="M177,80 L216,66 C222,82 222,100 216,114 L177,104 Z" fill="#CBD5E1" stroke="#1E293B" stroke-width="4" stroke-linejoin="round"/>
+    <path d="M208,69 C215,83 215,99 208,112" fill="none" stroke="#F8FAFC" stroke-width="3" stroke-linecap="round"/>
+  </g>
+
+  <!-- Gopher Ears -->
+  <circle cx="80" cy="86" r="14" fill="#38BDF8" stroke="#1E293B" stroke-width="4"/>
+  <circle cx="80" cy="86" r="6" fill="#0284C7"/>
+  <circle cx="164" cy="86" r="14" fill="#38BDF8" stroke="#1E293B" stroke-width="4"/>
+  <circle cx="164" cy="86" r="6" fill="#0284C7"/>
+
+  <!-- Gopher Head & Body -->
+  <path d="M72,112 C72,68 172,68 172,112 L176,196 C176,220 68,220 68,196 Z" fill="#38BDF8" stroke="#1E293B" stroke-width="4.5" stroke-linejoin="round"/>
+
+  <!-- Red & Black Buffalo Plaid Flannel Shirt -->
+  <path d="M69,142 L175,142 L176,196 C176,216 68,216 68,196 Z" fill="url(#plaid)" stroke="#1E293B" stroke-width="4.5" stroke-linejoin="round"/>
+
+  <!-- Shirt Collar -->
+  <polygon points="104,142 122,158 114,142" fill="#DC2626" stroke="#1E293B" stroke-width="3" stroke-linejoin="round"/>
+  <polygon points="140,142 122,158 130,142" fill="#DC2626" stroke="#1E293B" stroke-width="3" stroke-linejoin="round"/>
+
+  <!-- Suspenders -->
+  <rect x="88" y="142" width="10" height="68" rx="3" fill="#78350F" stroke="#1E293B" stroke-width="3"/>
+  <rect x="146" y="142" width="10" height="68" rx="3" fill="#78350F" stroke="#1E293B" stroke-width="3"/>
+  <circle cx="93" cy="196" r="3" fill="#FBBF24"/>
+  <circle cx="151" cy="196" r="3" fill="#FBBF24"/>
+
+  <!-- Forest Green Knit Beanie (Toque) -->
+  <path d="M75,86 C78,44 166,44 169,86 Z" fill="#059669" stroke="#1E293B" stroke-width="4.5" stroke-linejoin="round"/>
+  <circle cx="122" cy="46" r="11" fill="#047857" stroke="#1E293B" stroke-width="4"/>
+  <!-- Beanie Cuff -->
+  <rect x="69" y="76" width="106" height="20" rx="9" fill="#047857" stroke="#1E293B" stroke-width="4"/>
+  <line x1="88" y1="78" x2="88" y2="94" stroke="#064E3B" stroke-width="3" stroke-linecap="round"/>
+  <line x1="105" y1="78" x2="105" y2="94" stroke="#064E3B" stroke-width="3" stroke-linecap="round"/>
+  <line x1="122" y1="78" x2="122" y2="94" stroke="#064E3B" stroke-width="3" stroke-linecap="round"/>
+  <line x1="139" y1="78" x2="139" y2="94" stroke="#064E3B" stroke-width="3" stroke-linecap="round"/>
+  <line x1="156" y1="78" x2="156" y2="94" stroke="#064E3B" stroke-width="3" stroke-linecap="round"/>
+
+  <!-- Gopher Eyes -->
+  <circle cx="101" cy="112" r="14" fill="#FFFFFF" stroke="#1E293B" stroke-width="3.5"/>
+  <circle cx="143" cy="112" r="14" fill="#FFFFFF" stroke="#1E293B" stroke-width="3.5"/>
+  <circle cx="105" cy="112" r="5.5" fill="#0F172A"/>
+  <circle cx="139" cy="112" r="5.5" fill="#0F172A"/>
+  <circle cx="107" cy="109" r="2" fill="#FFFFFF"/>
+  <circle cx="141" cy="109" r="2" fill="#FFFFFF"/>
+
+  <!-- Snout, Nose & Buck Teeth -->
+  <ellipse cx="122" cy="129" rx="18" ry="11" fill="#FDE68A" stroke="#1E293B" stroke-width="3"/>
+  <ellipse cx="122" cy="124" rx="8" ry="5" fill="#1E293B"/>
+  <!-- Cute Buck Teeth -->
+  <rect x="115" y="135" width="7" height="10" rx="2" fill="#FFFFFF" stroke="#1E293B" stroke-width="2.5"/>
+  <rect x="122" y="135" width="7" height="10" rx="2" fill="#FFFFFF" stroke="#1E293B" stroke-width="2.5"/>
+
+  <!-- Paws -->
+  <ellipse cx="68" cy="170" rx="12" ry="9" fill="#FDE68A" stroke="#1E293B" stroke-width="3.5" transform="rotate(-18 68 170)"/>
+  <ellipse cx="176" cy="166" rx="12" ry="9" fill="#FDE68A" stroke="#1E293B" stroke-width="3.5" transform="rotate(18 176 166)"/>
+
+  <!-- Boots -->
+  <ellipse cx="96" cy="214" rx="17" ry="10" fill="#78350F" stroke="#1E293B" stroke-width="3.5"/>
+  <ellipse cx="148" cy="214" rx="17" ry="10" fill="#78350F" stroke="#1E293B" stroke-width="3.5"/>
+</svg>
