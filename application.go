@@ -19,6 +19,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"syscall"
 	"time"
 )
 
@@ -864,6 +865,77 @@ func HTTPPingHealthCheck(name, targetURL string, timeout ...time.Duration) Healt
 			_ = resp.Body.Close()
 			if resp.StatusCode >= 400 {
 				return fmt.Errorf("upstream %s returned HTTP %d", targetURL, resp.StatusCode)
+			}
+			return nil
+		},
+	}
+}
+
+// DBHealthCheck verifies a database connection pool (*sql.DB or any type
+// implementing PingContext(context.Context) error) is reachable within timeout.
+func DBHealthCheck(name string, db interface{ PingContext(context.Context) error }, timeout ...time.Duration) HealthIndicator {
+	if name == "" {
+		name = "database"
+	}
+	to := 2 * time.Second
+	if len(timeout) > 0 && timeout[0] > 0 {
+		to = timeout[0]
+	}
+	return HealthIndicator{
+		Name: name,
+		Check: func(ctx context.Context) error {
+			if db == nil {
+				return fmt.Errorf("database handle is nil")
+			}
+			pctx, cancel := context.WithTimeout(ctx, to)
+			defer cancel()
+			return db.PingContext(pctx)
+		},
+	}
+}
+
+// PingHealthCheck verifies any dependency implementing Ping(context.Context) error
+// (such as Redis, cache stores, or microservices) is reachable within timeout.
+func PingHealthCheck(name string, pinger interface{ Ping(context.Context) error }, timeout ...time.Duration) HealthIndicator {
+	if name == "" {
+		name = "dependency"
+	}
+	to := 2 * time.Second
+	if len(timeout) > 0 && timeout[0] > 0 {
+		to = timeout[0]
+	}
+	return HealthIndicator{
+		Name: name,
+		Check: func(ctx context.Context) error {
+			if pinger == nil {
+				return fmt.Errorf("pinger is nil")
+			}
+			pctx, cancel := context.WithTimeout(ctx, to)
+			defer cancel()
+			return pinger.Ping(pctx)
+		},
+	}
+}
+
+// DiskHealthCheck verifies the filesystem containing dirPath has at least
+// minFreeBytes available (NestJS Terminus DiskHealthIndicator equivalent).
+func DiskHealthCheck(name, dirPath string, minFreeBytes uint64) HealthIndicator {
+	if name == "" {
+		name = "disk"
+	}
+	if dirPath == "" {
+		dirPath = "/"
+	}
+	return HealthIndicator{
+		Name: name,
+		Check: func(_ context.Context) error {
+			var stat syscall.Statfs_t
+			if err := syscall.Statfs(dirPath, &stat); err != nil {
+				return fmt.Errorf("statfs %s: %w", dirPath, err)
+			}
+			avail := uint64(stat.Bavail) * uint64(stat.Bsize)
+			if minFreeBytes > 0 && avail < minFreeBytes {
+				return fmt.Errorf("available disk %d bytes on %s below minimum %d bytes", avail, dirPath, minFreeBytes)
 			}
 			return nil
 		},

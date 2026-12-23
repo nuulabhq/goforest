@@ -87,6 +87,37 @@ func NewCtx(w http.ResponseWriter, r *http.Request, container ...*Container) *Ct
 	return newCtx(w, r, root)
 }
 
+// CloneWith returns an isolated copy of c backed by w and r (preserving route
+// params, locals, pipes, routePath, and container) so background attempts such
+// as timeouts, retries, or hedging can execute without racing on c's ResponseWriter.
+func (c *Ctx) CloneWith(w http.ResponseWriter, r *http.Request) *Ctx {
+	if r == nil {
+		r = c.req
+	}
+	clone := &Ctx{
+		req:       r,
+		res:       &responseWriter{ResponseWriter: w, status: http.StatusOK},
+		container: c.container,
+		pipes:     c.pipes,
+		routePath: c.routePath,
+	}
+	if len(c.params) > 0 {
+		clone.params = make(map[string]string, len(c.params))
+		for k, v := range c.params {
+			clone.params[k] = v
+		}
+	}
+	c.localsMu.RLock()
+	if len(c.locals) > 0 {
+		clone.locals = make(map[string]any, len(c.locals))
+		for k, v := range c.locals {
+			clone.locals[k] = v
+		}
+	}
+	c.localsMu.RUnlock()
+	return clone
+}
+
 // Request returns the underlying *http.Request.
 func (c *Ctx) Request() *http.Request { return c.req }
 

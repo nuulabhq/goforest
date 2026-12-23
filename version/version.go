@@ -7,11 +7,11 @@ import (
 )
 
 // Release is the semantic version this source tree is being developed as.
-const Release = "0.2.0"
+const Release = "0.3.0"
 
 // Version can be stamped at build time via:
 //
-//	go build -ldflags "-X github.com/nuulabhq/goforest/version.Version=v0.2.0"
+//	go build -ldflags "-X github.com/nuulabhq/goforest/version.Version=v0.3.0"
 var Version = ""
 
 // Commit is optionally stamped at build time.

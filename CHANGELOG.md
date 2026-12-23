@@ -2,6 +2,24 @@
 
 All notable changes to **Forest** (`github.com/nuulabhq/goforest`) are documented in this file.
 
+## [v0.3.0] — 2026-12-23
+
+Complete NestJS **Reliability** suite (`@nestjs/resilience`, `@nestjs/idempotency`, `@nestjs/outbox`, `@nestjs/locks`, Terminus zero-downtime health checks), **Standalone Applications** (`CreateApplicationContext`, `ModuleRef`, `LazyModuleLoader`), and **Observe MCP** diagnostic tools.
+
+### Standalone Applications, DI & Health Checks (`forest`)
+- **Headless Standalone Contexts (`standalone.go`)**: `forest.CreateApplicationContext`, `forest.WithStandalone(true)`, `app.RunStandalone(ctx)`, and `app.RunStandaloneSignals()` for CLI tasks, CRON workers, and serverless handlers without HTTP listeners.
+- **ModuleRef & Strict Module Selection**: `app.Select(moduleName)`, `forest.GetFrom[T](ref, strict)` (enforcing module-owned provider boundaries), `forest.ResolveScopedFrom[T]` (request/transient scoping outside HTTP), and `forest.CreateFrom[T]` (dynamic DI instantiation).
+- **LazyModuleLoader**: Auto-registered `*forest.LazyModuleLoader` with `Load(ctx, func() *Module)` for on-demand module initialization after startup.
+- **Full Shutdown Lifecycle & Readiness**: Added `OnAppShutdown(ctx, signal)` interface + `Module.OnAppShutdown`, `app.CloseWithSignal`, automatic `503 {"status":"shutting_down"}` readiness flip during graceful shutdown, and built-in `DBHealthCheck`, `PingHealthCheck`, and `DiskHealthCheck` indicators.
+- **Context Isolation**: `Ctx.CloneWith(w, r)` for race-free timeout/retry/hedged HTTP execution.
+
+### Reliability Packages (`resilience/`, `idempotency/`, `outbox/`, `lock/`, `observe/`)
+- **`resilience/`**: Composable `Policy` & `Execute[T]` / `ExecuteWithFallback[T]` combining **Timeout**, **Retry** (exponential backoff + jitter), **CircuitBreaker** (Closed/Open/Half-Open with count & failure-ratio thresholds), **Bulkhead** (concurrency + bounded queue), **Fallback**, and speculative **Hedging**; named DI `Registry` (`resilience.Module`); race-free HTTP `Interceptor` & `PresetInterceptor` mapping Timeout → `504`, Open Circuit → `503` + `Retry-After`, and Bulkhead → `503`.
+- **`idempotency/`**: IETF `Idempotency-Key` HTTP `Interceptor` & cross-transport `Once[T]` (for GraphQL mutations & message handlers) with atomic in-flight lock (`409 Conflict`), SHA-256 request payload fingerprinting (`422` on mismatch), `Idempotent-Replayed: true` replay, optional AES-256-GCM receipt encryption at rest, and `MemoryStore`, `RedisStore`, and `SQLStore`.
+- **`outbox/`**: Transactional Outbox (`SQLStore.EnqueueTx` / `EnqueueExec` + PostgreSQL `FOR UPDATE SKIP LOCKED` & SQLite/Memory stores), background `Relay` worker with exponential backoff, Dead-Letter Queue (`ListDead` / `ReplayDead`), `outbox.Module`, and Idempotent Consumer `Inbox` (`MemoryInboxStore` / `SQLInboxStore`).
+- **`lock/`**: Unified distributed lock `Manager` (`lock.Module`) with crypto-random owner tokens, monotonic **fencing tokens**, background **auto-renewal watchdog** with lease-loss context cancellation (`ErrLeaseLost`), `OnOneInstance` & `WithoutOverlapping` scheduled job wrappers, HTTP `lock.Interceptor`, and `MemoryStore`, `RedisStore` (Lua `SET NX PX` + `INCR`), `SQLStore`, and `PostgresAdvisoryStore` (`pg_try_advisory_lock`). Also upgraded `queue/lock.go` to crypto-random owner tokens.
+- **`observe/mcp.go`**: `observe.RegisterMCPTools(srv, collector, app)` exposing `observe_analytics`, `observe_operation`, `observe_trace`, `observe_errors`, and `observe_graph` MCP tools for AI-assisted production debugging.
+
 ## [v0.2.0] — 2026-12-23
 
 Full `@nestjs/mcp` and `@nestjs/ai` parity release — closing every MCP and AI SDK enterprise gap with zero extra dependencies.

@@ -28,6 +28,12 @@ type OnModuleDestroy interface {
 	OnModuleDestroy(ctx context.Context) error
 }
 
+// OnAppShutdown is invoked at the very end of graceful shutdown after all
+// connections have closed and OnModuleDestroy hooks have completed.
+type OnAppShutdown interface {
+	OnAppShutdown(ctx context.Context, signal string) error
+}
+
 // Controller registers HTTP routes on a Router (NestJS Controller equivalent).
 type Controller interface {
 	Routes(r *Router)
@@ -59,10 +65,11 @@ type Module struct {
 	exports     []reflect.Type
 	pipeline    pipelineConfig
 
-	onInit      []func(ctx context.Context, c *Container) error
-	onBootstrap []func(ctx context.Context, c *Container) error
-	onShutdown  []func(ctx context.Context, c *Container) error
-	onDestroy   []func(ctx context.Context, c *Container) error
+	onInit        []func(ctx context.Context, c *Container) error
+	onBootstrap   []func(ctx context.Context, c *Container) error
+	onShutdown    []func(ctx context.Context, c *Container) error
+	onDestroy     []func(ctx context.Context, c *Container) error
+	onAppShutdown []func(ctx context.Context, c *Container, signal string) error
 }
 
 // NewModule creates a new named Forest Module.
@@ -173,6 +180,13 @@ func (m *Module) OnShutdown(fn func(ctx context.Context, c *Container) error) *M
 // OnDestroy registers a cleanup hook run during shutdown in reverse module order.
 func (m *Module) OnDestroy(fn func(ctx context.Context, c *Container) error) *Module {
 	m.onDestroy = append(m.onDestroy, fn)
+	return m
+}
+
+// OnAppShutdown registers a final shutdown hook run after connections close and
+// OnDestroy hooks complete, receiving the termination signal name if any.
+func (m *Module) OnAppShutdown(fn func(ctx context.Context, c *Container, signal string) error) *Module {
+	m.onAppShutdown = append(m.onAppShutdown, fn)
 	return m
 }
 

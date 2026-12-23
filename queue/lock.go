@@ -3,6 +3,8 @@ package queue
 
 import (
 	"context"
+	"crypto/rand"
+	"encoding/hex"
 	"errors"
 	"fmt"
 	"time"
@@ -39,7 +41,9 @@ func NewDistributedLock(client *redis.Client) *DistributedLock {
 // Acquire attempts to acquire a lock.
 func (dl *DistributedLock) Acquire(ctx context.Context, key string, ttl time.Duration) (*Lock, error) {
 	lockKey := dl.keyPrefix + key
-	value := fmt.Sprintf("%d", time.Now().UnixNano())
+	var tok [16]byte
+	_, _ = rand.Read(tok[:])
+	value := hex.EncodeToString(tok[:])
 
 	// Use SET NX (only set if not exists)
 	ok, err := dl.client.SetNX(ctx, lockKey, value, ttl).Result()

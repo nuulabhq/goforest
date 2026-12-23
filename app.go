@@ -18,6 +18,7 @@ import (
 	"reflect"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"syscall"
 	"time"
 
@@ -122,21 +123,25 @@ type App struct {
 	views           *ViewEngine
 	versioning      *VersioningConfig
 	debugErrors     bool
+	standalone      bool
 	readTimeout     time.Duration
 	shutdownTimeout time.Duration
 
 	rootModules []*Module
 	orderedMods []*Module
+	moduleRefs  map[string]*ModuleRef
+	lazyLoader  *LazyModuleLoader
 	container   *Container
 	tree        *routeTree
 	pipeline    pipelineConfig
 	server      *http.Server
 	startedAt   time.Time
 
-	mu          sync.Mutex
-	initialized bool
+	mu           sync.Mutex
+	initialized  bool
 	bootstrapped bool
-	closed      bool
+	closed       bool
+	shuttingDown atomic.Bool
 }
 
 // New creates a new Forest App with the given root modules and options.
@@ -149,9 +154,11 @@ func New(rootModules []*Module, opts ...Option) *App {
 		readTimeout:     15 * time.Second,
 		shutdownTimeout: 15 * time.Second,
 		rootModules:     rootModules,
+		moduleRefs:      make(map[string]*ModuleRef),
 		container:       NewContainer(),
 		tree:            newRouteTree(),
 	}
+	app.lazyLoader = &LazyModuleLoader{app: app}
 	for _, opt := range opts {
 		if opt != nil {
 			opt(app)
@@ -237,6 +244,12 @@ func (a *App) Init(ctx context.Context) error {
 	if a.views != nil && !Has[*ViewEngine](a.container) {
 		a.container.Register(Value(a.views))
 	}
+	if !Has[*ModuleRef](a.container) {
+		a.container.Register(Value(&ModuleRef{app: a, container: a.container}))
+	}
+	if !Has[*LazyModuleLoader](a.container) {
+		a.container.Register(Value(a.lazyLoader))
+	}
 
 	// 1. Flatten modules in dependency order (imports before importers)
 	ordered, err := flattenModules(a.rootModules)
@@ -246,11 +259,22 @@ func (a *App) Init(ctx context.Context) error {
 	a.orderedMods = ordered
 
 	// 2. Register all module providers (skipping any types overridden prior to Init)
+	// and record per-module provider ownership for App.Select(name) strict lookups.
 	for _, mod := range ordered {
+		owned := make(map[reflect.Type]bool, len(mod.providers))
 		for _, p := range mod.providers {
-			if p.provides != nil && !a.container.hasType(p.provides) {
-				a.container.Register(p)
+			if p.provides != nil {
+				owned[p.provides] = true
+				if !a.container.hasType(p.provides) {
+					a.container.Register(p)
+				}
 			}
+		}
+		a.moduleRefs[mod.name] = &ModuleRef{
+			app:        a,
+			moduleName: mod.name,
+			container:  a.container,
+			owned:      owned,
 		}
 	}
 
@@ -259,98 +283,100 @@ func (a *App) Init(ctx context.Context) error {
 		return fmt.Errorf("forest: DI initialization failed: %w", err)
 	}
 
-	// 4. Construct and mount all controllers from every module
-	for _, mod := range ordered {
-		modPrefix := mod.prefix
-		if !mod.skipGlobalPrefix {
-			modPrefix = joinPath(a.globalPrefix, mod.prefix)
-		}
-		for _, rawCtrl := range mod.controllers {
-			ctrl, err := a.instantiateController(rawCtrl)
-			if err != nil {
-				return fmt.Errorf("forest: module %q controller init failed: %w", mod.name, err)
+	if !a.standalone {
+		// 4. Construct and mount all controllers from every module
+		for _, mod := range ordered {
+			modPrefix := mod.prefix
+			if !mod.skipGlobalPrefix {
+				modPrefix = joinPath(a.globalPrefix, mod.prefix)
 			}
-			ctrlPrefix := modPrefix
-			if pc, ok := ctrl.(PrefixedController); ok {
-				ctrlPrefix = joinPath(ctrlPrefix, pc.Prefix())
-			}
-			router := &Router{
-				tree:             a.tree,
-				prefix:           ctrlPrefix,
-				moduleName:       mod.name,
-				tags:             nonEmptySlice(mod.name),
-				skipGlobalPrefix: mod.skipGlobalPrefix,
-				pipeline:         mod.pipeline.clone(),
-			}
-			ctrl.Routes(router)
-		}
-	}
-
-	// 5. Built-in health & OpenAPI routes
-	if a.healthEnabled {
-		a.mountHealthRoutes()
-	}
-	if a.openAPICfg != nil {
-		a.mountOpenAPIRoutes()
-	}
-
-	// 5b. Apply API versioning (URI / Header / MediaType / Custom + multi-version + VersionNeutral)
-	if a.versioning != nil {
-		if a.versioning.Type == VersionURI {
-			expanded := make([]*routeEntry, 0, len(a.tree.routes))
-			gp := strings.TrimRight(a.globalPrefix, "/")
-			if gp != "" && !strings.HasPrefix(gp, "/") {
-				gp = "/" + gp
-			}
-			for _, entry := range a.tree.routes {
-				versions := effectiveVersions(entry.info)
-				if len(versions) == 0 && a.versioning.DefaultVersion != "" && a.versioning.DefaultVersion != VersionNeutral && !entry.skipGlobalPrefix {
-					versions = []string{a.versioning.DefaultVersion}
+			for _, rawCtrl := range mod.controllers {
+				ctrl, err := a.instantiateController(rawCtrl)
+				if err != nil {
+					return fmt.Errorf("forest: module %q controller init failed: %w", mod.name, err)
 				}
-				if len(versions) == 0 {
-					expanded = append(expanded, entry)
-					continue
+				ctrlPrefix := modPrefix
+				if pc, ok := ctrl.(PrefixedController); ok {
+					ctrlPrefix = joinPath(ctrlPrefix, pc.Prefix())
 				}
-				for _, v := range versions {
-					cp := *entry
-					cp.info = entry.info
-					cp.info.Version = v
-					cp.info.Versions = []string{v}
-					cp.groupPipeline = entry.groupPipeline.clone()
-					cp.localPipeline = entry.localPipeline.clone()
-					if v != VersionNeutral {
-						vSeg := "/" + a.versioning.Prefix + v
-						if gp != "" && !entry.skipGlobalPrefix && (cp.info.Path == gp || strings.HasPrefix(cp.info.Path, gp+"/")) {
-							rest := strings.TrimPrefix(cp.info.Path, gp)
-							cp.info.Path = joinPath(joinPath(gp, vSeg), rest)
-						} else {
-							cp.info.Path = joinPath(vSeg, cp.info.Path)
-						}
+				router := &Router{
+					tree:             a.tree,
+					prefix:           ctrlPrefix,
+					moduleName:       mod.name,
+					tags:             nonEmptySlice(mod.name),
+					skipGlobalPrefix: mod.skipGlobalPrefix,
+					pipeline:         mod.pipeline.clone(),
+				}
+				ctrl.Routes(router)
+			}
+		}
+
+		// 5. Built-in health & OpenAPI routes
+		if a.healthEnabled {
+			a.mountHealthRoutes()
+		}
+		if a.openAPICfg != nil {
+			a.mountOpenAPIRoutes()
+		}
+
+		// 5b. Apply API versioning (URI / Header / MediaType / Custom + multi-version + VersionNeutral)
+		if a.versioning != nil {
+			if a.versioning.Type == VersionURI {
+				expanded := make([]*routeEntry, 0, len(a.tree.routes))
+				gp := strings.TrimRight(a.globalPrefix, "/")
+				if gp != "" && !strings.HasPrefix(gp, "/") {
+					gp = "/" + gp
+				}
+				for _, entry := range a.tree.routes {
+					versions := effectiveVersions(entry.info)
+					if len(versions) == 0 && a.versioning.DefaultVersion != "" && a.versioning.DefaultVersion != VersionNeutral && !entry.skipGlobalPrefix {
+						versions = []string{a.versioning.DefaultVersion}
 					}
-					expanded = append(expanded, &cp)
+					if len(versions) == 0 {
+						expanded = append(expanded, entry)
+						continue
+					}
+					for _, v := range versions {
+						cp := *entry
+						cp.info = entry.info
+						cp.info.Version = v
+						cp.info.Versions = []string{v}
+						cp.groupPipeline = entry.groupPipeline.clone()
+						cp.localPipeline = entry.localPipeline.clone()
+						if v != VersionNeutral {
+							vSeg := "/" + a.versioning.Prefix + v
+							if gp != "" && !entry.skipGlobalPrefix && (cp.info.Path == gp || strings.HasPrefix(cp.info.Path, gp+"/")) {
+								rest := strings.TrimPrefix(cp.info.Path, gp)
+								cp.info.Path = joinPath(joinPath(gp, vSeg), rest)
+							} else {
+								cp.info.Path = joinPath(vSeg, cp.info.Path)
+							}
+						}
+						expanded = append(expanded, &cp)
+					}
+				}
+				a.tree.routes = expanded
+			} else {
+				for _, entry := range a.tree.routes {
+					versions := effectiveVersions(entry.info)
+					if len(versions) == 0 && a.versioning.DefaultVersion != "" && !entry.skipGlobalPrefix {
+						entry.info.Version = a.versioning.DefaultVersion
+						entry.info.Versions = []string{a.versioning.DefaultVersion}
+					}
 				}
 			}
-			a.tree.routes = expanded
-		} else {
-			for _, entry := range a.tree.routes {
-				versions := effectiveVersions(entry.info)
-				if len(versions) == 0 && a.versioning.DefaultVersion != "" && !entry.skipGlobalPrefix {
-					entry.info.Version = a.versioning.DefaultVersion
-					entry.info.Versions = []string{a.versioning.DefaultVersion}
-				}
-			}
+			a.tree.rebuild()
 		}
-		a.tree.rebuild()
-	}
 
-	// 6. Compile pipelines for all registered routes
-	basePipeline := a.pipeline.clone()
-	basePipeline.filters = append([]ExceptionFilter{DefaultExceptionFilter{IncludeInternal: a.debugErrors}}, basePipeline.filters...)
-	for _, entry := range a.tree.routes {
-		merged := mergePipelines(basePipeline, entry.groupPipeline, entry.localPipeline)
-		entry.info.GuardCount = len(merged.guards)
-		entry.pipes = merged.pipes
-		entry.compiled = composePipeline(merged, entry.handler)
+		// 6. Compile pipelines for all registered routes
+		basePipeline := a.pipeline.clone()
+		basePipeline.filters = append([]ExceptionFilter{DefaultExceptionFilter{IncludeInternal: a.debugErrors}}, basePipeline.filters...)
+		for _, entry := range a.tree.routes {
+			merged := mergePipelines(basePipeline, entry.groupPipeline, entry.localPipeline)
+			entry.info.GuardCount = len(merged.guards)
+			entry.pipes = merged.pipes
+			entry.compiled = composePipeline(merged, entry.handler)
+		}
 	}
 
 	// 7. Run OnModuleInit lifecycle hooks on instantiated providers & modules
@@ -406,16 +432,24 @@ func (a *App) Bootstrap(ctx context.Context) error {
 	return nil
 }
 
-// Close runs BeforeShutdown, shuts down the HTTP server (if running), and invokes
-// OnModuleDestroy hooks in reverse dependency order.
+// Close runs BeforeShutdown, shuts down the HTTP server (if running), invokes
+// OnModuleDestroy hooks in reverse dependency order, and finally invokes OnAppShutdown.
 func (a *App) Close(ctx context.Context) error {
+	return a.CloseWithSignal(ctx, "")
+}
+
+// CloseWithSignal performs graceful shutdown and propagates the termination
+// signal name (e.g. "SIGTERM") to OnAppShutdown hooks.
+func (a *App) CloseWithSignal(ctx context.Context, sig string) error {
 	a.mu.Lock()
 	if a.closed {
 		a.mu.Unlock()
 		return nil
 	}
 	a.closed = true
+	a.shuttingDown.Store(true)
 	srv := a.server
+	ordered := append([]*Module(nil), a.orderedMods...)
 	a.mu.Unlock()
 
 	if ctx == nil {
@@ -432,8 +466,8 @@ func (a *App) Close(ctx context.Context) error {
 	}
 
 	// 1. BeforeShutdown hooks
-	for i := len(a.orderedMods) - 1; i >= 0; i-- {
-		for _, fn := range a.orderedMods[i].onShutdown {
+	for i := len(ordered) - 1; i >= 0; i-- {
+		for _, fn := range ordered[i].onShutdown {
 			recordErr(fn(ctx, a.container))
 		}
 	}
@@ -452,14 +486,26 @@ func (a *App) Close(ctx context.Context) error {
 	}
 
 	// 3. OnModuleDestroy hooks in reverse initialization order
-	for i := len(a.orderedMods) - 1; i >= 0; i-- {
-		for _, fn := range a.orderedMods[i].onDestroy {
+	for i := len(ordered) - 1; i >= 0; i-- {
+		for _, fn := range ordered[i].onDestroy {
 			recordErr(fn(ctx, a.container))
 		}
 	}
 	for i := len(instances) - 1; i >= 0; i-- {
 		if hook, ok := instances[i].(OnModuleDestroy); ok {
 			recordErr(hook.OnModuleDestroy(ctx))
+		}
+	}
+
+	// 4. Final OnAppShutdown hooks after all connections are closed
+	for i := len(ordered) - 1; i >= 0; i-- {
+		for _, fn := range ordered[i].onAppShutdown {
+			recordErr(fn(ctx, a.container, sig))
+		}
+	}
+	for i := len(instances) - 1; i >= 0; i-- {
+		if hook, ok := instances[i].(OnAppShutdown); ok {
+			recordErr(hook.OnAppShutdown(ctx, sig))
 		}
 	}
 
@@ -593,6 +639,11 @@ func (a *App) mountHealthRoutes() {
 	}).Version(VersionNeutral).Summary("Liveness health check")
 
 	r.GET("/ready", func(c *Ctx) error {
+		if a.IsShuttingDown() {
+			return c.JSON(http.StatusServiceUnavailable, map[string]any{
+				"status": "shutting_down",
+			})
+		}
 		if len(a.healthChecks) == 0 {
 			return c.OK(map[string]any{"status": "ready"})
 		}
