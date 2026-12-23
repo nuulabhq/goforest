@@ -86,6 +86,10 @@ type ToolLoopConfig struct {
 	// run stops with StoppedBy "approval" and ApproveAndResume answers the
 	// gated ones before the model is called again.
 	NeedsApproval map[string]ApprovalFunc
+	// Pricing computes per-step and cumulative USD spend from token usage.
+	Pricing *Pricing
+	// Budget enforces hard USD cost and/or token ceilings across the run.
+	Budget *Budget
 	// ToolConcurrency bounds how many of one step's tool calls run at once.
 	// 0 means DefaultToolConcurrency; 1 runs them one after another (use it
 	// when tools share state that isn't safe for concurrent use). Results are
@@ -108,8 +112,9 @@ type ToolLoopResult struct {
 	ToolResults      []tools.ToolResult `json:"tool_results,omitempty"`
 	Messages         []core.ChatMessage `json:"messages,omitempty"`
 	Usage            core.Usage         `json:"usage"`
+	CostUSD          float64            `json:"cost_usd,omitempty"`
 	FinishReason     string             `json:"finish_reason,omitempty"`
-	StoppedBy        string             `json:"stopped_by"` // "completed", "stop_condition", "approval"
+	StoppedBy        string             `json:"stopped_by"` // "completed", "stop_condition", "approval", "budget"
 	PendingApprovals []PendingApproval  `json:"pending_approvals,omitempty"`
 }
 
@@ -218,6 +223,7 @@ func (a *ToolLoopAgent) prepareResume(ctx context.Context, prev *ToolLoopResult,
 		ToolResults: append([]tools.ToolResult(nil), prev.ToolResults...),
 		Messages:    append([]core.ChatMessage(nil), prev.Messages...),
 		Usage:       prev.Usage,
+		CostUSD:     prev.CostUSD,
 	}
 
 	lastAssistant := -1
@@ -358,6 +364,7 @@ func (a *ToolLoopAgent) loop(ctx context.Context, history []core.ChatMessage, pr
 		res.ToolCalls = prev.ToolCalls
 		res.ToolResults = prev.ToolResults
 		res.Usage = prev.Usage
+		res.CostUSD = prev.CostUSD
 	}
 
 	var callOpts core.CallOptions
@@ -476,6 +483,8 @@ func (a *ToolLoopAgent) loop(ctx context.Context, history []core.ChatMessage, pr
 		}
 
 		res.Usage = res.Usage.Add(modelResp.Usage)
+		stepCost := a.cfg.Pricing.Calculate(modelResp.Usage)
+		res.CostUSD += stepCost
 		res.Text = modelResp.Text
 		res.FinishReason = modelResp.FinishReason
 
@@ -485,6 +494,14 @@ func (a *ToolLoopAgent) loop(ctx context.Context, history []core.ChatMessage, pr
 			ToolCalls:    modelResp.ToolCalls,
 			FinishReason: modelResp.FinishReason,
 			Usage:        modelResp.Usage,
+			CostUSD:      stepCost,
+		}
+
+		if berr := a.cfg.Budget.Check(res.CostUSD, res.Usage); berr != nil {
+			res.Steps = append(res.Steps, step)
+			res.StoppedBy = "budget"
+			stepSpan.End(berr)
+			return res, berr
 		}
 
 		res.Messages = append(res.Messages, core.ChatMessage{

@@ -2,6 +2,26 @@
 
 All notable changes to **Forest** (`github.com/nuulabhq/goforest`) are documented in this file.
 
+## [v0.2.0] — 2026-12-23
+
+Full `@nestjs/mcp` and `@nestjs/ai` parity release — closing every MCP and AI SDK enterprise gap with zero extra dependencies.
+
+### Model Context Protocol (`mcp/`)
+- **OAuth 2.1 Resource Server & RFC 9728 Metadata (`mcp/oauth.go`)**: `mcp.OAuthConfig`, `mcp.ProtectedResourceMetadataHandler`, `mcp.OAuthMiddleware` (emitting RFC 9728 `401` + `WWW-Authenticate: Bearer resource_metadata="..."` challenges), `mcp.StaticTokensVerifier`, and automatic `/.well-known/oauth-protected-resource<path>` registration in `mcp.ModuleWithOptions`.
+- **Streamable HTTP Security**: `mcp.OriginCheckMiddleware` guarding against DNS rebinding (`AllowedHosts`) and unauthorized cross-origin browser calls (`AllowedOrigins`) while allowing non-browser CLI/IDE MCP clients.
+- **Pipeline Integration, Guards, Interceptors & Tracing (`mcp/context.go`)**: `mcp.ExecutionContext` (`mcp.FromContext`), `mcp.RequireAuthenticated`, `mcp.RequireScopes`, `mcp.FromForestGuard` (adapting any `forest.Guard` directly to MCP tools/resources/prompts), server-wide & per-item `UseGuards`/`UseInterceptors`, automatic `trace` span instrumentation, and `mcp.NewStdioLogger` (strictly writing to `stderr` so `stdout` JSON-RPC framing stays clean).
+- **Progress, Resources, Templates & Prompts (`mcp/resources_prompts.go`)**: `mcp.AddToolWithContext` + `ec.ReportProgress` / `mcp.ReportProgress`, `mcp.Scopes`/`WithGuards`/`WithInterceptors`/`Idempotent`/`OpenWorld` tool options, `srv.AddResource`, `srv.AddResourceTemplate` (automatic RFC 6570 `{param}` extraction), and `srv.AddPrompt` with required argument validation.
+- **In-Memory Testing Client (`mcp/testing.go`)**: `mcp.NewTestClient` over `NewInMemoryTransports()` with `WithTestTokenInfo`, `WithTestScopes`, `WithTestUser`, `WithTestHeaders`, `OnProgress`, `CallToolJSON`, `CallToolWithProgress`, `ReadResource`, and `GetPrompt`.
+
+### AI SDK (`ai/`)
+- **Named Model & Embedder Registry + Resilience (`ai/service.go`, `ai/forest_module.go`)**: `ai.ModuleWithConfig` and `*ai.Service` with named chat models, named embedding models, cascading `call → model → module` defaults (`Timeout`, `MaxOutputTokens`, `MaxSteps`, `Temperature`, `Guardrails`, `Budget`), automatic retries with backoff, per-call timeouts, named fallback chains with cycle detection, and live `svc.Stats()`.
+- **Exact USD Pricing & Hard Budget Enforcement (`ai/pricing.go`)**: Per-million-token `ai.Pricing` (`InputPerMillion`, `OutputPerMillion`, `CachedInputPerMillion`, `CacheWritePerMillion`), per-step & total `CostUSD`, hard `ai.Budget` caps returning `ai.ErrBudgetExceeded` while preserving partial usage/cost, plus soft `ai.MaxCost` / `ai.MaxTokens` stop conditions.
+- **Guarded Agent Functions & Dual MCP Export (`ai/agent_function.go`)**: Generic `ai.AgentFunction[In, Out]` with automatic JSON Schema inference, `Validate() error` enforcement, `ai.WithToolGuards` (running standard `forest.Guard`s with `ai.WithForestContext`/`ai.WithUser`), `ai.WithToolScopes`, `ai.WithToolInterceptors`, and one-line dual registration onto both `*tools.Registry` and `*mcp.Server`.
+- **HTTP UI Message Stream Adapter (`ai/ui_stream.go`)**: `ai.WriteUIStream` and `ai.PipeUIStream` streaming reasoning deltas, text deltas, tool calls/results, approval requests, step finishes, and USD cost over SSE (`X-Vercel-AI-UI-Message-Stream: v1`).
+- **Scriptable Testing Doubles (`ai/fake_model.go`)**: Exported `ai.NewFakeModel()` (script text, tool calls, structured JSON, streaming/reasoning chunks, errors, `.Calls()` assertions) and deterministic unit-normalized `ai.NewFakeEmbedder(dims)`.
+- **Durable Human-in-the-Loop Action Ledger (`ai/approval_ledger.go`)**: `ai.ApprovalLedger` backed by `ai.MemoryApprovalStore` or atomic disk-persisted `ai.FileApprovalStore` (`RunOrPropose`, `Decide`, `DecideMany`, `Pending`, TTL expiration) so paused tool approvals survive server restarts.
+- **Core (`forest`)**: Exported `forest.NewCtx` for synthetic/non-HTTP guard execution and testing.
+
 ## [v0.1.0] — 2026-12-23
 
 Initial public release of **Forest**, a modular, 100% pure-Go application & AI framework combining NestJS architecture, Fastify-style typed handler speed, and Laravel batteries-included DX.

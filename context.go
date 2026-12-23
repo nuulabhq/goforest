@@ -77,6 +77,16 @@ func newCtx(w http.ResponseWriter, r *http.Request, rootContainer *Container) *C
 	}
 }
 
+// NewCtx constructs a *Ctx for synthetic or non-HTTP pipelines (such as MCP,
+// AI agent tool guards, or unit tests).
+func NewCtx(w http.ResponseWriter, r *http.Request, container ...*Container) *Ctx {
+	var root *Container
+	if len(container) > 0 {
+		root = container[0]
+	}
+	return newCtx(w, r, root)
+}
+
 // Request returns the underlying *http.Request.
 func (c *Ctx) Request() *http.Request { return c.req }
 

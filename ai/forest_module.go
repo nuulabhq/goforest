@@ -5,21 +5,6 @@ import (
 	"github.com/nuulabhq/goforest/core"
 )
 
-// Service exposes Forest's AI SDK capabilities as an injectable NestJS-style provider.
-type Service struct {
-	Model      core.LLM
-	Guardrails *Guardrails
-}
-
-// NewService constructs an injectable *ai.Service.
-func NewService(model core.LLM, guardrails ...*Guardrails) *Service {
-	var g *Guardrails
-	if len(guardrails) > 0 {
-		g = guardrails[0]
-	}
-	return &Service{Model: model, Guardrails: g}
-}
-
 // Module creates a global Forest AIModule providing *ai.Service (and core.LLM if supplied).
 func Module(model core.LLM, guardrails ...*Guardrails) *forest.Module {
 	svc := NewService(model, guardrails...)
@@ -28,6 +13,26 @@ func Module(model core.LLM, guardrails ...*Guardrails) *forest.Module {
 	}
 	if model != nil {
 		defs = append(defs, forest.Value[core.LLM](model))
+	}
+	return forest.NewModule("ai").
+		Global().
+		Providers(defs...)
+}
+
+// ModuleWithConfig creates a global Forest AIModule with named chat models,
+// named embedding models, pricing, budgets, defaults, retries, timeouts, and
+// fallback chains. It provides *ai.Service, the default core.LLM, and the
+// default core.Embedder in the DI container.
+func ModuleWithConfig(cfg ModuleConfig) *forest.Module {
+	svc := NewServiceWithConfig(cfg)
+	defs := []forest.ProviderDef{
+		forest.Value(svc),
+	}
+	if svc.Model != nil {
+		defs = append(defs, forest.Value[core.LLM](svc.Model))
+	}
+	if emb, err := svc.EmbedderByName(""); err == nil && emb != nil {
+		defs = append(defs, forest.Value[core.Embedder](emb))
 	}
 	return forest.NewModule("ai").
 		Global().

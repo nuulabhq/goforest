@@ -109,18 +109,105 @@ obj, err := ai.GenerateObject[TicketTriage](ctx, ai.GenerateObjectRequest[Ticket
 - `ai.TextPolicy(blockedRegexp, mask)` blocks or redacts matching input/output patterns.
 - `ai.MaskPII(text)` scrubs emails, phone numbers, and common PII tokens.
 
-### Deterministic Offline Testing (`ai/cassette`)
+### `ai.ModuleWithConfig` — Named Model & Embedder Registry, Resilience, Pricing & Budgets
 
-Record live LLM calls once and replay them deterministically in CI with zero network traffic or API spend:
+Configure named chat models, named embedding models, cascading defaults (`call → model → module`), automatic retries, timeouts, fallback chains, exact USD pricing, and hard spend/token budgets in DI:
+
+```go
+app := forest.New([]*forest.Module{
+	ai.ModuleWithConfig(ai.ModuleConfig{
+		DefaultModel: "default",
+		Models: map[string]ai.ModelConfig{
+			"default": {
+				Model:    primaryLLM,
+				Fallback: "backup",
+				Retries:  2,
+				Timeout:  30 * time.Second,
+				Pricing:  &ai.Pricing{InputPerMillion: 3.0, OutputPerMillion: 15.0, CachedInputPerMillion: 0.3},
+			},
+			"backup": {Model: backupLLM},
+		},
+		EmbeddingModels: map[string]core.Embedder{
+			"default": embedder,
+		},
+		Defaults: ai.DefaultsConfig{
+			MaxSteps:        10,
+			MaxOutputTokens: 4096,
+			Budget:          &ai.Budget{MaxCostUSD: 0.25, MaxTotalTokens: 50_000},
+		},
+	}),
+})
+```
+
+Inject `*ai.Service` into any controller or service and call `svc.GenerateText`, `svc.StreamText`, `svc.Embed`, `svc.EmbedMany`, `ai.GenerateObjectWithService[T]`, and `svc.Stats()`. Budget breaches return `ai.ErrBudgetExceeded` while preserving partial `res.CostUSD` and `res.Usage`.
+
+### Guarded Agent Functions & Dual MCP Export (`ai.AgentFunction`)
+
+Expose typed Go service methods as LLM tools that automatically validate schemas (`Validate() error`), enforce Forest Guards (`ai.WithToolGuards`) and scopes (`ai.WithToolScopes`), run interceptors, and can be dual-registered onto both `*tools.Registry` and `*mcp.Server`:
+
+```go
+refundTool := ai.AgentFunction("issue_refund", "Issue a customer refund",
+	func(ctx context.Context, in RefundInput) (RefundOutput, error) {
+		return billingSvc.Refund(ctx, in)
+	},
+	ai.WithToolGuards(auth.RolesGuard("admin")),
+	ai.WithToolScopes("billing:refund"),
+	ai.ToolDestructive(),
+)
+ai.RegisterAgentTools(toolRegistry, refundTool)
+_ = mcpServer.AddForestTool(refundTool.AsTool(), mcp.Destructive(), mcp.Scopes("billing:refund"))
+```
+
+### HTTP UI Message Stream (`ai.PipeUIStream` / `ai.WriteUIStream`)
+
+Stream `StreamText` directly to browser frontends over Server-Sent Events in the AI SDK UI Message Stream v1 format (`X-Vercel-AI-UI-Message-Stream: v1`):
+
+```go
+r.POST("/chat", func(c *forest.Ctx) error {
+	stream, err := aiSvc.StreamText(c.Context(), ai.ServiceGenerateRequest{
+		GenerateTextRequest: ai.GenerateTextRequest{Prompt: prompt},
+	})
+	if err != nil {
+		return err
+	}
+	return ai.PipeUIStream(c, stream)
+})
+```
+
+### Durable Human-in-the-Loop Action Ledger (`ai.ApprovalLedger`)
+
+Persist paused `NeedsApproval` tool calls across server restarts with `ai.NewFileApprovalStore(dir)` (or `ai.NewMemoryApprovalStore()`):
+
+```go
+store, _ := ai.NewFileApprovalStore("./data/approvals")
+ledger := ai.NewApprovalLedger(store)
+
+// Propose (pauses & persists act_... ID if a gated tool is called):
+res, rec, err := ledger.RunOrPropose(ctx, agent, "Wire $5,000 to Acme", ai.ApprovalMeta{
+	AgentName:   "treasury",
+	RequestedBy: userID,
+	TTL:         24 * time.Hour,
+})
+
+// Later (even after a restart), an authorized reviewer approves or rejects:
+decided, err := ledger.Decide(ctx, rec.ID, agent, true, "cfo@company.com", "Invoice verified")
+```
+
+### Deterministic Offline Testing (`ai.FakeModel`, `ai.FakeEmbedder` & `ai/cassette`)
+
+Script zero-network unit and E2E tests with `ai.NewFakeModel()` (text, tool calls, structured JSON, reasoning/text streaming chunks, errors, and `.Calls()` assertions) and deterministic unit-normalized `ai.NewFakeEmbedder(dims)`:
+
+```go
+fm := ai.NewFakeModel().
+	RespondToolCall("tc_1", "lookup_order", map[string]any{"id": "ord_123"}).
+	RespondText("Order ord_123 is out for delivery.")
+```
+
+Or record live LLM calls once and replay them deterministically in CI with `ai/cassette`:
 
 ```go
 wrapped, err := cassette.WrapModel("testdata/triage.cassette.json", cassette.ModeAuto, toolLLM)
-// ModeRecord: call real model & save (scrubbing secret headers)
-// ModeReplay: replay offline with zero network calls
-// ModeAuto: replay if file exists, otherwise record
 ```
-
-Register `ai.Module(model, guardrails...)` to inject `*ai.Service` across controllers and services.
 
 ---
 
@@ -314,14 +401,37 @@ mcp.AddTool(srv, "search_docs", "Search the indexed engineering knowledge base",
 	mcp.Title("Search Knowledge Base"),
 )
 
-// Mount as a Streamable HTTP endpoint (/mcp) inside any Forest app:
+// Mount with OAuth 2.1 Resource Server (RFC 9728), Origin/Host protection & Forest Guards:
 app := forest.New([]*forest.Module{
-	mcp.Module(srv, "/mcp"),
+	mcp.ModuleWithOptions(mcp.ModuleOptions{
+		Server: srv,
+		Path:   "/mcp",
+		HTTP: &mcp.HTTPOptions{
+			Stateless:      true,
+			AllowedOrigins: []string{"https://app.example.com"},
+			AllowedHosts:   []string{"api.example.com"},
+			OAuth: &mcp.OAuthConfig{
+				Resource:             "https://api.example.com/mcp",
+				AuthorizationServers: []string{"https://auth.example.com"},
+				ScopesSupported:      []string{"docs:read", "orders:write"},
+				Verifier:             myTokenVerifier,
+			},
+		},
+	}),
 })
 
-// Or run standalone over stdio for Claude Desktop / Cursor / CLI clients:
+// Or run standalone over stdio (use mcp.NewStdioLogger() so logs write strictly to stderr):
+// logger := mcp.NewStdioLogger()
 // _ = srv.ServeStdio(ctx)
 ```
+
+### Resources, URI Templates, Prompts, Scopes, Guards & Progress
+
+- **Context & Progress:** Register tools with `mcp.AddToolWithContext` (or read `mcp.FromContext(ctx)`) to call `ec.ReportProgress(ctx, current, total, msg)` and inspect `ec.TokenInfo` / `ec.UserID()`.
+- **Per-Tool & Server-Wide Security:** Use `mcp.Scopes("orders:write")`, `mcp.WithGuards(mcp.FromForestGuard(myGuard))`, `mcp.WithInterceptors(...)`, `srv.UseGuards(...)`, and `srv.UseInterceptors(...)`. All tool/resource/prompt executions automatically emit `trace` spans when tracing is enabled.
+- **Resources & Templates:** Register static data with `srv.AddResource(uri, name, fn, ...)` and dynamic RFC 6570 URI templates with `srv.AddResourceTemplate("tickets://{org}/{id}", name, fn, ...)` (variables are extracted automatically into `params`).
+- **Prompts:** Register server-side prompt templates with `srv.AddPrompt(name, desc, fn, mcp.PromptArg("ticket_id", "Ticket ID", true), mcp.PromptScopes("docs:read"))`.
+- **In-Memory Testing Client:** Test tools, schemas, resources, prompts, scopes, guards, and progress events with zero sockets via `mcp.NewTestClient(ctx, srv, mcp.WithTestScopes("orders:write"), mcp.OnProgress(...))`.
 
 For large tool catalogs, use `mcp.NewGatewayServer(api, runner, opts)` to expose search, describe, batch-call, and sandboxed code execution meta-tools without bloating LLM context windows.
 

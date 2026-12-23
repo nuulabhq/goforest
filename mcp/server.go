@@ -20,6 +20,7 @@ import (
 	"encoding/json"
 	"net/http"
 	"strings"
+	"sync"
 
 	sdk "github.com/modelcontextprotocol/go-sdk/mcp"
 
@@ -41,6 +42,11 @@ type (
 // prompts and the lower-level tool API.
 type Server struct {
 	*sdk.Server
+
+	mu           sync.RWMutex
+	guards       []Guard
+	interceptors []Interceptor
+	contextHook  func(*ExecutionContext)
 }
 
 // ServerOptions configure NewServer.
@@ -48,60 +54,55 @@ type ServerOptions struct {
 	// Instructions are sent to clients on initialize and usually surface in the
 	// model's system prompt. Use them to explain how your tools fit together.
 	Instructions string
+	// Guards run before every tool, resource, or prompt execution on this server.
+	Guards []Guard
+	// Interceptors wrap every tool, resource, or prompt execution on this server.
+	Interceptors []Interceptor
 }
 
 // NewServer creates an MCP server identified by name and version.
 func NewServer(name, version string, opts *ServerOptions) *Server {
 	var o sdk.ServerOptions
+	s := &Server{}
 	if opts != nil {
 		o.Instructions = opts.Instructions
+		s.guards = append([]Guard(nil), opts.Guards...)
+		s.interceptors = append([]Interceptor(nil), opts.Interceptors...)
 	}
-	return &Server{Server: sdk.NewServer(&sdk.Implementation{Name: name, Version: version}, &o)}
+	s.Server = sdk.NewServer(&sdk.Implementation{Name: name, Version: version}, &o)
+	s.Server.AddReceivingMiddleware(s.serverMiddleware())
+	return s
+}
+
+// UseGuards appends server-wide guards applied to all tool, resource, and prompt calls.
+func (s *Server) UseGuards(guards ...Guard) *Server {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.guards = append(s.guards, guards...)
+	return s
+}
+
+// UseInterceptors appends server-wide interceptors wrapping all tool, resource, and prompt calls.
+func (s *Server) UseInterceptors(interceptors ...Interceptor) *Server {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.interceptors = append(s.interceptors, interceptors...)
+	return s
 }
 
 // AddTool registers a typed tool. Input and output JSON schemas are inferred
 // from In and Out (use `json` and `jsonschema:"description"` struct tags),
 // arguments are validated, and the result is returned as structured content.
+// Callers may also pass mcp.Scopes, mcp.WithGuards, mcp.WithInterceptors,
+// mcp.ReadOnly, mcp.Destructive, mcp.Idempotent, or mcp.Title options.
 //
 //	mcp.AddTool(srv, "weather", "Current weather for a city",
 //	    func(ctx context.Context, in struct{ City string `json:"city"` }) (Weather, error) { ... })
 func AddTool[In, Out any](s *Server, name, description string, fn func(ctx context.Context, in In) (Out, error), opts ...ToolOption) {
-	t := &sdk.Tool{Name: name, Description: description}
-	for _, opt := range opts {
-		opt(t)
-	}
-	sdk.AddTool(s.Server, t, func(ctx context.Context, _ *sdk.CallToolRequest, in In) (*sdk.CallToolResult, Out, error) {
-		out, err := fn(ctx, in)
-		return nil, out, err
-	})
+	AddToolWithContext(s, name, description, func(ctx context.Context, _ *ExecutionContext, in In) (Out, error) {
+		return fn(ctx, in)
+	}, opts...)
 }
-
-// ToolOption customizes a tool definition.
-type ToolOption func(*sdk.Tool)
-
-// ReadOnly marks a tool as not modifying its environment.
-func ReadOnly() ToolOption {
-	return func(t *sdk.Tool) {
-		if t.Annotations == nil {
-			t.Annotations = &sdk.ToolAnnotations{}
-		}
-		t.Annotations.ReadOnlyHint = true
-	}
-}
-
-// Destructive marks a tool as potentially destructive.
-func Destructive() ToolOption {
-	return func(t *sdk.Tool) {
-		if t.Annotations == nil {
-			t.Annotations = &sdk.ToolAnnotations{}
-		}
-		yes := true
-		t.Annotations.DestructiveHint = &yes
-	}
-}
-
-// Title sets a human-readable display title.
-func Title(title string) ToolOption { return func(t *sdk.Tool) { t.Title = title } }
 
 // AddRegistry exposes every tool in a Forest registry as an MCP tool.
 func (s *Server) AddRegistry(reg *tools.Registry) error {
@@ -113,24 +114,51 @@ func (s *Server) AddRegistry(reg *tools.Registry) error {
 	return nil
 }
 
-// AddForestTool exposes one Forest tool as an MCP tool.
-func (s *Server) AddForestTool(t *tools.Tool) error {
+// AddForestTool exposes one Forest tool as an MCP tool, optionally applying
+// MCP scopes, guards, interceptors, or annotations via ToolOption.
+func (s *Server) AddForestTool(t *tools.Tool, opts ...ToolOption) error {
 	schema, err := toolhub.SchemaJSON(t.Parameters)
 	if err != nil {
 		return err
 	}
-	exec := t.Execute
-	s.Server.AddTool(&sdk.Tool{Name: t.Name, Description: t.Description, InputSchema: schema},
+	cfg := &toolConfig{tool: &sdk.Tool{Name: t.Name, Description: t.Description, InputSchema: schema}}
+	for _, opt := range opts {
+		if opt != nil {
+			opt(cfg)
+		}
+	}
+	var perToolGuards []Guard
+	if len(cfg.scopes) > 0 {
+		perToolGuards = append(perToolGuards, RequireScopes(cfg.scopes...))
+	}
+	perToolGuards = append(perToolGuards, cfg.guards...)
+
+	execFn := t.Execute
+	s.Server.AddTool(cfg.tool,
 		func(ctx context.Context, req *sdk.CallToolRequest) (*sdk.CallToolResult, error) {
+			ec := FromContext(ctx)
+			if ec == nil {
+				ec = extractExecutionContext(ctx, "tools/call", req)
+				ctx = WithExecutionContext(ctx, ec)
+			}
 			args := string(req.Params.Arguments)
 			if args == "" {
 				args = "{}"
 			}
-			out, err := exec(ctx, args)
+			run := func(c context.Context) (any, error) {
+				if err := runGuardChain(c, ec, perToolGuards...); err != nil {
+					return nil, err
+				}
+				return execFn(c, args)
+			}
+			out, err := runInterceptorChain(ctx, ec, cfg.interceptors, run)
 			if err != nil {
 				return errorResult(err), nil
 			}
-			return textResult(out), nil
+			if str, ok := out.(string); ok {
+				return textResult(str), nil
+			}
+			return textResult(""), nil
 		})
 	return nil
 }
@@ -182,6 +210,17 @@ func (s *Server) ServeStdio(ctx context.Context) error {
 type HTTPOptions struct {
 	// BearerToken, when set, requires "Authorization: Bearer <token>".
 	BearerToken string
+	// OAuth configures OAuth 2.1 Resource Server bearer token verification
+	// with RFC 9728 WWW-Authenticate challenges. Takes precedence over BearerToken.
+	OAuth *OAuthConfig
+	// Endpoint is the mounted HTTP path (defaults to "/mcp"), used when deriving
+	// the RFC 9728 protected resource metadata URL.
+	Endpoint string
+	// AllowedOrigins restricts browser Origin headers on Streamable HTTP calls
+	// (non-browser CLI/IDE clients without Origin are still allowed).
+	AllowedOrigins []string
+	// AllowedHosts restricts the HTTP Host header to protect against DNS rebinding.
+	AllowedHosts []string
 	// Stateless serves each request without a session; good for horizontally
 	// scaled deployments that only need request/response tool calls.
 	Stateless bool
@@ -195,12 +234,23 @@ func (s *Server) Handler(opts *HTTPOptions) http.Handler {
 	if opts == nil {
 		opts = &HTTPOptions{}
 	}
-	h := sdk.NewStreamableHTTPHandler(func(*http.Request) *sdk.Server { return s.Server },
+	var h http.Handler = sdk.NewStreamableHTTPHandler(func(*http.Request) *sdk.Server { return s.Server },
 		&sdk.StreamableHTTPOptions{Stateless: opts.Stateless, JSONResponse: opts.JSONResponse})
-	if opts.BearerToken == "" {
-		return h
+
+	if opts.OAuth != nil && opts.OAuth.Verifier != nil {
+		endpoint := opts.Endpoint
+		if endpoint == "" {
+			endpoint = "/mcp"
+		}
+		h = OAuthMiddleware(*opts.OAuth, endpoint)(h)
+	} else if opts.BearerToken != "" {
+		h = RequireBearer(opts.BearerToken, h)
 	}
-	return RequireBearer(opts.BearerToken, h)
+
+	if len(opts.AllowedOrigins) > 0 || len(opts.AllowedHosts) > 0 {
+		h = OriginCheckMiddleware(opts.AllowedOrigins, opts.AllowedHosts)(h)
+	}
+	return h
 }
 
 // RequireBearer wraps h with constant-time bearer-token authentication.

@@ -138,6 +138,10 @@ type GenerateTextRequest struct {
 	// NeedsApproval gates the named tools behind human approval; see
 	// ToolLoopConfig.NeedsApproval.
 	NeedsApproval map[string]ApprovalFunc
+	// Pricing computes per-step and total USD spend from token usage.
+	Pricing *Pricing
+	// Budget enforces hard USD cost and/or token ceilings across the run.
+	Budget *Budget
 	// ToolConcurrency bounds parallel tool calls within one step (0 = DefaultToolConcurrency, 1 = sequential).
 	ToolConcurrency int
 	Options         []core.Option
@@ -169,6 +173,8 @@ func (req GenerateTextRequest) agent() *ToolLoopAgent {
 		PrepareStep:     req.PrepareStep,
 		OnStepFinish:    req.OnStepFinish,
 		NeedsApproval:   req.NeedsApproval,
+		Pricing:         req.Pricing,
+		Budget:          req.Budget,
 		ToolConcurrency: req.ToolConcurrency,
 		Options:         req.Options,
 	})
@@ -190,6 +196,7 @@ type StepResult struct {
 	ToolResults  []tools.ToolResult `json:"tool_results,omitempty"`
 	FinishReason string             `json:"finish_reason,omitempty"`
 	Usage        core.Usage         `json:"usage"`
+	CostUSD      float64            `json:"cost_usd,omitempty"`
 }
 
 // GenerateTextResult holds the output of GenerateText.
@@ -202,8 +209,9 @@ type GenerateTextResult struct {
 	ToolResults      []tools.ToolResult `json:"tool_results,omitempty"`
 	Messages         []core.ChatMessage `json:"messages,omitempty"`
 	Usage            core.Usage         `json:"usage"`
+	CostUSD          float64            `json:"cost_usd,omitempty"`
 	FinishReason     string             `json:"finish_reason,omitempty"`
-	StoppedBy        string             `json:"stopped_by"` // "completed", "stop_condition", "approval"
+	StoppedBy        string             `json:"stopped_by"` // "completed", "stop_condition", "approval", "budget"
 	PendingApprovals []PendingApproval  `json:"pending_approvals,omitempty"`
 }
 
@@ -216,7 +224,7 @@ func (r *GenerateTextResult) AsToolLoopResult() *ToolLoopResult {
 	return &ToolLoopResult{
 		Text: r.Text, Output: r.Output, RawJSON: r.RawJSON, Steps: r.Steps,
 		ToolCalls: r.ToolCalls, ToolResults: r.ToolResults, Messages: r.Messages,
-		Usage: r.Usage, FinishReason: r.FinishReason, StoppedBy: r.StoppedBy,
+		Usage: r.Usage, CostUSD: r.CostUSD, FinishReason: r.FinishReason, StoppedBy: r.StoppedBy,
 		PendingApprovals: r.PendingApprovals,
 	}
 }
@@ -228,7 +236,7 @@ func fromLoopResult(l *ToolLoopResult) *GenerateTextResult {
 	return &GenerateTextResult{
 		Text: l.Text, Output: l.Output, RawJSON: l.RawJSON, Steps: l.Steps,
 		ToolCalls: l.ToolCalls, ToolResults: l.ToolResults, Messages: l.Messages,
-		Usage: l.Usage, FinishReason: l.FinishReason, StoppedBy: l.StoppedBy,
+		Usage: l.Usage, CostUSD: l.CostUSD, FinishReason: l.FinishReason, StoppedBy: l.StoppedBy,
 		PendingApprovals: l.PendingApprovals,
 	}
 }
@@ -258,6 +266,9 @@ func GenerateText(ctx context.Context, req GenerateTextRequest) (*GenerateTextRe
 	}
 	loopRes, err := req.agent().GenerateMessages(ctx, req.history())
 	if err != nil {
+		if loopRes != nil && loopRes.StoppedBy == "budget" {
+			return fromLoopResult(loopRes), err
+		}
 		return nil, err
 	}
 	return fromLoopResult(loopRes), nil
