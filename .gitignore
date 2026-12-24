@@ -19,6 +19,13 @@ reference/
 .forest/
 *.log
 
+# Docs site build & dependencies
+docs/node_modules/
+docs/.nuxt/
+docs/.output/
+docs/.nitro/
+docs/.cache/
+
 # OS & editor files
 .DS_Store
 .idea/

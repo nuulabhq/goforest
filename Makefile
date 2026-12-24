@@ -1,8 +1,8 @@
-VERSION ?= v0.1.0
+VERSION ?= v0.5.0
 COMMIT  ?= $(shell git rev-parse --short HEAD 2>/dev/null || echo dev)
 LDFLAGS := -s -w -X github.com/nuulabhq/goforest/version.Version=$(VERSION) -X github.com/nuulabhq/goforest/version.Commit=$(COMMIT)
 
-.PHONY: build test test-examples bench cli docs-serve clean
+.PHONY: build test test-examples bench cli docs-dev docs-build docs-serve clean
 
 build:
 	go build ./...
@@ -19,9 +19,14 @@ bench:
 cli:
 	CGO_ENABLED=0 go build -trimpath -ldflags "$(LDFLAGS)" -o bin/forest ./cmd/forest
 
+docs-dev:
+	cd docs && pnpm dev
+
+docs-build:
+	cd docs && NUXT_TELEMETRY_DISABLED=1 pnpm build
+
 docs-serve:
-	@echo "Serving Forest Docs at http://localhost:4173/docs/"
-	python3 -m http.server 4173
+	cd docs && pnpm preview
 
 clean:
 	rm -rf bin/ dist/

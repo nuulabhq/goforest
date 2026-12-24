@@ -2,6 +2,24 @@
 
 All notable changes to **Forest** (`github.com/nuulabhq/goforest`) are documented in this file.
 
+## [v0.5.0] — 2026-12-23
+
+Interactive **Nuxt 4 Documentation Website** (`docs/`) featuring the **Forest National Park** theme, Lumberjack Gopher Three.js 3D experiences, custom Ranger Trail Badges, Day/Night celestial mode, BM25F fuzzy search, and 4 interactive browser playgrounds.
+
+### Interactive Nuxt 4 Documentation Site (`docs/`)
+- **Three.js 3D Experiences (`docs/app/lib/three/`)**:
+  - **Hero 3D Forest Walk**: Procedural voxel Lumberjack Gopher trotting through a scrolling pine trail with drag-to-orbit, click-to-chop woodchip/leaf burst particles, speed presets (`Stroll / Trot / Turbo`), firefly toggle, and live Day Sun / Night Crescent Moon + starfield transitions.
+  - **Interactive 3D National Park Island Explorer**: Raycast-clickable 3D landmarks mapping directly to Forest's architecture (**Trailhead Cabin** = Core/DI, **River & Data Waterfall** = ORM & 21 Dialects/Data Lakes, **Granite Mountain Gate** = Security/Passport, **Timber Dam & Bridge** = Reliability/E2E, **Canopy Zipline** = HTTP/GraphQL/RPC, **Fire-Lookout Watchtower** = Observability/AI/MCP) with a trotting mini Lumberjack Gopher and live Go code preview.
+- **Custom National Park Ranger Badges (`LandmarkBadge.vue`)**: Custom embroidered shield SVG badges for all 6 architectural zones with adaptive Day/Night skies inside every patch.
+- **Atmospheric Day / Night Switch (`useForestTheme.ts`)**: Seamless toggle between **Night · Firefly Forest** and **Day · Sunlit Forest**, updating UI tokens, Three.js sky/lighting/celestial bodies, Mermaid diagrams, and Ranger Badges simultaneously.
+- **4 Campfire Playgrounds (`/playground`)**:
+  - **21-Dialect ORM & Data Lake SQL Switcher** (live Go query → compiled SQL, Time Travel, External Parquet scans, and DDL across all 21 dialects).
+  - **Resilience & Idempotency Simulator** (live Circuit Breaker `CLOSED → OPEN → HALF_OPEN`, retries, bulkhead concurrency, fallback, and `Idempotency-Key` replay).
+  - **AI Token Pricing/Budget + HITL Approval Ledger + MCP OAuth 2.1 / RFC 9728 Metadata Inspector**.
+  - **Forest CLI Scaffolder** (`forest new` flag builder with live interactive Go folder tree).
+- **Custom BM25F Fuzzy Search (`⌘K`) & AI Context Endpoints**: Pure-TypeScript BM25F search with stemming, typo tolerance, and NestJS/Prisma/Laravel/Lakehouse synonyms, plus `/llms.txt` and `/llms-full.txt` routes and Shiki + Mermaid rendering across all 16 trails.
+- **Zero Impact on Go Builds & Docker Images**: `docs/` remains completely decoupled from `go.mod` and excluded from production Docker images.
+
 ## [v0.4.0] — 2026-12-23
 
 Universal **Database, Cloud Data Warehouse, Open Data Lakehouse & NoSQL** compatibility — 100% pure Go with zero CGo and zero heavy driver bloat.
