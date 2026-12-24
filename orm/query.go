@@ -124,6 +124,9 @@ type QueryBuilder[T any] struct {
 	hasLimit    bool
 	hasOffset   bool
 	forUpdate   bool
+	fromRaw     string
+	asOfVersion string
+	asOfTime    time.Time
 	withTrashed bool
 	onlyTrashed bool
 	debug       bool
@@ -450,7 +453,24 @@ func (q *QueryBuilder[T]) buildSelectSQL(countOnly bool) (string, []any) {
 	}
 
 	b.WriteString(" FROM ")
-	b.WriteString(d.QuoteIdent(q.schema.Table))
+	if q.fromRaw != "" {
+		b.WriteString(q.fromRaw)
+	} else {
+		b.WriteString(d.QuoteIdent(q.schema.Table))
+	}
+	if tt, ok := d.(TimeTravelDialect); ok {
+		if q.asOfVersion != "" {
+			if clause := tt.TimeTravelVersionClause(q.asOfVersion); clause != "" {
+				b.WriteByte(' ')
+				b.WriteString(clause)
+			}
+		} else if !q.asOfTime.IsZero() {
+			if clause := tt.TimeTravelTimestampClause(q.asOfTime); clause != "" {
+				b.WriteByte(' ')
+				b.WriteString(clause)
+			}
+		}
+	}
 
 	for _, j := range q.joins {
 		b.WriteByte(' ')
@@ -496,17 +516,26 @@ func (q *QueryBuilder[T]) buildSelectSQL(countOnly bool) (string, []any) {
 			b.WriteString(" ORDER BY ")
 			b.WriteString(strings.Join(parts, ", "))
 		}
-		if q.hasLimit {
-			argIdx++
-			b.WriteString(" LIMIT ")
-			b.WriteString(d.Placeholder(argIdx))
-			args = append(args, q.limit)
-		}
-		if q.hasOffset {
-			argIdx++
-			b.WriteString(" OFFSET ")
-			b.WriteString(d.Placeholder(argIdx))
-			args = append(args, q.offset)
+		if q.hasLimit || q.hasOffset {
+			if pd, ok := d.(PaginationDialect); ok {
+				clause, pArgs, next := pd.RenderPagination(q.limit, q.offset, q.hasLimit, q.hasOffset, argIdx)
+				b.WriteString(clause)
+				args = append(args, pArgs...)
+				argIdx = next
+			} else {
+				if q.hasLimit {
+					argIdx++
+					b.WriteString(" LIMIT ")
+					b.WriteString(d.Placeholder(argIdx))
+					args = append(args, q.limit)
+				}
+				if q.hasOffset {
+					argIdx++
+					b.WriteString(" OFFSET ")
+					b.WriteString(d.Placeholder(argIdx))
+					args = append(args, q.offset)
+				}
+			}
 		}
 		if q.forUpdate {
 			b.WriteString(" FOR UPDATE")
