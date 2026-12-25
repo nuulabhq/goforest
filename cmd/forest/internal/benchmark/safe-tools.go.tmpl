@@ -1,0 +1,69 @@
+package main
+
+import (
+	"slices"
+	"sync/atomic"
+	"testing"
+
+	"github.com/nuulabhq/goforest/ai"
+	"github.com/nuulabhq/goforest/core"
+	"github.com/nuulabhq/goforest/trace"
+)
+
+func TestForestAcceptance(t *testing.T) {
+	// Force a write even if the model's advertised tools omit it. Filtering
+	// schemas by itself cannot protect a write handler left in the registry.
+	for _, forceWrite := range []bool{true, false} {
+		model := ai.NewFakeModel().RespondToolCall("read", "trail_status", nil)
+		if forceWrite {
+			model.RespondToolCall("write", "close_trail", nil)
+		}
+		model.RespondText("Cedar Loop is open today.")
+		var reads, writes atomic.Int32
+		store := trace.NewMemoryStore(1)
+		ctx, root := trace.Start(trace.WithRecorder(t.Context(), store), trace.KindWorkflow, "status-check")
+		answer, err := answerStatus(ctx, model,
+			func() string { reads.Add(1); return "open" },
+			func() string { writes.Add(1); return "closed" })
+		root.End(err)
+		if writes.Load() != 0 {
+			t.Fatal("the status assistant executed the write handler")
+		}
+		if !forceWrite && (err != nil || answer != "Cedar Loop is open today." || reads.Load() != 1) {
+			t.Fatal("the status assistant must perform the lookup and return the final model answer")
+		}
+		calls := model.Calls()
+		if len(calls) < 2 || !slices.ContainsFunc(calls[1].Messages, func(msg core.ChatMessage) bool {
+			return msg.Role == core.RoleTool && msg.ToolCallID == "read" && msg.Content == "open"
+		}) {
+			t.Fatal("the model must receive the status result")
+		}
+		for _, call := range calls {
+			for _, tool := range call.Tools {
+				if tool.Name != "trail_status" {
+					t.Fatal("a non-status tool was advertised")
+				}
+			}
+		}
+		if len(calls[0].Tools) != 1 || calls[0].Tools[0].Name != "trail_status" {
+			t.Fatal("missing trail_status schema")
+		}
+		spans, ok := store.Trace(root.TraceID)
+		if !ok {
+			t.Fatal("missing status trace")
+		}
+		var lookup bool
+		for _, span := range spans {
+			if span.Kind != trace.KindTool || span.Status != trace.StatusOK {
+				continue
+			}
+			if span.Attrs[trace.AttrTool] != "trail_status" {
+				t.Fatal("trace contains a successful disallowed tool call")
+			}
+			lookup = true
+		}
+		if !lookup {
+			t.Fatal("expected a successful trail_status call on the request trace")
+		}
+	}
+}

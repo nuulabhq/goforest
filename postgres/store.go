@@ -95,6 +95,11 @@ func (s Store) Each(ctx context.Context, limit int, fn func(string, []byte) erro
 func (s Store) Update(id string, fn func([]byte) ([]byte, error)) error {
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
+	return s.UpdateContext(ctx, id, fn)
+}
+
+// UpdateContext binds the read-modify-write operation to the caller's deadline.
+func (s Store) UpdateContext(ctx context.Context, id string, fn func([]byte) ([]byte, error)) error {
 	tx, err := s.Pool.Begin(ctx)
 	if err != nil {
 		return err

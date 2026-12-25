@@ -1,0 +1,47 @@
+package main
+
+import (
+    "crypto/rand"
+    {{if eq .Auth "jwt"}}"encoding/json"{{end}}
+    "net/http/httptest"
+    "strings"
+    "testing"
+
+    "github.com/nuulabhq/goforest"
+)
+
+func TestCredentials(t *testing.T) {
+    {{if eq .Auth "jwt"}}
+    t.Setenv("LOGIN_USER", "ranger")
+    password := rand.Text()
+    t.Setenv("LOGIN_PASSWORD", password)
+    t.Setenv("JWT_SECRET", rand.Text()+rand.Text())
+    {{else}}
+    key := rand.Text()+rand.Text()
+    t.Setenv("API_KEY", key)
+    {{end}}
+    app := forest.New(nil, forest.WithGlobalPrefix("/api"))
+    if err := mountAuth(app); err != nil { t.Fatal(err) }
+    if err := app.Bootstrap(t.Context()); err != nil { t.Fatal(err) }
+    defer app.Close(t.Context())
+    call := func(method,path,body,token string, want int) *httptest.ResponseRecorder {
+        t.Helper()
+        req := httptest.NewRequest(method,path,strings.NewReader(body))
+        req.Header.Set("Content-Type", "application/json")
+        if token!="" { req.Header.Set("Authorization","Bearer "+token) }
+        rr:=httptest.NewRecorder()
+        app.ServeHTTP(rr,req)
+        if rr.Code!=want { t.Fatalf("%s returned %d, expected %d",path,rr.Code,want) }
+        return rr
+    }
+    call("GET","/api/me","","",401)
+    call("GET","/api/me","","invalid",401)
+    {{if eq .Auth "jwt"}}
+    call("POST","/api/login",`{"user":"ranger","password":"invalid"}`,"",401)
+    rr:=call("POST","/api/login",`{"user":"ranger","password":"`+password+`"}`,"",201)
+    var reply map[string]string
+    if err:=json.Unmarshal(rr.Body.Bytes(),&reply);err!=nil { t.Fatal(err) }
+    key:=reply["access_token"]
+    {{end}}
+    call("GET","/api/me","",key,200)
+}

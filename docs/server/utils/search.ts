@@ -11,7 +11,6 @@ export interface SearchHit {
   heading?: string
   headingId?: string
   snippet: string
-  snippetHtml: string
   score: number
 }
 
@@ -25,7 +24,7 @@ interface IndexedPassage {
   isTitle?: boolean
 }
 
-const SYNONYMS: Record<string, string[]> = {
+const SYNONYMS = new Map(Object.entries({
   prisma: ['orm', 'preload', 'contract', 'migration', 'stream'],
   drizzle: ['orm', 'col', 'expr', 'query'],
   typeorm: ['orm', 'repository', 'forfeature'],
@@ -42,16 +41,17 @@ const SYNONYMS: Record<string, string[]> = {
   redis: ['cache', 'lock', 'queue', 'idempotency', 'microservice', 'nosql'],
   mcp: ['oauth', 'tool', 'resource', 'prompt', 'stdio', 'observe'],
   ai: ['llm', 'agent', 'rag', 'fakemodel', 'budget', 'pricing', 'approval', 'stream'],
-}
+}))
 
 const K1 = 1.2
 const B = 0.75
 
-let cachedIndex: {
+type SearchIndex = {
   passages: IndexedPassage[]
   df: Map<string, number>
   avgLen: number
-} | null = null
+}
+const indexes = new Map<string, SearchIndex>()
 
 function stem(w: string): string {
   if (w.length <= 3) return w
@@ -72,25 +72,25 @@ function tokenize(text: string): string[] {
     .map(stem)
 }
 
-function editDistance(a: string, b: string): number {
-  if (Math.abs(a.length - b.length) > 2) return 3
-  const dp = Array.from({ length: a.length + 1 }, (_, i) => i)
-  for (let j = 1; j <= b.length; j++) {
-    let prev = dp[0] ?? 0
-    dp[0] = j
-    for (let i = 1; i <= a.length; i++) {
-      const cur = dp[i] ?? 0
-      const left = dp[i - 1] ?? 0
-      dp[i] = a[i - 1] === b[j - 1] ? prev : 1 + Math.min(prev, cur, left)
-      prev = cur
-    }
+// The search fallback accepts a single insertion, deletion or substitution.
+// Only compare the suffix after the first mismatch, with no distance matrix.
+function withinOneEdit(a: string, b: string) {
+  if (Math.abs(a.length - b.length) > 1) return false
+  let i = 0
+  let j = 0
+  while (i < a.length && j < b.length && a[i] === b[j]) { i++; j++ }
+  if (a.length >= b.length) i++
+  if (b.length >= a.length) j++
+  while (i < a.length && j < b.length) {
+    if (a[i++] !== b[j++]) return false
   }
-  return dp[a.length] ?? 3
+  return true
 }
 
-async function getIndex() {
-  if (cachedIndex) return cachedIndex
-  const pages = await getAllDocPages()
+async function getIndex(version: string) {
+  const cached = indexes.get(version)
+  if (cached) return cached
+  const pages = await getAllDocPages(version)
   const passages: IndexedPassage[] = []
   const df = new Map<string, number>()
 
@@ -110,10 +110,11 @@ async function getIndex() {
   }
 
   for (const page of pages) {
-    addPassage(page, `${page.title} ${page.shortTitle} ${page.section} ${page.landmark} ${page.description}`, undefined, undefined, true)
+    addPassage(page, `${page.title} ${page.parentSlug ? page.slug.split('/').at(-1)?.replaceAll('-', ' ') : page.shortTitle} ${page.chapterGroup ?? ''} ${page.section} ${page.landmark} ${page.description}`, undefined, undefined, true)
     const lines = page.markdown.replace(/\r\n/g, '\n').split('\n')
     let curHeading: string | undefined
     let curId: string | undefined
+    let headingIndex = 0
     let buf: string[] = []
 
     const flush = () => {
@@ -131,15 +132,11 @@ async function getIndex() {
       }
       if (!inCode && /^#{2,3}\s+/.test(line)) {
         flush()
-        const hText = line.replace(/^#{2,3}\s+/, '').trim()
-        curHeading = hText
-        curId = hText
-          .toLowerCase()
-          .replace(/[`*_~]/g, '')
-          .replace(/[^a-z0-9\s-]/g, '')
-          .trim()
-          .replace(/\s+/g, '-')
-        addPassage(page, hText, curHeading, curId, true)
+        // Use the rendered IDs, including any suffix on a repeated heading.
+        const heading = page.headings[headingIndex++]
+        curHeading = heading?.text ?? line.replace(/^#{2,3}\s+/, '').trim()
+        curId = heading?.id
+        addPassage(page, curHeading, curHeading, curId, true)
         continue
       }
       if (line.trim() === '') {
@@ -152,11 +149,12 @@ async function getIndex() {
   }
 
   const totalLen = passages.reduce((sum, p) => sum + p.len, 0)
-  cachedIndex = {
+  const cachedIndex = {
     passages,
     df,
     avgLen: passages.length > 0 ? totalLen / passages.length : 1,
   }
+  indexes.set(version, cachedIndex)
   return cachedIndex
 }
 
@@ -175,11 +173,11 @@ function highlightSnippet(text: string, rawTerms: string[]): string {
   return safe
 }
 
-export async function searchDocs(rawQuery: string, limit = 12): Promise<SearchHit[]> {
+export async function searchDocs(rawQuery: string, version: string, limit = 12): Promise<SearchHit[]> {
   const q = rawQuery.trim()
   if (!q) {
-    const pages = await getAllDocPages()
-    return pages.slice(0, 8).map((p) => ({
+    const pages = await getAllDocPages(version)
+    return pages.filter(p => !p.parentSlug).slice(0, 8).map((p) => ({
       slug: p.slug,
       url: `/docs/${p.slug}`,
       title: p.shortTitle,
@@ -188,12 +186,11 @@ export async function searchDocs(rawQuery: string, limit = 12): Promise<SearchHi
       landmark: p.landmark,
       landmarkId: p.landmarkId,
       snippet: p.description,
-      snippetHtml: p.description,
       score: 1,
     }))
   }
 
-  const { passages, df, avgLen } = await getIndex()
+  const { passages, df, avgLen } = await getIndex(version)
   const N = passages.length
   const rawTerms = q.toLowerCase().split(/[^a-z0-9]+/).filter((t) => t.length >= 2)
   const expanded = new Map<string, number>()
@@ -201,7 +198,7 @@ export async function searchDocs(rawQuery: string, limit = 12): Promise<SearchHi
   for (const rt of rawTerms) {
     const st = stem(rt)
     expanded.set(st, 1.0)
-    const syns = SYNONYMS[rt] || SYNONYMS[st]
+    const syns = SYNONYMS.get(rt) ?? SYNONYMS.get(st)
     if (syns) {
       for (const s of syns) {
         const ss = stem(s)
@@ -210,6 +207,7 @@ export async function searchDocs(rawQuery: string, limit = 12): Promise<SearchHi
     }
   }
 
+  const needle = q.toLowerCase()
   const scored: { p: IndexedPassage; score: number }[] = []
   for (const p of passages) {
     let score = 0
@@ -225,7 +223,7 @@ export async function searchDocs(rawQuery: string, limit = 12): Promise<SearchHi
             matchWeight = weight * 0.75
             break
           }
-          if (term.length >= 4 && editDistance(term, docTerm) <= 1) {
+          if (term.length >= 4 && withinOneEdit(term, docTerm)) {
             freq = docFreq
             matchWeight = weight * 0.6
             break
@@ -242,33 +240,41 @@ export async function searchDocs(rawQuery: string, limit = 12): Promise<SearchHi
     }
     if (score > 0) {
       if (p.isTitle) score *= 1.45
-      if (p.text.toLowerCase().includes(q.toLowerCase())) score *= 1.3
+      if (p.text.toLowerCase().includes(needle)) score *= 1.3
+      if (p.isTitle) {
+        const label = (p.heading || p.page.title).toLowerCase()
+        const slug = p.page.slug.split('/').at(-1)!.replaceAll('-', ' ')
+        if (label === needle || (!p.heading && slug === needle)) score += 500
+        else if (!p.heading && label.includes(needle)) score *= 2
+      }
       scored.push({ p, score })
     }
   }
 
   scored.sort((a, b) => b.score - a.score)
 
-  // Deduplicate keeping top 2 hits per page for diverse results
+  // A heading and its matching body text both lead to the same destination.
+  const seen = new Set<string>()
   const perPage = new Map<string, number>()
   const hits: SearchHit[] = []
   for (const { p, score } of scored) {
     const count = perPage.get(p.page.slug) ?? 0
-    if (count >= 2) continue
+    const url = p.headingId ? `/docs/${p.page.slug}#${p.headingId}` : `/docs/${p.page.slug}`
+    if (count >= 2 || seen.has(url)) continue
+    seen.add(url)
     perPage.set(p.page.slug, count + 1)
-    const highlighted = highlightSnippet(p.text, rawTerms)
+    const highlighted = highlightSnippet(p.isTitle && !p.heading ? p.page.description : p.text, rawTerms)
     hits.push({
       slug: p.page.slug,
-      url: p.headingId ? `/docs/${p.page.slug}#${p.headingId}` : `/docs/${p.page.slug}`,
+      url,
       title: p.page.shortTitle,
       section: p.page.section,
-      trail: p.page.trail,
+      trail: p.page.parentSlug ? p.page.trail + ' · ' + p.page.chapterGroup : p.page.trail,
       landmark: p.page.landmark,
       landmarkId: p.page.landmarkId,
       heading: p.heading,
       headingId: p.headingId,
       snippet: highlighted,
-      snippetHtml: highlighted,
       score: Math.round(score * 100) / 100,
     })
     if (hits.length >= limit) break

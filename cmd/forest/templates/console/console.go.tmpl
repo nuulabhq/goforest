@@ -1,0 +1,98 @@
+package main
+
+import (
+	"context"
+	"errors"
+	"flag"
+	"fmt"
+	"io"
+	"os"
+	"sort"
+	"strings"
+)
+
+type appCommand struct {
+	description string
+	run         func(context.Context, []string, io.Writer) error
+}
+
+var commands = make(map[string]appCommand)
+
+// Register at startup so commands are available both interactively and on a schedule.
+func registerCommand(name, description string, run func(context.Context, []string, io.Writer) error) {
+	if _, exists := commands[name]; exists || name == "list" || name == "help" || name == "" || run == nil {
+		panic("invalid or duplicate command: " + name)
+	}
+	commands[name] = appCommand{description, run}
+}
+
+func init() {
+	registerCommand("greet", "Print a personal greeting", greetCommand)
+}
+
+func greetCommand(ctx context.Context, args []string, out io.Writer) error {
+	flags := flag.NewFlagSet("greet", flag.ContinueOnError)
+	flags.SetOutput(out)
+	name := flags.String("name", "Timber", "name to greet")
+	times := flags.Int("times", 1, "number of greetings (1–100)")
+	if err := flags.Parse(args); err != nil {
+		return err
+	}
+	if flags.NArg() != 0 || strings.TrimSpace(*name) == "" || *times < 1 || *times > 100 {
+		return errors.New("usage: commands greet [--name Timber] [--times 1..100]")
+	}
+	for range *times {
+		if err := ctx.Err(); err != nil {
+			return err
+		}
+		if _, err := fmt.Fprintf(out, "Hello, %s!\n", *name); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func runConsole(ctx context.Context, args []string) error {
+	err := dispatchConsole(ctx, args, os.Stdout)
+	if errors.Is(err, flag.ErrHelp) || (ctx.Err() != nil && errors.Is(err, context.Canceled)) {
+		return nil
+	}
+	return err
+}
+
+func dispatchConsole(ctx context.Context, args []string, out io.Writer) error {
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+	if len(args) == 0 {
+		return errors.New("expected commands, queue or schedule")
+	}
+	switch args[0] {
+	case "commands":
+		if len(args) == 1 || args[1] == "list" || args[1] == "help" || args[1] == "--help" {
+			if len(args) > 2 {
+				return errors.New("usage: commands [list | <name> [flags]]")
+			}
+			names := make([]string, 0, len(commands))
+			for name := range commands {
+				names = append(names, name)
+			}
+			sort.Strings(names)
+			for _, name := range names {
+				fmt.Fprintf(out, "  %-20s %s\n", name, commands[name].description)
+			}
+			return nil
+		}
+		cmd, ok := commands[args[1]]
+		if !ok {
+			return fmt.Errorf("unknown command %q, run commands list", args[1])
+		}
+		return cmd.run(ctx, args[2:], out)
+	case "queue":
+		return queueCommand(ctx, args[1:], out)
+	case "schedule":
+		return scheduleCommand(ctx, args[1:], out)
+	default:
+		return fmt.Errorf("unknown console action %q", args[0])
+	}
+}

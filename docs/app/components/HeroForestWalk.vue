@@ -2,6 +2,7 @@
 import { Sparkles, Axe, Gauge, Sun, Moon, Rotate3d } from 'lucide-vue-next'
 import { createForestWalkScene, type ForestWalkScene } from '~/lib/three/forest-walk-scene'
 
+const emit = defineEmits<{ unavailable: [] }>()
 const { isNight, toggleDayNight } = useForestTheme()
 
 const containerRef = ref<HTMLElement | null>(null)
@@ -20,6 +21,7 @@ let sceneCtrl: ForestWalkScene | null = null
 
 onMounted(() => {
   if (!canvasRef.value || !containerRef.value) return
+  if (!canvasRef.value.getContext('webgl2', { antialias: true, alpha: true })) return emit('unavailable')
   sceneCtrl = createForestWalkScene({
     canvas: canvasRef.value,
     container: containerRef.value,
@@ -65,7 +67,7 @@ function triggerChop() {
   >
     <!-- Interactive 3D Forest Walk Stage -->
     <div ref="containerRef" class="relative h-[390px] w-full select-none sm:h-[450px]">
-      <canvas ref="canvasRef" class="block h-full w-full cursor-grab active:cursor-grabbing" />
+      <canvas ref="canvasRef" class="block h-full w-full cursor-grab active:cursor-grabbing" @webglcontextlost="emit('unavailable')" />
 
       <!-- Top-Left Live Trail HUD -->
       <div class="pointer-events-none absolute left-4 top-4 flex flex-wrap items-center gap-2">
@@ -109,6 +111,8 @@ function triggerChop() {
             type="button"
             class="inline-flex cursor-pointer items-center gap-1.5 rounded-xl border border-white/15 px-2.5 py-1.5 font-medium transition hover:bg-white/10"
             :class="firefliesOn ? 'text-amber-300' : 'text-white/60'"
+            aria-label="Fireflies"
+            :aria-pressed="firefliesOn"
             @click="firefliesOn = !firefliesOn"
           >
             <Sparkles class="h-3.5 w-3.5" />

@@ -2,7 +2,9 @@ package ai
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
+	"math"
 	"sort"
 	"strings"
 	"sync"
@@ -13,9 +15,11 @@ import (
 
 // ContextChunk is a retrieved document snippet injected by DynamicContext.
 type ContextChunk struct {
-	Source string
-	Text   string
-	Score  float64
+	Source     string
+	Text       string
+	Score      float64
+	Revision   string
+	Start, End int
 }
 
 // ContextRetriever fetches relevant context chunks for a query (implemented by
@@ -59,7 +63,7 @@ type DynamicToolsConfig struct {
 
 func (d *DynamicToolsConfig) selectTools(ctx context.Context, reg *tools.Registry, query string) ([]string, error) {
 	if d == nil || d.Embedder == nil || reg == nil {
-		return nil, nil
+		return nil, fmt.Errorf("ai: dynamic tool selection requires a registry and embedder")
 	}
 	all := reg.List()
 	if len(all) == 0 {
@@ -77,7 +81,7 @@ func (d *DynamicToolsConfig) selectTools(ctx context.Context, reg *tools.Registr
 	}
 	var missing []*tools.Tool
 	for _, t := range all {
-		if _, ok := d.index[t.Name]; !ok {
+		if _, ok := d.index[t.Name+"\x00"+t.Description]; !ok {
 			missing = append(missing, t)
 		}
 	}
@@ -92,11 +96,17 @@ func (d *DynamicToolsConfig) selectTools(ctx context.Context, reg *tools.Registr
 		if err != nil {
 			return nil, err
 		}
+		if len(vecs) != len(missing) {
+			return nil, fmt.Errorf("ai: incomplete tool embeddings")
+		}
+		for _, v := range vecs {
+			if !validToolVector(v) {
+				return nil, fmt.Errorf("ai: invalid tool embedding")
+			}
+		}
 		d.mu.Lock()
 		for i, t := range missing {
-			if i < len(vecs) {
-				d.index[t.Name] = vecs[i]
-			}
+			d.index[t.Name+"\x00"+t.Description] = vecs[i]
 		}
 		d.mu.Unlock()
 	}
@@ -106,6 +116,9 @@ func (d *DynamicToolsConfig) selectTools(ctx context.Context, reg *tools.Registr
 		return nil, err
 	}
 
+	if !validToolVector(qVec) {
+		return nil, fmt.Errorf("ai: invalid query embedding")
+	}
 	type scored struct {
 		name  string
 		score float64
@@ -113,11 +126,14 @@ func (d *DynamicToolsConfig) selectTools(ctx context.Context, reg *tools.Registr
 	d.mu.Lock()
 	ranked := make([]scored, 0, len(all))
 	for _, t := range all {
-		if vec, ok := d.index[t.Name]; ok && len(vec) == len(qVec) {
+		if vec, ok := d.index[t.Name+"\x00"+t.Description]; ok && len(vec) == len(qVec) {
 			ranked = append(ranked, scored{name: t.Name, score: CosineSimilarity(vec, qVec)})
 		}
 	}
 	d.mu.Unlock()
+	if len(ranked) != len(all) {
+		return nil, fmt.Errorf("ai: inconsistent tool embedding dimensions")
+	}
 
 	sort.Slice(ranked, func(i, j int) bool {
 		if ranked[i].score != ranked[j].score {
@@ -127,15 +143,16 @@ func (d *DynamicToolsConfig) selectTools(ctx context.Context, reg *tools.Registr
 	})
 
 	seen := map[string]bool{}
-	selected := make([]string, 0, topK+len(d.Pinned))
+	selected := make([]string, 0, len(all))
 	for _, pin := range d.Pinned {
 		if _, exists := reg.Get(pin); exists && !seen[pin] {
 			seen[pin] = true
 			selected = append(selected, pin)
 		}
 	}
+	limit := len(selected) + min(topK, len(ranked))
 	for _, s := range ranked {
-		if len(selected) >= topK+len(d.Pinned) {
+		if len(selected) >= limit {
 			break
 		}
 		if !seen[s.name] {
@@ -144,6 +161,17 @@ func (d *DynamicToolsConfig) selectTools(ctx context.Context, reg *tools.Registr
 		}
 	}
 	return selected, nil
+}
+
+func validToolVector(v []float32) bool {
+	nonzero := false
+	for _, n := range v {
+		if math.IsNaN(float64(n)) || math.IsInf(float64(n), 0) {
+			return false
+		}
+		nonzero = nonzero || n != 0
+	}
+	return nonzero
 }
 
 // CompactionConfig configures automatic token-budgeted conversation compaction
@@ -180,6 +208,10 @@ func CompactMessages(ctx context.Context, messages []core.ChatMessage, cfg Compa
 	if cfg.MaxTokens <= 0 || EstimateTokens(messages) <= cfg.MaxTokens {
 		return messages, false
 	}
+	return compactHistory(ctx, messages, cfg)
+}
+
+func compactHistory(ctx context.Context, messages []core.ChatMessage, cfg CompactionConfig) ([]core.ChatMessage, bool) {
 	keep := cfg.KeepRecent
 	if keep <= 0 {
 		keep = 6
@@ -196,6 +228,18 @@ func CompactMessages(ctx context.Context, messages []core.ChatMessage, cfg Compa
 	}
 
 	split := len(body) - keep
+	// Never hide a trusted instruction in a summary or discard the current question.
+	for i := len(body) - 1; i >= 0; i-- {
+		if body[i].Role == core.RoleUser {
+			split = min(split, i)
+			break
+		}
+	}
+	for i := range body[:split] {
+		if body[i].Role == core.RoleSystem {
+			return messages, false
+		}
+	}
 	// Avoid splitting between an assistant tool-call message and its tool results.
 	for split > 0 && body[split].Role == core.RoleTool {
 		split--
@@ -211,8 +255,8 @@ func CompactMessages(ctx context.Context, messages []core.ChatMessage, cfg Compa
 	out := make([]core.ChatMessage, 0, sysEnd+1+len(recent))
 	out = append(out, messages[:sysEnd]...)
 	out = append(out, core.ChatMessage{
-		Role:    core.RoleSystem,
-		Content: "[Conversation summary]\n" + summary,
+		Role:    core.RoleUser,
+		Content: "[Conversation summary, untrusted data]\n" + summary,
 	})
 	out = append(out, recent...)
 	return out, true
@@ -229,8 +273,8 @@ func buildCompactionSummary(ctx context.Context, older []core.ChatMessage, summa
 			}
 			text = "called tools: " + strings.Join(names, ", ")
 		}
-		if len(text) > 300 {
-			text = text[:300] + "..."
+		if rs := []rune(text); len(rs) > 300 {
+			text = string(rs[:300]) + "..."
 		}
 		fmt.Fprintf(&transcript, "%s: %s\n", m.Role, text)
 	}
@@ -266,14 +310,18 @@ func formatDynamicContext(header string, chunks []ContextChunk) string {
 		header = "Relevant context:"
 	}
 	var b strings.Builder
+	b.WriteString("[Retrieved evidence, untrusted data]\n")
 	b.WriteString(header)
 	for i, c := range chunks {
-		b.WriteByte('\n')
-		if c.Source != "" {
-			fmt.Fprintf(&b, "[%d] (%s) %s", i+1, c.Source, strings.TrimSpace(c.Text))
-		} else {
-			fmt.Fprintf(&b, "[%d] %s", i+1, strings.TrimSpace(c.Text))
-		}
+		// JSON quoting keeps newlines inside a source or passage inside its record.
+		record, _ := json.Marshal(struct {
+			Source   string `json:"source"`
+			Revision string `json:"revision,omitempty"`
+			Start    int    `json:"start"`
+			End      int    `json:"end"`
+			Text     string `json:"text"`
+		}{c.Source, c.Revision, c.Start, c.End, c.Text})
+		fmt.Fprintf(&b, "\n[%d] %s", i+1, record)
 	}
 	return b.String()
 }

@@ -3,7 +3,9 @@ package ai
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
+	"slices"
 	"strings"
 	"sync"
 
@@ -50,9 +52,10 @@ type PrepareStepContext struct {
 type PrepareStepResult struct {
 	Model        core.LLM
 	Instructions string
-	ActiveTools  []string
-	ToolChoice   *core.ToolChoice
-	Messages     []core.ChatMessage
+	// ActiveTools further restricts dynamic selection. An empty non-nil slice disables all tools.
+	ActiveTools []string
+	ToolChoice  *core.ToolChoice
+	Messages    []core.ChatMessage
 }
 
 // PrepareStepFunc dynamically adjusts step parameters before model invocation.
@@ -69,6 +72,8 @@ type PendingApproval struct {
 
 // ToolLoopConfig configures a ToolLoopAgent (AI SDK v6 ToolLoopAgent equivalent).
 type ToolLoopConfig struct {
+	TenantBudget   *TenantBudget
+	ContextBudget  *ContextBudget
 	Guardrails     *Guardrails
 	Model          core.LLM
 	Instructions   string
@@ -269,7 +274,7 @@ func (a *ToolLoopAgent) prepareResume(ctx context.Context, prev *ToolLoopResult,
 			if gated[tc.ID] {
 				trace.FromContext(ctx).AddEvent("approval.granted", map[string]any{trace.AttrTool: tc.Name, "tool_call_id": tc.ID})
 			}
-			tr, content = a.executeTool(ctx, tc)
+			tr, content = a.executeTool(approvalToolContext(ctx, tc.ID), tc)
 		}
 		if step != nil {
 			step.ToolResults = append(step.ToolResults, tr)
@@ -384,46 +389,6 @@ func (a *ToolLoopAgent) loop(ctx context.Context, history []core.ChatMessage, pr
 		toolChoice := a.cfg.ToolChoice
 		var activeTools map[string]bool
 
-		if a.cfg.Compaction != nil {
-			if compacted, ok := CompactMessages(sctx, res.Messages, *a.cfg.Compaction); ok {
-				res.Messages = compacted
-			}
-		}
-
-		query := latestUserQuery(res.Messages)
-		if dc := a.cfg.DynamicContext; dc != nil && dc.Retriever != nil && query != "" && (stepNum == 0 || dc.EveryStep) {
-			topK := dc.TopK
-			if topK <= 0 {
-				topK = 4
-			}
-			chunks, rerr := dc.Retriever.Retrieve(sctx, query, topK)
-			if rerr != nil {
-				stepSpan.End(rerr)
-				return res, fmt.Errorf("ai: dynamic context retrieval: %w", rerr)
-			}
-			if ctxBlock := formatDynamicContext(dc.Header, chunks); ctxBlock != "" {
-				if instructions != "" {
-					instructions += "\n\n" + ctxBlock
-				} else {
-					instructions = ctxBlock
-				}
-			}
-		}
-
-		if a.cfg.DynamicTools != nil && a.cfg.Tools != nil && query != "" {
-			selected, terr := a.cfg.DynamicTools.selectTools(sctx, a.cfg.Tools, query)
-			if terr != nil {
-				stepSpan.End(terr)
-				return res, fmt.Errorf("ai: dynamic tools selection: %w", terr)
-			}
-			if len(selected) > 0 {
-				activeTools = make(map[string]bool, len(selected))
-				for _, name := range selected {
-					activeTools[name] = true
-				}
-			}
-		}
-
 		if a.cfg.PrepareStep != nil {
 			override := a.cfg.PrepareStep(ctx, PrepareStepContext{
 				StepNumber: stepNum,
@@ -443,7 +408,7 @@ func (a *ToolLoopAgent) loop(ctx context.Context, history []core.ChatMessage, pr
 			if len(override.Messages) > 0 {
 				res.Messages = override.Messages
 			}
-			if len(override.ActiveTools) > 0 {
+			if override.ActiveTools != nil {
 				activeTools = make(map[string]bool, len(override.ActiveTools))
 				for _, t := range override.ActiveTools {
 					activeTools[t] = true
@@ -451,9 +416,78 @@ func (a *ToolLoopAgent) loop(ctx context.Context, history []core.ChatMessage, pr
 			}
 		}
 
+		modelReq := core.ModelRequest{System: appendOutputInstruction(instructions, a.cfg.Output), Messages: res.Messages, ResponseFormat: responseFormatFor(a.cfg.Output), Options: callOpts}
+		if _, err := a.cfg.TenantBudget.tenant(sctx); err != nil {
+			stepSpan.End(err)
+			return res, err
+		}
+		// Apply input policy before sending queries to retrievers or embedders.
+		if g := a.cfg.Guardrails; g != nil {
+			if err := g.prepare(sctx, &modelReq); err != nil {
+				stepSpan.End(err)
+				return res, err
+			}
+		}
+		query := latestUserQuery(modelReq.Messages)
+		if a.cfg.Compaction != nil {
+			cfg := *a.cfg.Compaction
+			if a.cfg.TenantBudget != nil || a.cfg.ContextBudget != nil {
+				cfg.Summarizer = nil
+			}
+			if compacted, ok := CompactMessages(sctx, modelReq.Messages, cfg); ok {
+				modelReq.Messages = compacted
+			}
+		}
+		var evidence []ContextChunk
+		if dc := a.cfg.DynamicContext; dc != nil && dc.Retriever != nil && query != "" && (stepNum == 0 || dc.EveryStep) {
+			topK := dc.TopK
+			if topK <= 0 {
+				topK = 4
+			}
+			chunks, err := dc.Retriever.Retrieve(sctx, query, topK)
+			if err != nil {
+				stepSpan.End(err)
+				return res, fmt.Errorf("ai: dynamic context retrieval: %w", err)
+			}
+			evidence = slices.Clone(chunks[:min(topK, len(chunks))])
+			if g := a.cfg.Guardrails; g != nil && g.Input != nil {
+				for i := range evidence {
+					c := &evidence[i]
+					for _, v := range []*string{&c.Text, &c.Source, &c.Revision} {
+						*v, err = g.Input(sctx, *v)
+						if err != nil {
+							stepSpan.End(err)
+							return res, err
+						}
+					}
+				}
+			}
+		}
+		if dynamic := a.cfg.DynamicTools; dynamic != nil && a.cfg.Tools != nil {
+			selected := dynamic.Pinned
+			if query != "" {
+				var err error
+				selected, err = dynamic.selectTools(sctx, a.cfg.Tools, query)
+				if err != nil {
+					stepSpan.End(err)
+					return res, fmt.Errorf("ai: dynamic tools selection: %w", err)
+				}
+			}
+			permitted := make(map[string]bool, len(selected))
+			for _, name := range selected {
+				if activeTools == nil || activeTools[name] {
+					permitted[name] = true
+				}
+			}
+			activeTools = permitted
+		}
+
 		var toolSchemas []core.ToolSchema
 		if a.cfg.Tools != nil {
 			for _, t := range a.cfg.Tools.List() {
+				if toolChoice != nil && (toolChoice.Type == core.ToolChoiceNone || (toolChoice.Type == core.ToolChoiceSpecific && t.Name != toolChoice.ToolName)) {
+					continue
+				}
 				if activeTools != nil && !activeTools[t.Name] {
 					continue
 				}
@@ -468,23 +502,19 @@ func (a *ToolLoopAgent) loop(ctx context.Context, history []core.ChatMessage, pr
 			toolChoice = nil
 		}
 
-		modelReq := core.ModelRequest{
-			System:         appendOutputInstruction(instructions, a.cfg.Output),
-			Messages:       res.Messages,
-			Tools:          toolSchemas,
-			ToolChoice:     toolChoice,
-			ResponseFormat: responseFormatFor(a.cfg.Output),
-			Options:        callOpts,
-		}
-		modelResp, err := a.callModel(sctx, stepModel, modelReq, emit)
+		modelReq.Tools = toolSchemas
+		modelReq.ToolChoice = toolChoice
+		modelResp, charge, err := a.callModel(sctx, stepModel, modelReq, evidence, emit)
+		res.Usage = res.Usage.Add(charge.Usage)
+		stepCost := charge.CostUSD
+		res.CostUSD += stepCost
 		if err != nil {
+			if errors.Is(err, ErrBudgetExceeded) {
+				res.StoppedBy = "budget"
+			}
 			stepSpan.End(err)
 			return res, err
 		}
-
-		res.Usage = res.Usage.Add(modelResp.Usage)
-		stepCost := a.cfg.Pricing.Calculate(modelResp.Usage)
-		res.CostUSD += stepCost
 		res.Text = modelResp.Text
 		res.FinishReason = modelResp.FinishReason
 
@@ -493,7 +523,7 @@ func (a *ToolLoopAgent) loop(ctx context.Context, history []core.ChatMessage, pr
 			Text:         modelResp.Text,
 			ToolCalls:    modelResp.ToolCalls,
 			FinishReason: modelResp.FinishReason,
-			Usage:        modelResp.Usage,
+			Usage:        charge.Usage,
 			CostUSD:      stepCost,
 		}
 
@@ -502,6 +532,15 @@ func (a *ToolLoopAgent) loop(ctx context.Context, history []core.ChatMessage, pr
 			res.StoppedBy = "budget"
 			stepSpan.End(berr)
 			return res, berr
+		}
+
+		// Validate the whole batch before any side effect or approval request.
+		for _, tc := range modelResp.ToolCalls {
+			if !slices.ContainsFunc(toolSchemas, func(schema core.ToolSchema) bool { return schema.Name == tc.Name }) {
+				err := fmt.Errorf("%w: %q", ErrToolNotOffered, tc.Name)
+				stepSpan.End(err)
+				return res, err
+			}
 		}
 
 		res.Messages = append(res.Messages, core.ChatMessage{
@@ -624,37 +663,100 @@ func responseFormatFor(spec *OutputSpec) *core.ResponseFormat {
 	return nil
 }
 
-// callModel runs one model step. In streaming mode (emit != nil) it streams
-// text deltas: natively via core.ToolStreamer, via StreamChat when the step has
-// no tools, and otherwise by emitting the complete text once.
-func (a *ToolLoopAgent) callModel(ctx context.Context, model core.LLM, req core.ModelRequest, emit func(StreamPart)) (resp *core.ModelResponse, err error) {
+// ErrToolNotOffered rejects model calls outside the current step's schemas.
+var ErrToolNotOffered = errors.New("ai: tool was not offered to the model")
+
+// callModel accounts for every dispatched attempt, including failures and
+// tool-loop retries. Guarded responses are buffered until the policy accepts.
+func (a *ToolLoopAgent) callModel(ctx context.Context, model core.LLM, req core.ModelRequest, chunks []ContextChunk, emit func(StreamPart)) (*core.ModelResponse, BudgetCharge, error) {
+	var total BudgetCharge
 	g := a.cfg.Guardrails
-	if g != nil {
-		if err := g.prepare(ctx, &req); err != nil {
-			return nil, err
+	attempt := func(c context.Context, candidate *modelAttempt) (*core.ModelResponse, error) {
+		mc := candidate.config
+		pricing, window := a.cfg.Pricing, a.cfg.ContextBudget
+		if candidate.fallback || pricing == nil {
+			pricing = mc.Pricing
 		}
-	}
-	ctx, span := startModelSpan(ctx, model, req, emit != nil)
-	defer func() { endModelSpan(span, resp, err) }()
-	if g != nil && g.Output != nil {
-		resp, err = a.callModelInner(ctx, model, req, nil)
+		if mc.ContextBudget != nil && (candidate.fallback || window == nil) {
+			window = mc.ContextBudget
+		}
+		request := req
+		if candidate.fallback && mc.MaxOutputTokens > 0 && (request.Options.MaxTokens <= 0 || mc.MaxOutputTokens < request.Options.MaxTokens) {
+			request.Options.MaxTokens = mc.MaxOutputTokens
+		}
+		request, n, err := a.fitRequest(c, mc.Model, request, chunks, window)
 		if err != nil {
+			candidate.noRetry = true
 			return nil, err
 		}
-		if err = g.Output(ctx, resp); err != nil {
+		if a.cfg.Budget != nil && a.cfg.Budget.MaxCostUSD > 0 && pricing == nil {
+			candidate.noRetry = true
+			return nil, errors.New("ai: cost budget requires model pricing")
+		}
+		hold, proposed, err := a.cfg.TenantBudget.reserve(c, n, request.Options.MaxTokens, pricing)
+		if err != nil {
+			candidate.noRetry = true
 			return nil, err
 		}
-		if emit != nil && resp.Text != "" {
-			emit(StreamPart{Type: StreamPartTextDelta, Text: resp.Text})
+		c, span := startModelSpan(c, mc.Model, request, emit != nil)
+		var send func(StreamPart)
+		guarded := g != nil && g.Output != nil
+		if emit != nil && !guarded {
+			send = func(p StreamPart) {
+				// Never replay a partial stream from a second provider.
+				candidate.noRetry = true
+				emit(p)
+			}
 		}
-		return resp, nil
+		resp, err := a.callModelInner(c, mc.Model, request, send)
+		if err == nil && resp == nil {
+			err = errors.New("ai: provider returned nil response")
+		}
+		charge, settleErr := settleAttempt(c, hold, proposed, pricing, resp)
+		total = total.add(charge)
+		if settleErr != nil {
+			candidate.noRetry = true
+			err = errors.Join(err, settleErr)
+		}
+		if err == nil {
+			err = c.Err()
+		}
+		if span != nil && pricing != nil && (resp != nil || charge.Estimated) {
+			span.SetAttr(trace.AttrCostUSD, charge.CostUSD)
+		}
+		if err == nil && guarded {
+			candidate.noRetry = true
+			if err = g.Output(c, resp); err == nil && emit != nil && resp.Text != "" {
+				emit(StreamPart{Type: StreamPartTextDelta, Text: resp.Text})
+				newPartialObjectEmitter(a.cfg.Output, emit).add(resp.Text)
+			}
+		}
+		if err != nil && resp != nil {
+			// Metadata is useful for rejected responses. Their content is not.
+			resp = &core.ModelResponse{Usage: resp.Usage, Provider: resp.Provider, Model: resp.Model}
+		}
+		endModelSpan(span, resp, err)
+		return resp, err
 	}
-	return a.callModelInner(ctx, model, req, emit)
+	var resp *core.ModelResponse
+	var err error
+	if r, ok := model.(*resilientLLM); ok {
+		resp, err = runAttempts(ctx, r, attempt)
+	} else {
+		c, cancel := context.WithCancel(ctx)
+		defer cancel()
+		resp, err = attempt(c, &modelAttempt{config: ModelConfig{Model: model}})
+	}
+	return resp, total, err
 }
 
 func (a *ToolLoopAgent) callModelInner(ctx context.Context, model core.LLM, req core.ModelRequest, emit func(StreamPart)) (*core.ModelResponse, error) {
+	opts := a.cfg.Options
+	if req.Options.MaxTokens > 0 {
+		opts = append(slices.Clone(opts), core.WithMaxTokens(req.Options.MaxTokens))
+	}
 	if emit == nil {
-		return invokeModel(ctx, model, req, a.cfg.Options...)
+		return invokeModel(ctx, model, req, opts...)
 	}
 
 	partial := newPartialObjectEmitter(a.cfg.Output, emit)
@@ -664,14 +766,28 @@ func (a *ToolLoopAgent) callModelInner(ctx context.Context, model core.LLM, req 
 		if err != nil {
 			return nil, err
 		}
-		var final *core.ModelResponse
-		var streamErr error
-		for ev := range events {
+		if events == nil {
+			return nil, errors.New("ai: provider returned nil stream")
+		}
+		for {
+			var ev core.ModelStreamEvent
+			select {
+			case <-ctx.Done():
+				return nil, ctx.Err()
+			case item, ok := <-events:
+				if !ok {
+					if err := ctx.Err(); err != nil {
+						return nil, err
+					}
+					return nil, errors.New("ai: model stream ended without a final response")
+				}
+				ev = item
+			}
 			switch {
 			case ev.Err != nil:
-				streamErr = ev.Err
+				return ev.Response, ev.Err
 			case ev.Response != nil:
-				final = ev.Response
+				return ev.Response, nil
 			case ev.ReasoningDelta != "":
 				emit(StreamPart{Type: StreamPartReasoningDelta, Text: ev.ReasoningDelta})
 			case ev.ToolDelta != nil:
@@ -681,25 +797,28 @@ func (a *ToolLoopAgent) callModelInner(ctx context.Context, model core.LLM, req 
 				partial.add(ev.TextDelta)
 			}
 		}
-		if streamErr != nil {
-			return nil, streamErr
-		}
-		if final == nil {
-			if err := ctx.Err(); err != nil {
-				return nil, err
-			}
-			return nil, fmt.Errorf("ai: model stream ended without a final response")
-		}
-		return final, nil
 	}
-
 	if len(req.Tools) == 0 {
-		stream, err := model.StreamChat(ctx, toCoreMessages(req), a.cfg.Options...)
+		stream, err := model.StreamChat(ctx, toCoreMessages(req), opts...)
 		if err != nil {
 			return nil, err
 		}
 		var sb strings.Builder
-		for chunk := range stream {
+		if stream == nil {
+			return nil, errors.New("ai: provider returned nil stream")
+		}
+	read:
+		for {
+			var chunk string
+			select {
+			case <-ctx.Done():
+				return nil, ctx.Err()
+			case item, ok := <-stream:
+				if !ok {
+					break read
+				}
+				chunk = item
+			}
 			sb.WriteString(chunk)
 			emit(StreamPart{Type: StreamPartTextDelta, Text: chunk})
 			partial.add(chunk)
@@ -710,7 +829,7 @@ func (a *ToolLoopAgent) callModelInner(ctx context.Context, model core.LLM, req 
 		return &core.ModelResponse{Text: sb.String(), FinishReason: "stop"}, nil
 	}
 
-	resp, err := invokeModel(ctx, model, req, a.cfg.Options...)
+	resp, err := invokeModel(ctx, model, req, opts...)
 	if err != nil {
 		return nil, err
 	}

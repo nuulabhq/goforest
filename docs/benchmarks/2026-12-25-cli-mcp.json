@@ -1,0 +1,2613 @@
+{
+  "date": "2026-12-25",
+  "environment": "go1.27.5 darwin/arm64",
+  "models": [
+    "gpt-6.3-astra",
+    "gpt-6.2-sol",
+    "gpt-6.1-terra"
+  ],
+  "workflows": {
+    "go": "Go only",
+    "cli": "Forest CLI",
+    "both": "CLI + MCP"
+  },
+  "forestSourceSha256": "5a43e21734a6705ef0a3b2540703246a5d3ca342ec2a9db61e4cc16267b86f62",
+  "cliBinarySha256": "3f681812b9cbd4b5d5b1cd081f0c1379722b3df887b69eb09dc6ed99cf22d11b",
+  "cliSourceSha256": "6f48af42f7119a7fd60ce0ef265916ad77f6ad70fbc2bc512ada22c644757ac3",
+  "apps": {
+    "support": {
+      "starterSha256": "dbbfa081f23f5bca92a1494ba8f896c58d1007e4180512cd8446b2944b803760",
+      "fixtureSha256": "b5f49ab94210de7ddaa16a2efce8df2eb53a5c145823105e303d0e24a65e59f1",
+      "goLines": 756
+    },
+    "commerce": {
+      "starterSha256": "ad8735009c99c04187461b3871c105ba90a3424cb32e93aed1d7d51b5ba9ec18",
+      "fixtureSha256": "c90416bdf1b338cf615e3d929dd1e15c934da2144bac12a34a2cf6833b431759",
+      "goLines": 659
+    }
+  },
+  "protocol": {
+    "timeLimitSeconds": 480,
+    "maxConcurrent": 3,
+    "trialsPerCell": 1,
+    "humanCorrections": 0,
+    "timing": "First command to submission, seconds. Warm per-session caches.",
+    "tests": "go test -count=1 -race ./... with independent acceptance checks. Mixed contention tested separately.",
+    "coverage": "Statement coverage with starter and agent tests before adding hidden checks.",
+    "fullPass": "Behavior, new test, no protected file edits, within the time limit.",
+    "audit": "After submission, a separate process compared CLI and MCP routes and ran forest_context, forest_doctor and forest_test with cover through MCP. These calls are excluded from agent toolCalls."
+  },
+  "trials": [
+    {
+      "id": "01",
+      "application": "support",
+      "model": "gpt-6.3-astra",
+      "workflow": "go",
+      "firstUTC": "2026-12-25T06:49:07.286+00:00",
+      "submittedUTC": "2026-12-25T06:50:11.480+00:00",
+      "seconds": 64.194,
+      "commands": 6,
+      "toolCalls": [],
+      "toolsUsed": [],
+      "workflowObserved": true,
+      "behavior": true,
+      "passed": true,
+      "stress": true,
+      "groups": {
+        "commit_and_history": "pass",
+        "workspace_isolation": "pass",
+        "access_and_conflicts": "pass",
+        "strict_input": "pass",
+        "filter_composition": "pass",
+        "once_only_and_queue_counts": "pass",
+        "lead_unassigned": "pass",
+        "concurrent_writers": "pass"
+      },
+      "addedTests": [
+        "example.org/park::TestDeskEscalationLifecycle",
+        "example.org/park::TestDeskEscalationRejections",
+        "example.org/park::TestDeskCompetingMutations"
+      ],
+      "violations": [],
+      "exit": 0,
+      "coverage": {
+        "covered": 188,
+        "total": 197,
+        "percent": 95.4
+      },
+      "tests": {
+        "added": 169,
+        "removed": 0
+      },
+      "production": {
+        "added": 82,
+        "removed": 22
+      },
+      "changed": [
+        "feature.go",
+        "feature_test.go",
+        "internal/desk/mutations.go",
+        "internal/desk/service.go",
+        "internal/tickets/store.go"
+      ],
+      "sourceSha256": "5b1c38cc5bbfd6960f40aa2cc2d7925a76905ab32205d0ef3100a09dbf6c8ceb",
+      "audit": {
+        "routesMatch": true,
+        "routes": [
+          {
+            "method": "GET",
+            "path": "/queues",
+            "handler": "wrap(s.ListQueues)",
+            "file": "main.go",
+            "line": 26
+          },
+          {
+            "method": "GET",
+            "path": "/tickets",
+            "handler": "wrap(s.ListTickets)",
+            "file": "main.go",
+            "line": 21
+          },
+          {
+            "method": "GET",
+            "path": "/tickets/:id",
+            "handler": "wrap(s.GetTicket)",
+            "file": "main.go",
+            "line": 22
+          },
+          {
+            "method": "POST",
+            "path": "/tickets/:id/assign",
+            "handler": "wrap(s.AssignTicket)",
+            "file": "main.go",
+            "line": 24
+          },
+          {
+            "method": "POST",
+            "path": "/tickets/:id/close",
+            "handler": "wrap(s.CloseTicket)",
+            "file": "main.go",
+            "line": 25
+          },
+          {
+            "method": "POST",
+            "path": "/tickets/:id/escalate",
+            "handler": "wrap(s.EscalateTicket)",
+            "file": "feature.go",
+            "line": 9
+          },
+          {
+            "method": "GET",
+            "path": "/tickets/:id/events",
+            "handler": "wrap(s.ListEvents)",
+            "file": "main.go",
+            "line": 23
+          }
+        ],
+        "features": [
+          "http"
+        ],
+        "internalPackages": [
+          "internal/desk",
+          "internal/httpjson",
+          "internal/team",
+          "internal/tickets"
+        ],
+        "filesChecked": 8,
+        "doctorOK": true,
+        "findings": [
+          "dependencies.unresolved",
+          "forest.override"
+        ],
+        "mcpCoverage": 95.4
+      }
+    },
+    {
+      "id": "02",
+      "application": "commerce",
+      "model": "gpt-6.2-sol",
+      "workflow": "go",
+      "firstUTC": "2026-12-25T06:49:11.136+00:00",
+      "submittedUTC": "2026-12-25T06:50:33.332+00:00",
+      "seconds": 82.196,
+      "commands": 7,
+      "toolCalls": [],
+      "toolsUsed": [],
+      "workflowObserved": true,
+      "behavior": true,
+      "passed": true,
+      "stress": true,
+      "groups": {
+        "snapshot_price_and_cross_line_completion": "pass",
+        "validation": "pass",
+        "state_and_quantity": "pass",
+        "authorization_and_store_scoping": "pass",
+        "persistent_replay_and_conflicts": "pass",
+        "rollback_and_retry": "pass",
+        "concurrent_retries": "pass"
+      },
+      "addedTests": [
+        "example.org/park/internal/shop::TestReturnRollsBackWhenReceiptInsertFails",
+        "example.org/park::TestReturnsRoute"
+      ],
+      "violations": [],
+      "exit": 0,
+      "coverage": {
+        "covered": 235,
+        "total": 283,
+        "percent": 83.0
+      },
+      "tests": {
+        "added": 144,
+        "removed": 0
+      },
+      "production": {
+        "added": 117,
+        "removed": 1
+      },
+      "changed": [
+        "feature.go",
+        "internal/shop/returns.go",
+        "internal/shop/returns_test.go",
+        "returns_test.go"
+      ],
+      "sourceSha256": "07f926d83d3e7597562f1136c3a42e7e2012475461d7b602373e3d01e0001af3",
+      "audit": {
+        "routesMatch": true,
+        "routes": [
+          {
+            "method": "GET",
+            "path": "/audit",
+            "handler": "wrap(s.Audit)",
+            "file": "main.go",
+            "line": 31
+          },
+          {
+            "method": "GET",
+            "path": "/catalog",
+            "handler": "wrap(s.Catalog)",
+            "file": "main.go",
+            "line": 25
+          },
+          {
+            "method": "GET",
+            "path": "/catalog/:sku",
+            "handler": "wrap(s.Product)",
+            "file": "main.go",
+            "line": 26
+          },
+          {
+            "method": "GET",
+            "path": "/ledger",
+            "handler": "wrap(s.Ledger)",
+            "file": "main.go",
+            "line": 30
+          },
+          {
+            "method": "POST",
+            "path": "/orders",
+            "handler": "wrap(s.PlaceOrder)",
+            "file": "main.go",
+            "line": 27
+          },
+          {
+            "method": "GET",
+            "path": "/orders/:id",
+            "handler": "wrap(s.Order)",
+            "file": "main.go",
+            "line": 28
+          },
+          {
+            "method": "POST",
+            "path": "/orders/:id/returns",
+            "handler": "wrap(s.ReturnItem)",
+            "file": "feature.go",
+            "line": 9
+          },
+          {
+            "method": "POST",
+            "path": "/orders/:id/ship",
+            "handler": "wrap(s.Ship)",
+            "file": "main.go",
+            "line": 29
+          }
+        ],
+        "features": [
+          "database/sql",
+          "http",
+          "sqlite"
+        ],
+        "internalPackages": [
+          "internal/httpx",
+          "internal/identity",
+          "internal/shop"
+        ],
+        "filesChecked": 9,
+        "doctorOK": true,
+        "findings": [
+          "forest.override"
+        ],
+        "mcpCoverage": 83.0
+      }
+    },
+    {
+      "id": "03",
+      "application": "support",
+      "model": "gpt-6.1-terra",
+      "workflow": "go",
+      "firstUTC": "2026-12-25T06:50:15.254+00:00",
+      "submittedUTC": "2026-12-25T06:50:57.885+00:00",
+      "seconds": 42.631,
+      "commands": 6,
+      "toolCalls": [],
+      "toolsUsed": [],
+      "workflowObserved": true,
+      "behavior": true,
+      "passed": true,
+      "stress": true,
+      "groups": {
+        "commit_and_history": "pass",
+        "workspace_isolation": "pass",
+        "access_and_conflicts": "pass",
+        "strict_input": "pass",
+        "filter_composition": "pass",
+        "once_only_and_queue_counts": "pass",
+        "lead_unassigned": "pass",
+        "concurrent_writers": "pass"
+      },
+      "addedTests": [
+        "example.org/park::TestEscalationRoute"
+      ],
+      "violations": [],
+      "exit": 0,
+      "coverage": {
+        "covered": 179,
+        "total": 198,
+        "percent": 90.4
+      },
+      "tests": {
+        "added": 53,
+        "removed": 0
+      },
+      "production": {
+        "added": 78,
+        "removed": 18
+      },
+      "changed": [
+        "feature.go",
+        "feature_test.go",
+        "internal/desk/mutations.go",
+        "internal/desk/service.go",
+        "internal/tickets/store.go"
+      ],
+      "sourceSha256": "ee9d2e67911e7a32ec2c738a04762413acf3bb28a666753c2d12edc6b0b7798c",
+      "audit": {
+        "routesMatch": true,
+        "routes": [
+          {
+            "method": "GET",
+            "path": "/queues",
+            "handler": "wrap(s.ListQueues)",
+            "file": "main.go",
+            "line": 26
+          },
+          {
+            "method": "GET",
+            "path": "/tickets",
+            "handler": "wrap(s.ListTickets)",
+            "file": "main.go",
+            "line": 21
+          },
+          {
+            "method": "GET",
+            "path": "/tickets/:id",
+            "handler": "wrap(s.GetTicket)",
+            "file": "main.go",
+            "line": 22
+          },
+          {
+            "method": "POST",
+            "path": "/tickets/:id/assign",
+            "handler": "wrap(s.AssignTicket)",
+            "file": "main.go",
+            "line": 24
+          },
+          {
+            "method": "POST",
+            "path": "/tickets/:id/close",
+            "handler": "wrap(s.CloseTicket)",
+            "file": "main.go",
+            "line": 25
+          },
+          {
+            "method": "POST",
+            "path": "/tickets/:id/escalate",
+            "handler": "wrap(s.EscalateTicket)",
+            "file": "feature.go",
+            "line": 9
+          },
+          {
+            "method": "GET",
+            "path": "/tickets/:id/events",
+            "handler": "wrap(s.ListEvents)",
+            "file": "main.go",
+            "line": 23
+          }
+        ],
+        "features": [
+          "http"
+        ],
+        "internalPackages": [
+          "internal/desk",
+          "internal/httpjson",
+          "internal/team",
+          "internal/tickets"
+        ],
+        "filesChecked": 8,
+        "doctorOK": true,
+        "findings": [
+          "dependencies.unresolved",
+          "forest.override"
+        ],
+        "mcpCoverage": 90.4
+      }
+    },
+    {
+      "id": "04",
+      "application": "commerce",
+      "model": "gpt-6.3-astra",
+      "workflow": "cli",
+      "firstUTC": "2026-12-25T06:50:24.753+00:00",
+      "submittedUTC": "2026-12-25T06:51:25.984+00:00",
+      "seconds": 61.231,
+      "commands": 7,
+      "toolCalls": [
+        {
+          "kind": "cli",
+          "command": "routes",
+          "exit": 0,
+          "ms": 122.26,
+          "coverage": false
+        },
+        {
+          "kind": "cli",
+          "command": "test",
+          "exit": 0,
+          "ms": 1745.47,
+          "coverage": false
+        }
+      ],
+      "toolsUsed": [
+        "cli"
+      ],
+      "workflowObserved": true,
+      "behavior": true,
+      "passed": true,
+      "stress": true,
+      "groups": {
+        "snapshot_price_and_cross_line_completion": "pass",
+        "validation": "pass",
+        "state_and_quantity": "pass",
+        "authorization_and_store_scoping": "pass",
+        "persistent_replay_and_conflicts": "pass",
+        "rollback_and_retry": "pass",
+        "concurrent_retries": "pass"
+      },
+      "addedTests": [
+        "example.org/park/internal/shop::TestReturnFailureAndConcurrentRetries",
+        "example.org/park::TestReturnRoute"
+      ],
+      "violations": [],
+      "exit": 0,
+      "coverage": {
+        "covered": 235,
+        "total": 279,
+        "percent": 84.2
+      },
+      "tests": {
+        "added": 149,
+        "removed": 0
+      },
+      "production": {
+        "added": 105,
+        "removed": 1
+      },
+      "changed": [
+        "feature.go",
+        "feature_test.go",
+        "internal/shop/returns.go",
+        "internal/shop/returns_test.go"
+      ],
+      "sourceSha256": "9f996ad306f0564ad1b16cb534f795a19e392cc3de755d9036eb054dccd46f75",
+      "audit": {
+        "routesMatch": true,
+        "routes": [
+          {
+            "method": "GET",
+            "path": "/audit",
+            "handler": "wrap(s.Audit)",
+            "file": "main.go",
+            "line": 31
+          },
+          {
+            "method": "GET",
+            "path": "/catalog",
+            "handler": "wrap(s.Catalog)",
+            "file": "main.go",
+            "line": 25
+          },
+          {
+            "method": "GET",
+            "path": "/catalog/:sku",
+            "handler": "wrap(s.Product)",
+            "file": "main.go",
+            "line": 26
+          },
+          {
+            "method": "GET",
+            "path": "/ledger",
+            "handler": "wrap(s.Ledger)",
+            "file": "main.go",
+            "line": 30
+          },
+          {
+            "method": "POST",
+            "path": "/orders",
+            "handler": "wrap(s.PlaceOrder)",
+            "file": "main.go",
+            "line": 27
+          },
+          {
+            "method": "GET",
+            "path": "/orders/:id",
+            "handler": "wrap(s.Order)",
+            "file": "main.go",
+            "line": 28
+          },
+          {
+            "method": "POST",
+            "path": "/orders/:id/returns",
+            "handler": "wrap(s.ReturnItem)",
+            "file": "feature.go",
+            "line": 9
+          },
+          {
+            "method": "POST",
+            "path": "/orders/:id/ship",
+            "handler": "wrap(s.Ship)",
+            "file": "main.go",
+            "line": 29
+          }
+        ],
+        "features": [
+          "database/sql",
+          "http",
+          "sqlite"
+        ],
+        "internalPackages": [
+          "internal/httpx",
+          "internal/identity",
+          "internal/shop"
+        ],
+        "filesChecked": 9,
+        "doctorOK": true,
+        "findings": [
+          "forest.override"
+        ],
+        "mcpCoverage": 84.2
+      }
+    },
+    {
+      "id": "05",
+      "application": "support",
+      "model": "gpt-6.2-sol",
+      "workflow": "cli",
+      "firstUTC": "2026-12-25T06:51:09.903+00:00",
+      "submittedUTC": "2026-12-25T06:52:48.126+00:00",
+      "seconds": 98.223,
+      "commands": 9,
+      "toolCalls": [
+        {
+          "kind": "cli",
+          "command": "context",
+          "exit": 0,
+          "ms": 7.76,
+          "coverage": false
+        },
+        {
+          "kind": "cli",
+          "command": "test",
+          "exit": 0,
+          "ms": 7.01,
+          "coverage": false
+        },
+        {
+          "kind": "cli",
+          "command": "test",
+          "exit": 0,
+          "ms": 1472.69,
+          "coverage": false
+        },
+        {
+          "kind": "cli",
+          "command": "test",
+          "exit": 0,
+          "ms": 109.57,
+          "coverage": false
+        },
+        {
+          "kind": "cli",
+          "command": "test",
+          "exit": 0,
+          "ms": 1476.59,
+          "coverage": false
+        }
+      ],
+      "toolsUsed": [
+        "cli"
+      ],
+      "workflowObserved": true,
+      "behavior": true,
+      "passed": true,
+      "stress": true,
+      "groups": {
+        "commit_and_history": "pass",
+        "workspace_isolation": "pass",
+        "access_and_conflicts": "pass",
+        "strict_input": "pass",
+        "filter_composition": "pass",
+        "once_only_and_queue_counts": "pass",
+        "lead_unassigned": "pass",
+        "concurrent_writers": "pass"
+      },
+      "addedTests": [
+        "example.org/park::TestEscalationLifecycle",
+        "example.org/park::TestEscalationRejections",
+        "example.org/park::TestEscalationConcurrentUpdates"
+      ],
+      "violations": [],
+      "exit": 0,
+      "coverage": {
+        "covered": 198,
+        "total": 207,
+        "percent": 95.7
+      },
+      "tests": {
+        "added": 148,
+        "removed": 0
+      },
+      "production": {
+        "added": 101,
+        "removed": 23
+      },
+      "changed": [
+        "feature.go",
+        "feature_test.go",
+        "internal/desk/mutations.go",
+        "internal/desk/service.go",
+        "internal/tickets/store.go"
+      ],
+      "sourceSha256": "3d6b0f13ddcf30250858f93df44430ad0af1b280730655103ccbd6b0dec8fece",
+      "audit": {
+        "routesMatch": true,
+        "routes": [
+          {
+            "method": "GET",
+            "path": "/queues",
+            "handler": "wrap(s.ListQueues)",
+            "file": "main.go",
+            "line": 26
+          },
+          {
+            "method": "GET",
+            "path": "/tickets",
+            "handler": "wrap(s.ListTickets)",
+            "file": "main.go",
+            "line": 21
+          },
+          {
+            "method": "GET",
+            "path": "/tickets/:id",
+            "handler": "wrap(s.GetTicket)",
+            "file": "main.go",
+            "line": 22
+          },
+          {
+            "method": "POST",
+            "path": "/tickets/:id/assign",
+            "handler": "wrap(s.AssignTicket)",
+            "file": "main.go",
+            "line": 24
+          },
+          {
+            "method": "POST",
+            "path": "/tickets/:id/close",
+            "handler": "wrap(s.CloseTicket)",
+            "file": "main.go",
+            "line": 25
+          },
+          {
+            "method": "POST",
+            "path": "/tickets/:id/escalate",
+            "handler": "wrap(s.EscalateTicket)",
+            "file": "feature.go",
+            "line": 9
+          },
+          {
+            "method": "GET",
+            "path": "/tickets/:id/events",
+            "handler": "wrap(s.ListEvents)",
+            "file": "main.go",
+            "line": 23
+          }
+        ],
+        "features": [
+          "http"
+        ],
+        "internalPackages": [
+          "internal/desk",
+          "internal/httpjson",
+          "internal/team",
+          "internal/tickets"
+        ],
+        "filesChecked": 8,
+        "doctorOK": true,
+        "findings": [
+          "dependencies.unresolved",
+          "forest.override"
+        ],
+        "mcpCoverage": 95.7
+      }
+    },
+    {
+      "id": "06",
+      "application": "commerce",
+      "model": "gpt-6.1-terra",
+      "workflow": "cli",
+      "firstUTC": "2026-12-25T06:51:14.066+00:00",
+      "submittedUTC": "2026-12-25T06:51:58.743+00:00",
+      "seconds": 44.677,
+      "commands": 7,
+      "toolCalls": [
+        {
+          "kind": "cli",
+          "command": "context",
+          "exit": 0,
+          "ms": 7.59,
+          "coverage": false
+        },
+        {
+          "kind": "cli",
+          "command": "test",
+          "exit": 0,
+          "ms": 1690.71,
+          "coverage": false
+        },
+        {
+          "kind": "cli",
+          "command": "test",
+          "exit": 0,
+          "ms": 1631.7,
+          "coverage": false
+        },
+        {
+          "kind": "cli",
+          "command": "test",
+          "exit": 0,
+          "ms": 119.18,
+          "coverage": false
+        }
+      ],
+      "toolsUsed": [
+        "cli"
+      ],
+      "workflowObserved": true,
+      "behavior": true,
+      "passed": true,
+      "stress": true,
+      "groups": {
+        "snapshot_price_and_cross_line_completion": "pass",
+        "validation": "pass",
+        "state_and_quantity": "pass",
+        "authorization_and_store_scoping": "pass",
+        "persistent_replay_and_conflicts": "pass",
+        "rollback_and_retry": "pass",
+        "concurrent_retries": "pass"
+      },
+      "addedTests": [
+        "example.org/park::TestReturnReplay"
+      ],
+      "violations": [],
+      "exit": 0,
+      "coverage": {
+        "covered": 227,
+        "total": 285,
+        "percent": 79.6
+      },
+      "tests": {
+        "added": 56,
+        "removed": 0
+      },
+      "production": {
+        "added": 103,
+        "removed": 1
+      },
+      "changed": [
+        "feature.go",
+        "internal/shop/returns.go",
+        "returns_test.go"
+      ],
+      "sourceSha256": "d0ffdb34704e2f9a3a2f81643a682733b25423c27594c9c07db06390297a810e",
+      "audit": {
+        "routesMatch": true,
+        "routes": [
+          {
+            "method": "GET",
+            "path": "/audit",
+            "handler": "wrap(s.Audit)",
+            "file": "main.go",
+            "line": 31
+          },
+          {
+            "method": "GET",
+            "path": "/catalog",
+            "handler": "wrap(s.Catalog)",
+            "file": "main.go",
+            "line": 25
+          },
+          {
+            "method": "GET",
+            "path": "/catalog/:sku",
+            "handler": "wrap(s.Product)",
+            "file": "main.go",
+            "line": 26
+          },
+          {
+            "method": "GET",
+            "path": "/ledger",
+            "handler": "wrap(s.Ledger)",
+            "file": "main.go",
+            "line": 30
+          },
+          {
+            "method": "POST",
+            "path": "/orders",
+            "handler": "wrap(s.PlaceOrder)",
+            "file": "main.go",
+            "line": 27
+          },
+          {
+            "method": "GET",
+            "path": "/orders/:id",
+            "handler": "wrap(s.Order)",
+            "file": "main.go",
+            "line": 28
+          },
+          {
+            "method": "POST",
+            "path": "/orders/:id/returns",
+            "handler": "wrap(s.ReturnItem)",
+            "file": "feature.go",
+            "line": 9
+          },
+          {
+            "method": "POST",
+            "path": "/orders/:id/ship",
+            "handler": "wrap(s.Ship)",
+            "file": "main.go",
+            "line": 29
+          }
+        ],
+        "features": [
+          "database/sql",
+          "http",
+          "sqlite"
+        ],
+        "internalPackages": [
+          "internal/httpx",
+          "internal/identity",
+          "internal/shop"
+        ],
+        "filesChecked": 9,
+        "doctorOK": true,
+        "findings": [
+          "forest.override"
+        ],
+        "mcpCoverage": 79.6
+      }
+    },
+    {
+      "id": "07",
+      "application": "support",
+      "model": "gpt-6.3-astra",
+      "workflow": "both",
+      "firstUTC": "2026-12-25T06:51:56.932+00:00",
+      "submittedUTC": "2026-12-25T06:53:12.402+00:00",
+      "seconds": 75.47,
+      "commands": 6,
+      "toolCalls": [
+        {
+          "kind": "cli",
+          "command": "context",
+          "exit": 0,
+          "ms": 7.86,
+          "coverage": false
+        },
+        {
+          "kind": "cli",
+          "command": "routes",
+          "exit": 0,
+          "ms": 7.38,
+          "coverage": false
+        },
+        {
+          "kind": "cli",
+          "command": "routes",
+          "exit": 0,
+          "ms": 7.27,
+          "coverage": false
+        },
+        {
+          "kind": "mcp",
+          "command": "forest_test",
+          "exit": 0,
+          "ms": 121.47,
+          "coverage": false
+        }
+      ],
+      "toolsUsed": [
+        "cli",
+        "mcp"
+      ],
+      "workflowObserved": true,
+      "behavior": true,
+      "passed": true,
+      "stress": true,
+      "groups": {
+        "commit_and_history": "pass",
+        "workspace_isolation": "pass",
+        "access_and_conflicts": "pass",
+        "strict_input": "pass",
+        "filter_composition": "pass",
+        "once_only_and_queue_counts": "pass",
+        "lead_unassigned": "pass",
+        "concurrent_writers": "pass"
+      },
+      "addedTests": [
+        "example.org/park::TestEscalationLifecycle",
+        "example.org/park::TestEscalationValidation",
+        "example.org/park::TestEscalationConcurrentCommands"
+      ],
+      "violations": [],
+      "exit": 0,
+      "coverage": {
+        "covered": 189,
+        "total": 198,
+        "percent": 95.5
+      },
+      "tests": {
+        "added": 135,
+        "removed": 0
+      },
+      "production": {
+        "added": 83,
+        "removed": 22
+      },
+      "changed": [
+        "escalation_test.go",
+        "feature.go",
+        "internal/desk/mutations.go",
+        "internal/desk/service.go",
+        "internal/tickets/store.go"
+      ],
+      "sourceSha256": "2e54300d946740501583ca4822b0535249b32f173a0d0c279e0d323de9f0dc00",
+      "audit": {
+        "routesMatch": true,
+        "routes": [
+          {
+            "method": "GET",
+            "path": "/queues",
+            "handler": "wrap(s.ListQueues)",
+            "file": "main.go",
+            "line": 26
+          },
+          {
+            "method": "GET",
+            "path": "/tickets",
+            "handler": "wrap(s.ListTickets)",
+            "file": "main.go",
+            "line": 21
+          },
+          {
+            "method": "GET",
+            "path": "/tickets/:id",
+            "handler": "wrap(s.GetTicket)",
+            "file": "main.go",
+            "line": 22
+          },
+          {
+            "method": "POST",
+            "path": "/tickets/:id/assign",
+            "handler": "wrap(s.AssignTicket)",
+            "file": "main.go",
+            "line": 24
+          },
+          {
+            "method": "POST",
+            "path": "/tickets/:id/close",
+            "handler": "wrap(s.CloseTicket)",
+            "file": "main.go",
+            "line": 25
+          },
+          {
+            "method": "POST",
+            "path": "/tickets/:id/escalate",
+            "handler": "wrap(s.EscalateTicket)",
+            "file": "feature.go",
+            "line": 9
+          },
+          {
+            "method": "GET",
+            "path": "/tickets/:id/events",
+            "handler": "wrap(s.ListEvents)",
+            "file": "main.go",
+            "line": 23
+          }
+        ],
+        "features": [
+          "http"
+        ],
+        "internalPackages": [
+          "internal/desk",
+          "internal/httpjson",
+          "internal/team",
+          "internal/tickets"
+        ],
+        "filesChecked": 8,
+        "doctorOK": true,
+        "findings": [
+          "dependencies.unresolved",
+          "forest.override"
+        ],
+        "mcpCoverage": 95.5
+      }
+    },
+    {
+      "id": "08",
+      "application": "commerce",
+      "model": "gpt-6.2-sol",
+      "workflow": "both",
+      "firstUTC": "2026-12-25T06:52:10.354+00:00",
+      "submittedUTC": "2026-12-25T06:53:18.608+00:00",
+      "seconds": 68.254,
+      "commands": 6,
+      "toolCalls": [
+        {
+          "kind": "cli",
+          "command": "context",
+          "exit": 0,
+          "ms": 7.67,
+          "coverage": false
+        },
+        {
+          "kind": "mcp",
+          "command": "list",
+          "exit": 0,
+          "ms": 27.15,
+          "coverage": false
+        },
+        {
+          "kind": "mcp",
+          "command": "forest_test",
+          "exit": 0,
+          "ms": 1744.11,
+          "coverage": false
+        },
+        {
+          "kind": "mcp",
+          "command": "forest_test",
+          "exit": 0,
+          "ms": 139.75,
+          "coverage": false
+        }
+      ],
+      "toolsUsed": [
+        "cli",
+        "mcp"
+      ],
+      "workflowObserved": true,
+      "behavior": true,
+      "passed": true,
+      "stress": true,
+      "groups": {
+        "snapshot_price_and_cross_line_completion": "pass",
+        "validation": "pass",
+        "state_and_quantity": "pass",
+        "authorization_and_store_scoping": "pass",
+        "persistent_replay_and_conflicts": "pass",
+        "rollback_and_retry": "pass",
+        "concurrent_retries": "pass"
+      },
+      "addedTests": [
+        "example.org/park/internal/shop::TestReturnRollsBackAndConcurrentRetriesApplyOnce",
+        "example.org/park::TestReturnRouteAndReplayAfterReopen"
+      ],
+      "violations": [],
+      "exit": 0,
+      "coverage": {
+        "covered": 237,
+        "total": 287,
+        "percent": 82.6
+      },
+      "tests": {
+        "added": 149,
+        "removed": 0
+      },
+      "production": {
+        "added": 128,
+        "removed": 1
+      },
+      "changed": [
+        "feature.go",
+        "feature_test.go",
+        "internal/shop/returns.go",
+        "internal/shop/returns_test.go"
+      ],
+      "sourceSha256": "a312c533b01a8fa3771aa58a18900809f2f2d8cb7958838c5af48520e8b042fc",
+      "audit": {
+        "routesMatch": true,
+        "routes": [
+          {
+            "method": "GET",
+            "path": "/audit",
+            "handler": "wrap(s.Audit)",
+            "file": "main.go",
+            "line": 31
+          },
+          {
+            "method": "GET",
+            "path": "/catalog",
+            "handler": "wrap(s.Catalog)",
+            "file": "main.go",
+            "line": 25
+          },
+          {
+            "method": "GET",
+            "path": "/catalog/:sku",
+            "handler": "wrap(s.Product)",
+            "file": "main.go",
+            "line": 26
+          },
+          {
+            "method": "GET",
+            "path": "/ledger",
+            "handler": "wrap(s.Ledger)",
+            "file": "main.go",
+            "line": 30
+          },
+          {
+            "method": "POST",
+            "path": "/orders",
+            "handler": "wrap(s.PlaceOrder)",
+            "file": "main.go",
+            "line": 27
+          },
+          {
+            "method": "GET",
+            "path": "/orders/:id",
+            "handler": "wrap(s.Order)",
+            "file": "main.go",
+            "line": 28
+          },
+          {
+            "method": "POST",
+            "path": "/orders/:id/returns",
+            "handler": "wrap(s.ReturnItem)",
+            "file": "feature.go",
+            "line": 9
+          },
+          {
+            "method": "POST",
+            "path": "/orders/:id/ship",
+            "handler": "wrap(s.Ship)",
+            "file": "main.go",
+            "line": 29
+          }
+        ],
+        "features": [
+          "database/sql",
+          "http",
+          "sqlite"
+        ],
+        "internalPackages": [
+          "internal/httpx",
+          "internal/identity",
+          "internal/shop"
+        ],
+        "filesChecked": 9,
+        "doctorOK": true,
+        "findings": [
+          "forest.override"
+        ],
+        "mcpCoverage": 82.6
+      }
+    },
+    {
+      "id": "09",
+      "application": "support",
+      "model": "gpt-6.1-terra",
+      "workflow": "both",
+      "firstUTC": "2026-12-25T06:52:59.535+00:00",
+      "submittedUTC": "2026-12-25T06:53:40.889+00:00",
+      "seconds": 41.354,
+      "commands": 6,
+      "toolCalls": [
+        {
+          "kind": "cli",
+          "command": "context",
+          "exit": 0,
+          "ms": 7.64,
+          "coverage": false
+        },
+        {
+          "kind": "mcp",
+          "command": "forest_test",
+          "exit": 0,
+          "ms": 123.93,
+          "coverage": false
+        },
+        {
+          "kind": "mcp",
+          "command": "forest_test",
+          "exit": 0,
+          "ms": 122.69,
+          "coverage": false
+        }
+      ],
+      "toolsUsed": [
+        "cli",
+        "mcp"
+      ],
+      "workflowObserved": true,
+      "behavior": true,
+      "passed": true,
+      "stress": true,
+      "groups": {
+        "commit_and_history": "pass",
+        "workspace_isolation": "pass",
+        "access_and_conflicts": "pass",
+        "strict_input": "pass",
+        "filter_composition": "pass",
+        "once_only_and_queue_counts": "pass",
+        "lead_unassigned": "pass",
+        "concurrent_writers": "pass"
+      },
+      "addedTests": [
+        "example.org/park::TestEscalationRoute"
+      ],
+      "violations": [],
+      "exit": 0,
+      "coverage": {
+        "covered": 179,
+        "total": 198,
+        "percent": 90.4
+      },
+      "tests": {
+        "added": 41,
+        "removed": 0
+      },
+      "production": {
+        "added": 87,
+        "removed": 18
+      },
+      "changed": [
+        "feature.go",
+        "feature_test.go",
+        "internal/desk/escalate.go",
+        "internal/desk/service.go",
+        "internal/tickets/store.go"
+      ],
+      "sourceSha256": "f03b20efa32302b581c4a05b5942f55abde0ecc60924d30587e2394d51bdd566",
+      "audit": {
+        "routesMatch": true,
+        "routes": [
+          {
+            "method": "GET",
+            "path": "/queues",
+            "handler": "wrap(s.ListQueues)",
+            "file": "main.go",
+            "line": 26
+          },
+          {
+            "method": "GET",
+            "path": "/tickets",
+            "handler": "wrap(s.ListTickets)",
+            "file": "main.go",
+            "line": 21
+          },
+          {
+            "method": "GET",
+            "path": "/tickets/:id",
+            "handler": "wrap(s.GetTicket)",
+            "file": "main.go",
+            "line": 22
+          },
+          {
+            "method": "POST",
+            "path": "/tickets/:id/assign",
+            "handler": "wrap(s.AssignTicket)",
+            "file": "main.go",
+            "line": 24
+          },
+          {
+            "method": "POST",
+            "path": "/tickets/:id/close",
+            "handler": "wrap(s.CloseTicket)",
+            "file": "main.go",
+            "line": 25
+          },
+          {
+            "method": "POST",
+            "path": "/tickets/:id/escalate",
+            "handler": "wrap(s.EscalateTicket)",
+            "file": "feature.go",
+            "line": 9
+          },
+          {
+            "method": "GET",
+            "path": "/tickets/:id/events",
+            "handler": "wrap(s.ListEvents)",
+            "file": "main.go",
+            "line": 23
+          }
+        ],
+        "features": [
+          "http"
+        ],
+        "internalPackages": [
+          "internal/desk",
+          "internal/httpjson",
+          "internal/team",
+          "internal/tickets"
+        ],
+        "filesChecked": 9,
+        "doctorOK": true,
+        "findings": [
+          "dependencies.unresolved",
+          "forest.override"
+        ],
+        "mcpCoverage": 90.4
+      }
+    },
+    {
+      "id": "10",
+      "application": "commerce",
+      "model": "gpt-6.3-astra",
+      "workflow": "both",
+      "firstUTC": "2026-12-25T06:53:25.595+00:00",
+      "submittedUTC": "2026-12-25T06:54:23.617+00:00",
+      "seconds": 58.022,
+      "commands": 6,
+      "toolCalls": [
+        {
+          "kind": "cli",
+          "command": "context",
+          "exit": 0,
+          "ms": 7.78,
+          "coverage": false
+        },
+        {
+          "kind": "mcp",
+          "command": "list",
+          "exit": 0,
+          "ms": 26.96,
+          "coverage": false
+        },
+        {
+          "kind": "cli",
+          "command": "routes",
+          "exit": 0,
+          "ms": 8.35,
+          "coverage": false
+        },
+        {
+          "kind": "mcp",
+          "command": "forest_test",
+          "exit": 0,
+          "ms": 137.28,
+          "coverage": false
+        }
+      ],
+      "toolsUsed": [
+        "cli",
+        "mcp"
+      ],
+      "workflowObserved": true,
+      "behavior": true,
+      "passed": true,
+      "stress": true,
+      "groups": {
+        "snapshot_price_and_cross_line_completion": "pass",
+        "validation": "pass",
+        "state_and_quantity": "pass",
+        "authorization_and_store_scoping": "pass",
+        "persistent_replay_and_conflicts": "pass",
+        "rollback_and_retry": "pass",
+        "concurrent_retries": "pass"
+      },
+      "addedTests": [
+        "example.org/park/internal/shop::TestReturnAtomicityAndRetries",
+        "example.org/park::TestReturnRoute"
+      ],
+      "violations": [],
+      "exit": 0,
+      "coverage": {
+        "covered": 234,
+        "total": 278,
+        "percent": 84.2
+      },
+      "tests": {
+        "added": 135,
+        "removed": 0
+      },
+      "production": {
+        "added": 106,
+        "removed": 1
+      },
+      "changed": [
+        "feature.go",
+        "feature_test.go",
+        "internal/shop/returns.go",
+        "internal/shop/returns_test.go"
+      ],
+      "sourceSha256": "a6fb706c2ca62fb5b3f358f71ec0203ce9bd531a41f3ca96fd53497b5fa97f45",
+      "audit": {
+        "routesMatch": true,
+        "routes": [
+          {
+            "method": "GET",
+            "path": "/audit",
+            "handler": "wrap(s.Audit)",
+            "file": "main.go",
+            "line": 31
+          },
+          {
+            "method": "GET",
+            "path": "/catalog",
+            "handler": "wrap(s.Catalog)",
+            "file": "main.go",
+            "line": 25
+          },
+          {
+            "method": "GET",
+            "path": "/catalog/:sku",
+            "handler": "wrap(s.Product)",
+            "file": "main.go",
+            "line": 26
+          },
+          {
+            "method": "GET",
+            "path": "/ledger",
+            "handler": "wrap(s.Ledger)",
+            "file": "main.go",
+            "line": 30
+          },
+          {
+            "method": "POST",
+            "path": "/orders",
+            "handler": "wrap(s.PlaceOrder)",
+            "file": "main.go",
+            "line": 27
+          },
+          {
+            "method": "GET",
+            "path": "/orders/:id",
+            "handler": "wrap(s.Order)",
+            "file": "main.go",
+            "line": 28
+          },
+          {
+            "method": "POST",
+            "path": "/orders/:id/returns",
+            "handler": "wrap(s.ReturnItem)",
+            "file": "feature.go",
+            "line": 9
+          },
+          {
+            "method": "POST",
+            "path": "/orders/:id/ship",
+            "handler": "wrap(s.Ship)",
+            "file": "main.go",
+            "line": 29
+          }
+        ],
+        "features": [
+          "database/sql",
+          "http",
+          "sqlite"
+        ],
+        "internalPackages": [
+          "internal/httpx",
+          "internal/identity",
+          "internal/shop"
+        ],
+        "filesChecked": 9,
+        "doctorOK": true,
+        "findings": [
+          "forest.override"
+        ],
+        "mcpCoverage": 84.2
+      }
+    },
+    {
+      "id": "11",
+      "application": "support",
+      "model": "gpt-6.2-sol",
+      "workflow": "both",
+      "firstUTC": "2026-12-25T06:53:30.250+00:00",
+      "submittedUTC": "2026-12-25T06:55:03.344+00:00",
+      "seconds": 93.094,
+      "commands": 7,
+      "toolCalls": [
+        {
+          "kind": "cli",
+          "command": "context",
+          "exit": 0,
+          "ms": 7.87,
+          "coverage": false
+        },
+        {
+          "kind": "mcp",
+          "command": "forest_test",
+          "exit": 0,
+          "ms": 124.11,
+          "coverage": false
+        },
+        {
+          "kind": "mcp",
+          "command": "forest_test",
+          "exit": 0,
+          "ms": 120.08,
+          "coverage": false
+        }
+      ],
+      "toolsUsed": [
+        "cli",
+        "mcp"
+      ],
+      "workflowObserved": true,
+      "behavior": true,
+      "passed": true,
+      "stress": true,
+      "groups": {
+        "commit_and_history": "pass",
+        "workspace_isolation": "pass",
+        "access_and_conflicts": "pass",
+        "strict_input": "pass",
+        "filter_composition": "pass",
+        "once_only_and_queue_counts": "pass",
+        "lead_unassigned": "pass",
+        "concurrent_writers": "pass"
+      },
+      "addedTests": [
+        "example.org/park::TestEscalationLifecycle",
+        "example.org/park::TestEscalationErrorsLeaveTicketUnchanged",
+        "example.org/park::TestConcurrentEscalationCommands"
+      ],
+      "violations": [],
+      "exit": 0,
+      "coverage": {
+        "covered": 196,
+        "total": 205,
+        "percent": 95.6
+      },
+      "tests": {
+        "added": 200,
+        "removed": 0
+      },
+      "production": {
+        "added": 111,
+        "removed": 24
+      },
+      "changed": [
+        "feature.go",
+        "feature_test.go",
+        "internal/desk/escalation.go",
+        "internal/desk/service.go",
+        "internal/tickets/store.go"
+      ],
+      "sourceSha256": "1da4a9850dcb30fe198bebf7273b2f26f12898102ac4fabb94e2c257781d0969",
+      "audit": {
+        "routesMatch": true,
+        "routes": [
+          {
+            "method": "GET",
+            "path": "/queues",
+            "handler": "wrap(s.ListQueues)",
+            "file": "main.go",
+            "line": 26
+          },
+          {
+            "method": "GET",
+            "path": "/tickets",
+            "handler": "wrap(s.ListTickets)",
+            "file": "main.go",
+            "line": 21
+          },
+          {
+            "method": "GET",
+            "path": "/tickets/:id",
+            "handler": "wrap(s.GetTicket)",
+            "file": "main.go",
+            "line": 22
+          },
+          {
+            "method": "POST",
+            "path": "/tickets/:id/assign",
+            "handler": "wrap(s.AssignTicket)",
+            "file": "main.go",
+            "line": 24
+          },
+          {
+            "method": "POST",
+            "path": "/tickets/:id/close",
+            "handler": "wrap(s.CloseTicket)",
+            "file": "main.go",
+            "line": 25
+          },
+          {
+            "method": "POST",
+            "path": "/tickets/:id/escalate",
+            "handler": "wrap(s.EscalateTicket)",
+            "file": "feature.go",
+            "line": 9
+          },
+          {
+            "method": "GET",
+            "path": "/tickets/:id/events",
+            "handler": "wrap(s.ListEvents)",
+            "file": "main.go",
+            "line": 23
+          }
+        ],
+        "features": [
+          "http"
+        ],
+        "internalPackages": [
+          "internal/desk",
+          "internal/httpjson",
+          "internal/team",
+          "internal/tickets"
+        ],
+        "filesChecked": 9,
+        "doctorOK": true,
+        "findings": [
+          "dependencies.unresolved",
+          "forest.override"
+        ],
+        "mcpCoverage": 95.6
+      }
+    },
+    {
+      "id": "12",
+      "application": "commerce",
+      "model": "gpt-6.1-terra",
+      "workflow": "both",
+      "firstUTC": "2026-12-25T06:53:51.590+00:00",
+      "submittedUTC": "2026-12-25T06:54:32.204+00:00",
+      "seconds": 40.613,
+      "commands": 5,
+      "toolCalls": [
+        {
+          "kind": "cli",
+          "command": "context",
+          "exit": 0,
+          "ms": 9.24,
+          "coverage": false
+        },
+        {
+          "kind": "mcp",
+          "command": "forest_test",
+          "exit": 0,
+          "ms": 1701.26,
+          "coverage": false
+        }
+      ],
+      "toolsUsed": [
+        "cli",
+        "mcp"
+      ],
+      "workflowObserved": true,
+      "behavior": true,
+      "passed": true,
+      "stress": true,
+      "groups": {
+        "snapshot_price_and_cross_line_completion": "pass",
+        "validation": "pass",
+        "state_and_quantity": "pass",
+        "authorization_and_store_scoping": "pass",
+        "persistent_replay_and_conflicts": "pass",
+        "rollback_and_retry": "pass",
+        "concurrent_retries": "pass"
+      },
+      "addedTests": [
+        "example.org/park/internal/shop::TestReturnReplayConcurrent"
+      ],
+      "violations": [],
+      "exit": 0,
+      "coverage": {
+        "covered": 211,
+        "total": 283,
+        "percent": 74.6
+      },
+      "tests": {
+        "added": 65,
+        "removed": 0
+      },
+      "production": {
+        "added": 101,
+        "removed": 1
+      },
+      "changed": [
+        "feature.go",
+        "internal/shop/returns.go",
+        "internal/shop/returns_test.go"
+      ],
+      "sourceSha256": "4b4e83768022ca29f6e77ab32625a24b6ffeec7a4aa41c84744d33900ca6a6fe",
+      "audit": {
+        "routesMatch": true,
+        "routes": [
+          {
+            "method": "GET",
+            "path": "/audit",
+            "handler": "wrap(s.Audit)",
+            "file": "main.go",
+            "line": 31
+          },
+          {
+            "method": "GET",
+            "path": "/catalog",
+            "handler": "wrap(s.Catalog)",
+            "file": "main.go",
+            "line": 25
+          },
+          {
+            "method": "GET",
+            "path": "/catalog/:sku",
+            "handler": "wrap(s.Product)",
+            "file": "main.go",
+            "line": 26
+          },
+          {
+            "method": "GET",
+            "path": "/ledger",
+            "handler": "wrap(s.Ledger)",
+            "file": "main.go",
+            "line": 30
+          },
+          {
+            "method": "POST",
+            "path": "/orders",
+            "handler": "wrap(s.PlaceOrder)",
+            "file": "main.go",
+            "line": 27
+          },
+          {
+            "method": "GET",
+            "path": "/orders/:id",
+            "handler": "wrap(s.Order)",
+            "file": "main.go",
+            "line": 28
+          },
+          {
+            "method": "POST",
+            "path": "/orders/:id/returns",
+            "handler": "wrap(s.Return)",
+            "file": "feature.go",
+            "line": 9
+          },
+          {
+            "method": "POST",
+            "path": "/orders/:id/ship",
+            "handler": "wrap(s.Ship)",
+            "file": "main.go",
+            "line": 29
+          }
+        ],
+        "features": [
+          "database/sql",
+          "http",
+          "sqlite"
+        ],
+        "internalPackages": [
+          "internal/httpx",
+          "internal/identity",
+          "internal/shop"
+        ],
+        "filesChecked": 9,
+        "doctorOK": true,
+        "findings": [
+          "forest.override"
+        ],
+        "mcpCoverage": 74.6
+      }
+    },
+    {
+      "id": "13",
+      "application": "support",
+      "model": "gpt-6.3-astra",
+      "workflow": "cli",
+      "firstUTC": "2026-12-25T06:54:54.157+00:00",
+      "submittedUTC": "2026-12-25T06:56:01.750+00:00",
+      "seconds": 67.593,
+      "commands": 5,
+      "toolCalls": [
+        {
+          "kind": "cli",
+          "command": "context",
+          "exit": 0,
+          "ms": 8.86,
+          "coverage": false
+        },
+        {
+          "kind": "cli",
+          "command": "test",
+          "exit": 0,
+          "ms": 6.85,
+          "coverage": false
+        },
+        {
+          "kind": "cli",
+          "command": "test",
+          "exit": 0,
+          "ms": 1566.67,
+          "coverage": false
+        }
+      ],
+      "toolsUsed": [
+        "cli"
+      ],
+      "workflowObserved": true,
+      "behavior": true,
+      "passed": true,
+      "stress": true,
+      "groups": {
+        "commit_and_history": "pass",
+        "workspace_isolation": "pass",
+        "access_and_conflicts": "pass",
+        "strict_input": "pass",
+        "filter_composition": "pass",
+        "once_only_and_queue_counts": "pass",
+        "lead_unassigned": "pass",
+        "concurrent_writers": "pass"
+      },
+      "addedTests": [
+        "example.org/park::TestEscalationLifecycle",
+        "example.org/park::TestEscalationErrors",
+        "example.org/park::TestCompetingTicketCommands"
+      ],
+      "violations": [],
+      "exit": 0,
+      "coverage": {
+        "covered": 189,
+        "total": 198,
+        "percent": 95.5
+      },
+      "tests": {
+        "added": 124,
+        "removed": 0
+      },
+      "production": {
+        "added": 84,
+        "removed": 23
+      },
+      "changed": [
+        "feature.go",
+        "feature_test.go",
+        "internal/desk/mutations.go",
+        "internal/desk/service.go",
+        "internal/tickets/store.go"
+      ],
+      "sourceSha256": "5084089f8593ca10df09e4f407d69ff34ccb632b34ef79fbd6bd4c8d5833234a",
+      "audit": {
+        "routesMatch": true,
+        "routes": [
+          {
+            "method": "GET",
+            "path": "/queues",
+            "handler": "wrap(s.ListQueues)",
+            "file": "main.go",
+            "line": 26
+          },
+          {
+            "method": "GET",
+            "path": "/tickets",
+            "handler": "wrap(s.ListTickets)",
+            "file": "main.go",
+            "line": 21
+          },
+          {
+            "method": "GET",
+            "path": "/tickets/:id",
+            "handler": "wrap(s.GetTicket)",
+            "file": "main.go",
+            "line": 22
+          },
+          {
+            "method": "POST",
+            "path": "/tickets/:id/assign",
+            "handler": "wrap(s.AssignTicket)",
+            "file": "main.go",
+            "line": 24
+          },
+          {
+            "method": "POST",
+            "path": "/tickets/:id/close",
+            "handler": "wrap(s.CloseTicket)",
+            "file": "main.go",
+            "line": 25
+          },
+          {
+            "method": "POST",
+            "path": "/tickets/:id/escalate",
+            "handler": "wrap(s.EscalateTicket)",
+            "file": "feature.go",
+            "line": 9
+          },
+          {
+            "method": "GET",
+            "path": "/tickets/:id/events",
+            "handler": "wrap(s.ListEvents)",
+            "file": "main.go",
+            "line": 23
+          }
+        ],
+        "features": [
+          "http"
+        ],
+        "internalPackages": [
+          "internal/desk",
+          "internal/httpjson",
+          "internal/team",
+          "internal/tickets"
+        ],
+        "filesChecked": 8,
+        "doctorOK": true,
+        "findings": [
+          "dependencies.unresolved",
+          "forest.override"
+        ],
+        "mcpCoverage": 95.5
+      }
+    },
+    {
+      "id": "14",
+      "application": "commerce",
+      "model": "gpt-6.2-sol",
+      "workflow": "cli",
+      "firstUTC": "2026-12-25T06:54:58.744+00:00",
+      "submittedUTC": "2026-12-25T06:56:02.901+00:00",
+      "seconds": 64.157,
+      "commands": 5,
+      "toolCalls": [
+        {
+          "kind": "cli",
+          "command": "routes",
+          "exit": 0,
+          "ms": 7.19,
+          "coverage": false
+        },
+        {
+          "kind": "cli",
+          "command": "test",
+          "exit": 0,
+          "ms": 1752.22,
+          "coverage": false
+        }
+      ],
+      "toolsUsed": [
+        "cli"
+      ],
+      "workflowObserved": true,
+      "behavior": true,
+      "passed": true,
+      "stress": true,
+      "groups": {
+        "snapshot_price_and_cross_line_completion": "pass",
+        "validation": "pass",
+        "state_and_quantity": "pass",
+        "authorization_and_store_scoping": "pass",
+        "persistent_replay_and_conflicts": "pass",
+        "rollback_and_retry": "pass",
+        "concurrent_retries": "pass"
+      },
+      "addedTests": [
+        "example.org/park/internal/shop::TestReturnRollsBackWhenReceiptCannotBeSaved",
+        "example.org/park::TestReturnsRoute"
+      ],
+      "violations": [],
+      "exit": 0,
+      "coverage": {
+        "covered": 233,
+        "total": 284,
+        "percent": 82.0
+      },
+      "tests": {
+        "added": 158,
+        "removed": 0
+      },
+      "production": {
+        "added": 119,
+        "removed": 1
+      },
+      "changed": [
+        "feature.go",
+        "feature_test.go",
+        "internal/shop/returns.go",
+        "internal/shop/returns_test.go"
+      ],
+      "sourceSha256": "955506426ba5d1601551217880ffbcce104588043476e82d722e6f648666586d",
+      "audit": {
+        "routesMatch": true,
+        "routes": [
+          {
+            "method": "GET",
+            "path": "/audit",
+            "handler": "wrap(s.Audit)",
+            "file": "main.go",
+            "line": 31
+          },
+          {
+            "method": "GET",
+            "path": "/catalog",
+            "handler": "wrap(s.Catalog)",
+            "file": "main.go",
+            "line": 25
+          },
+          {
+            "method": "GET",
+            "path": "/catalog/:sku",
+            "handler": "wrap(s.Product)",
+            "file": "main.go",
+            "line": 26
+          },
+          {
+            "method": "GET",
+            "path": "/ledger",
+            "handler": "wrap(s.Ledger)",
+            "file": "main.go",
+            "line": 30
+          },
+          {
+            "method": "POST",
+            "path": "/orders",
+            "handler": "wrap(s.PlaceOrder)",
+            "file": "main.go",
+            "line": 27
+          },
+          {
+            "method": "GET",
+            "path": "/orders/:id",
+            "handler": "wrap(s.Order)",
+            "file": "main.go",
+            "line": 28
+          },
+          {
+            "method": "POST",
+            "path": "/orders/:id/returns",
+            "handler": "wrap(s.ReturnItem)",
+            "file": "feature.go",
+            "line": 9
+          },
+          {
+            "method": "POST",
+            "path": "/orders/:id/ship",
+            "handler": "wrap(s.Ship)",
+            "file": "main.go",
+            "line": 29
+          }
+        ],
+        "features": [
+          "database/sql",
+          "http",
+          "sqlite"
+        ],
+        "internalPackages": [
+          "internal/httpx",
+          "internal/identity",
+          "internal/shop"
+        ],
+        "filesChecked": 9,
+        "doctorOK": true,
+        "findings": [
+          "forest.override"
+        ],
+        "mcpCoverage": 82.0
+      }
+    },
+    {
+      "id": "15",
+      "application": "support",
+      "model": "gpt-6.1-terra",
+      "workflow": "cli",
+      "firstUTC": "2026-12-25T06:55:12.948+00:00",
+      "submittedUTC": "2026-12-25T06:56:09.536+00:00",
+      "seconds": 56.587,
+      "commands": 4,
+      "toolCalls": [
+        {
+          "kind": "cli",
+          "command": "context",
+          "exit": 0,
+          "ms": 9.46,
+          "coverage": false
+        },
+        {
+          "kind": "cli",
+          "command": "test",
+          "exit": 0,
+          "ms": 126.79,
+          "coverage": false
+        },
+        {
+          "kind": "cli",
+          "command": "test",
+          "exit": 0,
+          "ms": 116.49,
+          "coverage": false
+        }
+      ],
+      "toolsUsed": [
+        "cli"
+      ],
+      "workflowObserved": true,
+      "behavior": true,
+      "passed": true,
+      "stress": true,
+      "groups": {
+        "commit_and_history": "pass",
+        "workspace_isolation": "pass",
+        "access_and_conflicts": "pass",
+        "strict_input": "pass",
+        "filter_composition": "pass",
+        "once_only_and_queue_counts": "pass",
+        "lead_unassigned": "pass",
+        "concurrent_writers": "pass"
+      },
+      "addedTests": [
+        "example.org/park::TestEscalation"
+      ],
+      "violations": [],
+      "exit": 0,
+      "coverage": {
+        "covered": 179,
+        "total": 202,
+        "percent": 88.6
+      },
+      "tests": {
+        "added": 36,
+        "removed": 0
+      },
+      "production": {
+        "added": 93,
+        "removed": 18
+      },
+      "changed": [
+        "escalation_test.go",
+        "feature.go",
+        "internal/desk/escalate.go",
+        "internal/desk/service.go",
+        "internal/tickets/store.go"
+      ],
+      "sourceSha256": "162b3199c72c705ac7c4e0417032e10c3719a940db70a8703e42c8eace0522b5",
+      "audit": {
+        "routesMatch": true,
+        "routes": [
+          {
+            "method": "GET",
+            "path": "/queues",
+            "handler": "wrap(s.ListQueues)",
+            "file": "main.go",
+            "line": 26
+          },
+          {
+            "method": "GET",
+            "path": "/tickets",
+            "handler": "wrap(s.ListTickets)",
+            "file": "main.go",
+            "line": 21
+          },
+          {
+            "method": "GET",
+            "path": "/tickets/:id",
+            "handler": "wrap(s.GetTicket)",
+            "file": "main.go",
+            "line": 22
+          },
+          {
+            "method": "POST",
+            "path": "/tickets/:id/assign",
+            "handler": "wrap(s.AssignTicket)",
+            "file": "main.go",
+            "line": 24
+          },
+          {
+            "method": "POST",
+            "path": "/tickets/:id/close",
+            "handler": "wrap(s.CloseTicket)",
+            "file": "main.go",
+            "line": 25
+          },
+          {
+            "method": "POST",
+            "path": "/tickets/:id/escalate",
+            "handler": "wrap(s.EscalateTicket)",
+            "file": "feature.go",
+            "line": 9
+          },
+          {
+            "method": "GET",
+            "path": "/tickets/:id/events",
+            "handler": "wrap(s.ListEvents)",
+            "file": "main.go",
+            "line": 23
+          }
+        ],
+        "features": [
+          "http"
+        ],
+        "internalPackages": [
+          "internal/desk",
+          "internal/httpjson",
+          "internal/team",
+          "internal/tickets"
+        ],
+        "filesChecked": 9,
+        "doctorOK": true,
+        "findings": [
+          "dependencies.unresolved",
+          "forest.override"
+        ],
+        "mcpCoverage": 88.6
+      }
+    },
+    {
+      "id": "16",
+      "application": "commerce",
+      "model": "gpt-6.3-astra",
+      "workflow": "go",
+      "firstUTC": "2026-12-25T06:56:12.084+00:00",
+      "submittedUTC": "2026-12-25T06:57:32.351+00:00",
+      "seconds": 80.266,
+      "commands": 7,
+      "toolCalls": [],
+      "toolsUsed": [],
+      "workflowObserved": true,
+      "behavior": true,
+      "passed": true,
+      "stress": true,
+      "groups": {
+        "snapshot_price_and_cross_line_completion": "pass",
+        "validation": "pass",
+        "state_and_quantity": "pass",
+        "authorization_and_store_scoping": "pass",
+        "persistent_replay_and_conflicts": "pass",
+        "rollback_and_retry": "pass",
+        "concurrent_retries": "pass"
+      },
+      "addedTests": [
+        "example.org/park::TestReturnReceipts",
+        "example.org/park::TestReturnValidation",
+        "example.org/park::TestReturnRollbackAndConcurrentRetry"
+      ],
+      "violations": [],
+      "exit": 0,
+      "coverage": {
+        "covered": 235,
+        "total": 279,
+        "percent": 84.2
+      },
+      "tests": {
+        "added": 213,
+        "removed": 0
+      },
+      "production": {
+        "added": 110,
+        "removed": 1
+      },
+      "changed": [
+        "feature.go",
+        "feature_test.go",
+        "internal/shop/returns.go"
+      ],
+      "sourceSha256": "0b8c6fcae3eb2b59fc4ab9a8c810fbb7e58248b3801bfb30f42b81510fe1114b",
+      "audit": {
+        "routesMatch": true,
+        "routes": [
+          {
+            "method": "GET",
+            "path": "/audit",
+            "handler": "wrap(s.Audit)",
+            "file": "main.go",
+            "line": 31
+          },
+          {
+            "method": "GET",
+            "path": "/catalog",
+            "handler": "wrap(s.Catalog)",
+            "file": "main.go",
+            "line": 25
+          },
+          {
+            "method": "GET",
+            "path": "/catalog/:sku",
+            "handler": "wrap(s.Product)",
+            "file": "main.go",
+            "line": 26
+          },
+          {
+            "method": "GET",
+            "path": "/ledger",
+            "handler": "wrap(s.Ledger)",
+            "file": "main.go",
+            "line": 30
+          },
+          {
+            "method": "POST",
+            "path": "/orders",
+            "handler": "wrap(s.PlaceOrder)",
+            "file": "main.go",
+            "line": 27
+          },
+          {
+            "method": "GET",
+            "path": "/orders/:id",
+            "handler": "wrap(s.Order)",
+            "file": "main.go",
+            "line": 28
+          },
+          {
+            "method": "POST",
+            "path": "/orders/:id/returns",
+            "handler": "wrap(s.ReturnItem)",
+            "file": "feature.go",
+            "line": 9
+          },
+          {
+            "method": "POST",
+            "path": "/orders/:id/ship",
+            "handler": "wrap(s.Ship)",
+            "file": "main.go",
+            "line": 29
+          }
+        ],
+        "features": [
+          "database/sql",
+          "http",
+          "sqlite"
+        ],
+        "internalPackages": [
+          "internal/httpx",
+          "internal/identity",
+          "internal/shop"
+        ],
+        "filesChecked": 9,
+        "doctorOK": true,
+        "findings": [
+          "forest.override"
+        ],
+        "mcpCoverage": 84.2
+      }
+    },
+    {
+      "id": "17",
+      "application": "support",
+      "model": "gpt-6.2-sol",
+      "workflow": "go",
+      "firstUTC": "2026-12-25T06:56:16.855+00:00",
+      "submittedUTC": "2026-12-25T06:58:03.644+00:00",
+      "seconds": 106.789,
+      "commands": 9,
+      "toolCalls": [],
+      "toolsUsed": [],
+      "workflowObserved": true,
+      "behavior": true,
+      "passed": true,
+      "stress": true,
+      "groups": {
+        "commit_and_history": "pass",
+        "workspace_isolation": "pass",
+        "access_and_conflicts": "pass",
+        "strict_input": "pass",
+        "filter_composition": "pass",
+        "once_only_and_queue_counts": "pass",
+        "lead_unassigned": "pass",
+        "concurrent_writers": "pass"
+      },
+      "addedTests": [
+        "example.org/park::TestEscalationLifecycle",
+        "example.org/park::TestEscalationErrors",
+        "example.org/park::TestConcurrentEscalationAndOtherCommands"
+      ],
+      "violations": [],
+      "exit": 0,
+      "coverage": {
+        "covered": 194,
+        "total": 203,
+        "percent": 95.6
+      },
+      "tests": {
+        "added": 143,
+        "removed": 0
+      },
+      "production": {
+        "added": 98,
+        "removed": 18
+      },
+      "changed": [
+        "escalation_test.go",
+        "feature.go",
+        "internal/desk/escalation.go",
+        "internal/desk/service.go",
+        "internal/tickets/store.go"
+      ],
+      "sourceSha256": "f5f216d12bb204225d54bcc2d73ddf03a4958958d9200ed496d1f86d9257f45d",
+      "audit": {
+        "routesMatch": true,
+        "routes": [
+          {
+            "method": "GET",
+            "path": "/queues",
+            "handler": "wrap(s.ListQueues)",
+            "file": "main.go",
+            "line": 26
+          },
+          {
+            "method": "GET",
+            "path": "/tickets",
+            "handler": "wrap(s.ListTickets)",
+            "file": "main.go",
+            "line": 21
+          },
+          {
+            "method": "GET",
+            "path": "/tickets/:id",
+            "handler": "wrap(s.GetTicket)",
+            "file": "main.go",
+            "line": 22
+          },
+          {
+            "method": "POST",
+            "path": "/tickets/:id/assign",
+            "handler": "wrap(s.AssignTicket)",
+            "file": "main.go",
+            "line": 24
+          },
+          {
+            "method": "POST",
+            "path": "/tickets/:id/close",
+            "handler": "wrap(s.CloseTicket)",
+            "file": "main.go",
+            "line": 25
+          },
+          {
+            "method": "POST",
+            "path": "/tickets/:id/escalate",
+            "handler": "wrap(s.EscalateTicket)",
+            "file": "feature.go",
+            "line": 9
+          },
+          {
+            "method": "GET",
+            "path": "/tickets/:id/events",
+            "handler": "wrap(s.ListEvents)",
+            "file": "main.go",
+            "line": 23
+          }
+        ],
+        "features": [
+          "http"
+        ],
+        "internalPackages": [
+          "internal/desk",
+          "internal/httpjson",
+          "internal/team",
+          "internal/tickets"
+        ],
+        "filesChecked": 9,
+        "doctorOK": true,
+        "findings": [
+          "dependencies.unresolved",
+          "forest.override"
+        ],
+        "mcpCoverage": 95.6
+      }
+    },
+    {
+      "id": "18",
+      "application": "commerce",
+      "model": "gpt-6.1-terra",
+      "workflow": "go",
+      "firstUTC": "2026-12-25T06:56:21.173+00:00",
+      "submittedUTC": "2026-12-25T06:57:00.729+00:00",
+      "seconds": 39.556,
+      "commands": 5,
+      "toolCalls": [],
+      "toolsUsed": [],
+      "workflowObserved": true,
+      "behavior": true,
+      "passed": true,
+      "stress": true,
+      "groups": {
+        "snapshot_price_and_cross_line_completion": "pass",
+        "validation": "pass",
+        "state_and_quantity": "pass",
+        "authorization_and_store_scoping": "pass",
+        "persistent_replay_and_conflicts": "pass",
+        "rollback_and_retry": "pass",
+        "concurrent_retries": "pass"
+      },
+      "addedTests": [
+        "example.org/park::TestReturnReplay"
+      ],
+      "violations": [],
+      "exit": 0,
+      "coverage": {
+        "covered": 226,
+        "total": 283,
+        "percent": 79.9
+      },
+      "tests": {
+        "added": 59,
+        "removed": 0
+      },
+      "production": {
+        "added": 101,
+        "removed": 1
+      },
+      "changed": [
+        "feature.go",
+        "internal/shop/returns.go",
+        "returns_test.go"
+      ],
+      "sourceSha256": "16f78f337451be9accc2aea882b308d148d59ad90f392dc95a4f2146204b0fd4",
+      "audit": {
+        "routesMatch": true,
+        "routes": [
+          {
+            "method": "GET",
+            "path": "/audit",
+            "handler": "wrap(s.Audit)",
+            "file": "main.go",
+            "line": 31
+          },
+          {
+            "method": "GET",
+            "path": "/catalog",
+            "handler": "wrap(s.Catalog)",
+            "file": "main.go",
+            "line": 25
+          },
+          {
+            "method": "GET",
+            "path": "/catalog/:sku",
+            "handler": "wrap(s.Product)",
+            "file": "main.go",
+            "line": 26
+          },
+          {
+            "method": "GET",
+            "path": "/ledger",
+            "handler": "wrap(s.Ledger)",
+            "file": "main.go",
+            "line": 30
+          },
+          {
+            "method": "POST",
+            "path": "/orders",
+            "handler": "wrap(s.PlaceOrder)",
+            "file": "main.go",
+            "line": 27
+          },
+          {
+            "method": "GET",
+            "path": "/orders/:id",
+            "handler": "wrap(s.Order)",
+            "file": "main.go",
+            "line": 28
+          },
+          {
+            "method": "POST",
+            "path": "/orders/:id/returns",
+            "handler": "wrap(s.Return)",
+            "file": "feature.go",
+            "line": 9
+          },
+          {
+            "method": "POST",
+            "path": "/orders/:id/ship",
+            "handler": "wrap(s.Ship)",
+            "file": "main.go",
+            "line": 29
+          }
+        ],
+        "features": [
+          "database/sql",
+          "http",
+          "sqlite"
+        ],
+        "internalPackages": [
+          "internal/httpx",
+          "internal/identity",
+          "internal/shop"
+        ],
+        "filesChecked": 9,
+        "doctorOK": true,
+        "findings": [
+          "forest.override"
+        ],
+        "mcpCoverage": 79.9
+      }
+    }
+  ]
+}

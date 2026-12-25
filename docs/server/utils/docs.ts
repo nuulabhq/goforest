@@ -1,6 +1,4 @@
-import { readFileSync, readdirSync } from 'node:fs'
-import { join, resolve } from 'node:path'
-import { Marked } from 'marked'
+import { Marked, type RendererObject } from 'marked'
 import { createHighlighter, type Highlighter } from 'shiki'
 
 export interface TocHeading {
@@ -9,7 +7,14 @@ export interface TocHeading {
   level: number
 }
 
-export interface DocMeta {
+interface Chapter {
+  parentSlug?: string
+  chapterGroup?: string
+  chapterNumber?: number
+  chapterCount?: number
+}
+
+export interface DocMeta extends Chapter {
   slug: string
   file: string
   order: number
@@ -31,7 +36,7 @@ export interface DocPage extends DocMeta {
   next: DocMeta | null
 }
 
-interface GuideDescriptor {
+interface GuideDescriptor extends Chapter {
   file: string
   slug: string
   shortTitle: string
@@ -51,7 +56,7 @@ export const GUIDE_CATALOG: GuideDescriptor[] = [
     trail: 'TRAIL 01',
     landmark: 'Trailhead Cabin',
     landmarkId: 'cabin',
-    description: 'Install Forest, scaffold your first modular Go API, and explore project conventions.',
+    description: 'In this Go quickstart, build a working endpoint from an empty directory and move its behavior into a service.',
   },
   {
     file: '02-architecture-di.md',
@@ -61,7 +66,7 @@ export const GUIDE_CATALOG: GuideDescriptor[] = [
     trail: 'TRAIL 02',
     landmark: 'Trailhead Cabin',
     landmarkId: 'cabin',
-    description: 'NestJS-style Modules, Singleton/Request/Transient DI scopes, Bind, and lifecycle hooks.',
+    description: 'Decide when to add a module. Share a price list between two features and test their dependency boundaries.',
   },
   {
     file: '03-http-controllers.md',
@@ -71,7 +76,7 @@ export const GUIDE_CATALOG: GuideDescriptor[] = [
     trail: 'TRAIL 03',
     landmark: 'Zipline Canopy',
     landmarkId: 'zipline',
-    description: 'Fastify-speed typed Handle[Req, Res], OpenAPI 3.1, API Versioning, Uploads, Views, and Compression.',
+    description: 'Match a route, validate input and describe responses with OpenAPI. Add versioning, uploads or an HTTP client.',
   },
   {
     file: '04-orm-data.md',
@@ -81,7 +86,7 @@ export const GUIDE_CATALOG: GuideDescriptor[] = [
     trail: 'TRAIL 04',
     landmark: 'River & Data Waterfall',
     landmarkId: 'waterfall',
-    description: 'Drizzle + Prisma 8-class pure-Go ORM, Col[T] expressions, Preloads, iter.Seq2 streaming, RLS, pgvector, and Tiered Cache.',
+    description: 'Model a table, read and write rows, join related data and check the SQL that runs inside a transaction.',
   },
   {
     file: '16-databases-datalakes-nosql.md',
@@ -91,7 +96,7 @@ export const GUIDE_CATALOG: GuideDescriptor[] = [
     trail: 'TRAIL 05',
     landmark: 'River & Data Waterfall',
     landmarkId: 'waterfall',
-    description: '21 SQL/Warehouse/Lakehouse dialects, Time Travel, 9 pure-Go HTTP Data Lake executors, and 8 NoSQL stores.',
+    description: 'Choose a driver, connect a pool and compare how SQL, document and lakehouse clients read results.',
   },
   {
     file: '05-graphql.md',
@@ -101,7 +106,7 @@ export const GUIDE_CATALOG: GuideDescriptor[] = [
     trail: 'TRAIL 06',
     landmark: 'Zipline Canopy',
     landmarkId: 'zipline',
-    description: 'Code-first Queries, Mutations, WS/SSE Subscriptions, concurrent DataLoader, Federation v2, and APQ.',
+    description: 'Define a resolver, batch related lookups and decide which operations clients may run.',
   },
   {
     file: '06-security-auth.md',
@@ -111,7 +116,7 @@ export const GUIDE_CATALOG: GuideDescriptor[] = [
     trail: 'TRAIL 07',
     landmark: 'Granite Mountain Gate',
     landmarkId: 'mountain',
-    description: 'Pure-Go Passport strategies, JWT/EdDSA, OAuth2 PKCE, OIDC, CASL Abilities, Helmet, CORS, CSRF, and Throttle.',
+    description: 'Authenticate a request, check permissions and rotate refresh tokens. Follow a rejected request through each step.',
   },
   {
     file: '07-microservices.md',
@@ -121,7 +126,7 @@ export const GUIDE_CATALOG: GuideDescriptor[] = [
     trail: 'TRAIL 08',
     landmark: 'Zipline Canopy',
     landmarkId: 'zipline',
-    description: 'Typed RPC and wildcard pub/sub across In-Memory, TCP, Redis, and zero-codegen HTTP/2 gRPC.',
+    description: 'Decide between a reply and an event. Follow a message from its sender through a service handler.',
   },
   {
     file: '08-realtime-webhooks.md',
@@ -131,7 +136,7 @@ export const GUIDE_CATALOG: GuideDescriptor[] = [
     trail: 'TRAIL 09',
     landmark: 'Zipline Canopy',
     landmarkId: 'zipline',
-    description: 'RFC 6455 WSGateway, private/presence rooms, Server-Sent Events, and Standard Webhooks verification.',
+    description: 'Stream updates to a browser, join a WebSocket room or verify a webhook before processing it.',
   },
   {
     file: '15-reliability-standalone.md',
@@ -141,7 +146,7 @@ export const GUIDE_CATALOG: GuideDescriptor[] = [
     trail: 'TRAIL 10',
     landmark: 'Timber Dam & Bridge',
     landmarkId: 'bridge',
-    description: 'Resilience circuit breakers, IETF Idempotency Keys, Transactional Outbox, Distributed Locks, and Standalone apps.',
+    description: 'Bound retries, protect a write against duplicates and shut down a server or background job cleanly.',
   },
   {
     file: '09-batteries-ecosystem.md',
@@ -151,7 +156,7 @@ export const GUIDE_CATALOG: GuideDescriptor[] = [
     trail: 'TRAIL 11',
     landmark: 'Trailhead Cabin',
     landmarkId: 'cabin',
-    description: 'Pure-Go SigV4 S3/R2 Storage, Mail, Notifications, CQRS Sagas, Feature Flags, i18n, Config, and Cron.',
+    description: 'Publish a trail closure, clear cached listings and notify visitors in their preferred language.',
   },
   {
     file: '10-ai-workflows-mcp.md',
@@ -161,7 +166,7 @@ export const GUIDE_CATALOG: GuideDescriptor[] = [
     trail: 'TRAIL 12',
     landmark: 'Fire-Lookout Watchtower',
     landmarkId: 'watchtower',
-    description: 'Named AI Service registry, pricing/budgets, guarded AgentFunctions, HITL Ledger, RAG, Durable Workflows, and OAuth 2.1 MCP.',
+    description: 'Generate a response, let an agent call a tool and pause a workflow for human approval.',
   },
   {
     file: '11-testing-e2e.md',
@@ -171,7 +176,7 @@ export const GUIDE_CATALOG: GuideDescriptor[] = [
     trail: 'TRAIL 13',
     landmark: 'Timber Dam & Bridge',
     landmarkId: 'bridge',
-    description: 'Unit DI overrides, live-TCP HTTP/WS/SSE/GraphQL E2E clients, LoadTest RPS, and deterministic AI E2E replay.',
+    description: 'Replace a dependency, send a request and verify the result in memory or over a real connection.',
   },
   {
     file: '12-observability-benchmarks.md',
@@ -181,7 +186,7 @@ export const GUIDE_CATALOG: GuideDescriptor[] = [
     trail: 'TRAIL 14',
     landmark: 'Fire-Lookout Watchtower',
     landmarkId: 'watchtower',
-    description: 'W3C Traceparent, Prometheus metrics, 3-zoom APM, Observe MCP server tools, and Apple M5 Max benchmarks.',
+    description: 'Measure a route, find a failed lookup in a trace and inspect the same data with an MCP client.',
   },
   {
     file: '13-cli-deployment.md',
@@ -191,50 +196,164 @@ export const GUIDE_CATALOG: GuideDescriptor[] = [
     trail: 'TRAIL 15',
     landmark: 'Trailhead Cabin',
     landmarkId: 'cabin',
-    description: 'forest CLI scaffolding (new, dev, g, routes, mcp new), multi-stage Docker builds, and zero-downtime probes.',
+    description: 'Generate a feature, check that its routes are active and build a service binary for deployment.',
   },
   {
     file: '14-examples.md',
     slug: 'examples',
-    shortTitle: '23 Real-World Example Apps',
+    shortTitle: '24 Example Applications',
     section: 'Examples',
     trail: 'TRAIL 16',
     landmark: 'Trailhead Cabin',
     landmarkId: 'cabin',
-    description: 'Explore 23 full-stack isolated apps from E-Commerce and FinTech Ledgers to AI Support Agents and IoT Telemetry.',
+    description: 'Run an example locally. Follow a refund approval, reconcile an export or check that two tenants stay isolated.',
+  },
+  {
+    file: '17-learn.md',
+    slug: 'learn',
+    shortTitle: 'Learn by Building',
+    section: 'Fundamentals',
+    trail: 'TRAIL 17',
+    landmark: 'Trailhead Cabin',
+    landmarkId: 'cabin',
+    description: 'Build a trail log with a typed HTTP route, validation, storage, tests and OpenAPI.',
+  },
+  {
+    file: '18-troubleshooting.md',
+    slug: 'troubleshooting',
+    shortTitle: 'Troubleshooting',
+    section: 'Maintenance',
+    trail: 'TRAIL 18',
+    landmark: 'Fire Lookout',
+    landmarkId: 'watchtower',
+    description: 'Find a runtime error, reproduce it, and check the fix.',
+  },
+  {
+    file: '19-upgrading.md',
+    slug: 'upgrading',
+    shortTitle: 'Upgrading Forest',
+    section: 'Maintenance',
+    trail: 'TRAIL 19',
+    landmark: 'Timber Dam & Bridge',
+    landmarkId: 'bridge',
+    description: 'Move between releases with migration examples and checks.',
+  },
+  {
+    file: '20-compatibility.md',
+    slug: 'compatibility',
+    shortTitle: 'Compatibility',
+    section: 'Maintenance',
+    trail: 'TRAIL 20',
+    landmark: 'River & Data Waterfall',
+    landmarkId: 'waterfall',
+    description: 'Check Go versions, driver requirements, tested operations and integration limits.',
   },
 ]
 
 const FILE_TO_SLUG = new Map(GUIDE_CATALOG.map((g) => [g.file, g.slug]))
 
 let cachedHighlighter: Promise<Highlighter> | null = null
-let cachedPages: DocPage[] | null = null
+const cachedPages = new Map<string, Promise<DocPage[]>>()
+
+// Keep guide paths stable even when their title or catalog position changes.
+const related: Record<string, [api: string, example: string, playground?: string]> = {
+  'getting-started': ['forest#Handle', 'starter', 'cli'],
+  'architecture-di': ['forest#Provider', 'trailshop', 'cli'],
+  'http-controllers': ['forest#HandleNoBody', 'starter', 'cli'],
+  'orm-data': ['orm#Query', '18_data_etl_pipeline', 'orm'],
+  'databases-datalakes-nosql': ['datalake#NewIcebergREST', '18_data_etl_pipeline', 'orm'],
+  'graphql': ['graphql#NewDataLoader', '03_crm_pipeline'],
+  'security-auth': ['auth#NewPassport', '19_social_oauth_hub'],
+  'microservices': ['microservice#NewTCPServer', '10_api_gateway', 'resilience'],
+  'realtime-webhooks': ['forest#NewWSGateway', '09_realtime_chat'],
+  'reliability-standalone': ['resilience#NewPolicy', '10_api_gateway', 'resilience'],
+  'batteries-ecosystem': ['cache#NewMemory', '07_feature_flag_service'],
+  'ai-workflows-mcp': ['ai#GenerateText', '16_ai_support_agent', 'ai'],
+  'testing-e2e': ['testing#New', 'starter'],
+  'observability-benchmarks': ['trace#NewMiddleware', 'timberops', 'ai'],
+  'cli-deployment': ['version#String', 'starter', 'cli'],
+  examples: ['forest#NewModule', 'timberdesk', 'cli'],
+  learn: ['forest#Handle', 'starter', 'cli'],
+  troubleshooting: ['forest#Provider', 'starter', 'resilience'],
+  upgrading: ['version#String', 'timberops', 'cli'],
+  compatibility: ['orm#OpenSQL', '18_data_etl_pipeline', 'orm'],
+}
+
+// A directory next to a numbered guide is its table of contents. The order
+// lives in filenames so inserting a chapter never changes a published URL.
+function chapterGroup(parent: GuideDescriptor, order: number) {
+  if (parent.slug !== 'ai-workflows-mcp') return parent.shortTitle
+  if (order < 6) return 'Models & providers'
+  if (order < 8) return 'Gateway & routing'
+  if (order < 20) return 'AI SDK'
+  if (order < 30) return 'Agents & tools'
+  if (order < 40) return 'Retrieval, memory & evaluation'
+  if (order < 50) return 'Model Context Protocol'
+  if (order < 53) return 'Workflows'
+  if (order < 57) return 'Queues & scheduling'
+  return 'Connections & workspaces'
+}
+
+const sectionOrder = [
+  'Fundamentals',
+  'HTTP & APIs',
+  'Data & Lakes',
+  'Security',
+  'Distributed & Realtime',
+  'Reliability',
+  'Ecosystem Batteries',
+  'AI & Automation',
+  'Quality & Ops',
+  'Examples',
+  'Maintenance',
+]
+
+// Keep page turns in the same sequence as the sidebar. Trail IDs and old
+// release manifests keep their original numbering.
+const readingOrder = [...GUIDE_CATALOG].sort((a, b) => {
+  const section = sectionOrder.indexOf(a.section) - sectionOrder.indexOf(b.section)
+  if (section || a.section !== 'Fundamentals') return section
+  const start = ['getting-started', 'learn', 'architecture-di']
+  return start.indexOf(a.slug) - start.indexOf(b.slug)
+})
+
+export async function guideCatalog(archive?: string[]): Promise<GuideDescriptor[]> {
+  const files = (archive ?? await useStorage('assets:guides').getKeys()).map(key => key.replaceAll(':', '/')).sort()
+  const guides = archive ? GUIDE_CATALOG : readingOrder
+  return guides.flatMap(parent => {
+    if (archive && !archive.includes(parent.file)) return []
+    const chapters: GuideDescriptor[] = []
+    for (const file of files) {
+      const match = /^([^/]+)\/(\d+)-([a-z0-9-]+)\.md$/.exec(file)
+      if (!match || match[1] !== parent.slug) continue
+      chapters.push({
+        ...parent, file, slug: parent.slug + '/' + match[3], parentSlug: parent.slug,
+        chapterNumber: chapters.length + 1, chapterGroup: chapterGroup(parent, Number(match[2])),
+      })
+    }
+    return [{ ...parent, chapterCount: chapters.length }, ...chapters]
+  })
+}
+
+function guideResources(slug: string) {
+  if (!related[slug]) return ''
+  const [api, example, tab] = related[slug]!
+  const links = [
+    '[`' + api.replace('#', '.') + '`](/reference/' + api + ')',
+    '[Run `' + example + '` and its tests](/examples/' + example + ')',
+  ]
+  if (tab) links.push('[Open playground](/playground?tab=' + tab + ')')
+  return '\n\n**Related resources** · ' + links.join(' · ') + '\n'
+}
 
 function getHighlighter() {
   if (!cachedHighlighter) {
     cachedHighlighter = createHighlighter({
       themes: ['github-dark-dimmed'],
-      langs: ['go', 'sql', 'bash', 'sh', 'json', 'yaml', 'graphql', 'dockerfile', 'typescript', 'javascript', 'text', 'http', 'makefile'],
+      langs: ['go', 'sql', 'bash', 'sh', 'json', 'yaml', 'graphql', 'dockerfile', 'typescript', 'javascript', 'jsx', 'tsx', 'html', 'astro', 'vue', 'svelte', 'kotlin', 'swift', 'dart', 'xml', 'razor', 'toml', 'text', 'http', 'makefile'],
     })
   }
   return cachedHighlighter
-}
-
-function resolveContentDir(): string {
-  const candidates = [
-    resolve(process.cwd(), 'content'),
-    resolve(process.cwd(), 'docs/content'),
-  ]
-  for (const dir of candidates) {
-    try {
-      if (readdirSync(dir).some((f) => f.endsWith('.md'))) {
-        return dir
-      }
-    } catch {
-      // try next candidate
-    }
-  }
-  return candidates[0]!
 }
 
 function slugifyHeading(text: string): string {
@@ -255,6 +374,21 @@ function escapeHtml(s: string): string {
     .replace(/"/g, '&quot;')
 }
 
+// Marked has already escaped these strings for HTML. Vue escapes the TOC
+// labels a second time unless we give it plain text.
+function headingLabel(text: string) {
+  return text.replaceAll('&quot;', '"').replaceAll('&#39;', "'")
+    .replaceAll('&lt;', '<').replaceAll('&gt;', '>').replaceAll('&amp;', '&')
+}
+
+// Long calls and paths can wrap between components without changing copied code.
+function wrapTableCode(html: string) {
+  return html.replace(/<code>([^<]+)<\/code>/g, (_, code: string) => {
+    const wrapped = code.replace(/\.(?=[a-zA-Z_])|[\/_]|\((?!\))/g, '$&<wbr>')
+    return `<code>${wrapped}</code>`
+  })
+}
+
 function stripTitleH1(md: string): { title: string; body: string } {
   const lines = md.replace(/\r\n/g, '\n').split('\n')
   if (lines[0]?.startsWith('# ')) {
@@ -266,36 +400,63 @@ function stripTitleH1(md: string): { title: string; body: string } {
   return { title: '', body: md }
 }
 
-export async function getAllDocPages(): Promise<DocPage[]> {
-  if (cachedPages) return cachedPages
+export async function getAllDocPages(version = useRuntimeConfig().public.forestVersion) {
+  if (!cachedPages.has(version)) cachedPages.set(version, renderPages(version))
+  return cachedPages.get(version)!
+}
 
-  const dir = resolveContentDir()
+function archiveMarkdown(raw: string, base: string) {
+  // Normalize both legacy filenames and root-relative links in copied Markdown,
+  // the AI text bundle and the rendered page. Preserve literal code examples.
+  const marked = new Marked()
+  const tokens = marked.lexer(raw)
+  return tokens.map(block => {
+    let text = block.raw
+    marked.walkTokens([block], token => {
+      if (token.type !== 'link') return
+      const [path = '', hash] = token.href.replace(/^\.\//, '').split('#')
+      const target = FILE_TO_SLUG.has(path) ? '/docs/' + FILE_TO_SLUG.get(path) : path
+      if (!/^\/(docs|reference)(\/|$)/.test(target)) return
+      const pinned = base + target + (hash ? '#' + hash : '')
+      text = text.replaceAll(token.raw, token.raw.replace('](' + token.href, '](' + pinned))
+    })
+    return text
+  }).join('')
+}
+
+async function renderPages(version: string): Promise<DocPage[]> {
+  const release = (await releases()).find(r => r.version === version)!
+  const archived = version !== useRuntimeConfig().public.forestVersion
+  const base = archived ? '/versions/' + version : ''
+  const catalog = await guideCatalog(archived ? release.guides : undefined)
   const hl = await getHighlighter()
   const loadedLangs = new Set(hl.getLoadedLanguages())
 
   const metas: DocMeta[] = []
   const rawContents: string[] = []
 
-  GUIDE_CATALOG.forEach((desc, idx) => {
-    let raw = ''
-    try {
-      raw = readFileSync(join(dir, desc.file), 'utf8')
-    } catch {
-      raw = `# ${desc.shortTitle}\n\n${desc.description}\n`
+  const contents = await Promise.all(catalog.map(async desc => {
+    if (archived) return archiveMarkdown(await manual<string>(version + '/guides/' + desc.file), base)
+    const source = await useStorage('assets:guides').getItemRaw(desc.file)
+    if (source == null) throw new Error('Missing guide ' + desc.file)
+    let text = Buffer.from(source).toString('utf8')
+    if (desc.slug === 'examples') {
+      text = text.replace(/\| `examples\/([a-z0-9_]+)` \|/g, '| [`examples/$1`](/examples/$1) |')
     }
-    const { title } = stripTitleH1(raw)
+    return text + guideResources(desc.slug)
+  }))
+  catalog.forEach((desc, idx) => {
+    const raw = contents[idx]!
+    const { title, body } = stripTitleH1(raw)
+    const intro = body.split(/\n\s*\n/, 1)[0]!.replace(/\[([^\]]+)\]\([^)]+\)/g, '$1').replace(/[`*]/g, '').replace(/\s+/g, ' ')
+    if (desc.parentSlug && (!title || !intro)) throw new Error('Missing title or introduction in ' + desc.file)
     const words = raw.split(/\s+/).filter(Boolean).length
     metas.push({
-      slug: desc.slug,
-      file: desc.file,
+      ...desc,
       order: idx + 1,
       title: title || desc.shortTitle,
-      shortTitle: desc.shortTitle,
-      section: desc.section,
-      trail: desc.trail,
-      landmark: desc.landmark,
-      landmarkId: desc.landmarkId,
-      description: desc.description,
+      shortTitle: desc.parentSlug ? title : desc.shortTitle,
+      description: desc.parentSlug ? intro : desc.description,
       readingMinutes: Math.max(2, Math.round(words / 220)),
     })
     rawContents.push(raw)
@@ -307,8 +468,8 @@ export async function getAllDocPages(): Promise<DocPage[]> {
     const headings: TocHeading[] = []
     const seenIds = new Map<string, number>()
 
-    const renderer: Record<string, any> = {
-      heading(this: { parser: { parseInline: (t: any[]) => string } }, { tokens, depth }: { tokens: any[]; depth: number }): string {
+    const renderer: RendererObject = {
+      heading({ tokens, depth }) {
         const text = this.parser.parseInline(tokens)
         const plain = text.replace(/<[^>]+>/g, '')
         let id = slugifyHeading(plain) || `section-${headings.length + 1}`
@@ -317,11 +478,35 @@ export async function getAllDocPages(): Promise<DocPage[]> {
         if (count > 0) id = `${id}-${count}`
 
         if (depth === 2 || depth === 3) {
-          headings.push({ id, text: plain, level: depth })
+          headings.push({ id, text: headingLabel(plain), level: depth })
         }
-        return `<h${depth} id="${id}">${text}</h${depth}>\n`
+        const legacyAnchor = meta.slug === 'cli-deployment' && id === '5-makefile-targets-amp-release-versioning'
+          ? '<span id="5-makefile-targets-amp-release-versioning-v010" class="legacy-anchor"></span>' : ''
+        return legacyAnchor + `<h${depth} id="${id}" tabindex="-1">${text}</h${depth}>\n`
       },
-      code({ text, lang }: { text: string; lang?: string }): string {
+      table({ header, rows }) {
+        // A single DOM table serves both layouts. Explicit roles keep the
+        // header relationships intact when narrow screens stack the cells.
+        const titles = header.map(cell => this.parser.parseInline(cell.tokens))
+        const labels = titles.map(title => title.replace(/<[^>]+>/g, ''))
+        const columns = titles.map(title => `<th role="columnheader" scope="col">${title}</th>`).join('')
+        const body = rows.map(row => {
+          const cells = row.map((cell, i) => {
+            const value = wrapTableCode(this.parser.parseInline(cell.tokens))
+            return `<td role="cell"><span class="cell-label" aria-hidden="true">${labels[i]}</span>${value}</td>`
+          }).join('')
+          return `<tr role="row">${cells}</tr>`
+        }).join('')
+        const section = headings.at(-1)
+        const name = escapeHtml(section?.text ?? meta.shortTitle)
+        return `<div class="table-frame"><div class="table-scroll" tabindex="0" role="region" aria-label="${name}">
+          <table role="table" aria-label="${name}">
+            <thead role="rowgroup"><tr role="row">${columns}</tr></thead>
+            <tbody role="rowgroup">${body}</tbody>
+          </table>
+        </div></div>\n`
+      },
+      code({ text, lang }) {
         const rawLang = (lang || 'text').toLowerCase().trim()
         if (rawLang === 'mermaid') {
           const encoded = Buffer.from(text, 'utf8').toString('base64')
@@ -335,11 +520,11 @@ export async function getAllDocPages(): Promise<DocPage[]> {
         const encodedCopy = Buffer.from(text, 'utf8').toString('base64')
         return `<div class="code-block-wrap"><div class="code-block-header"><span>${escapeHtml(rawLang)}</span><button type="button" class="copy-code-btn cursor-pointer rounded px-2 py-0.5 text-[11px] font-semibold text-emerald-300 hover:bg-emerald-500/20 transition" data-code="${encodedCopy}">Copy</button></div>${highlighted}</div>\n`
       },
-      link(this: { parser: { parseInline: (t: any[]) => string } }, { href, title, tokens }: { href: string; title?: string | null; tokens: any[] }): string {
+      link({ href, title, tokens }) {
         let target = href || '#'
-        const clean = target.replace(/^\.\//, '')
+        const [clean = '', hash] = target.replace(/^\.\//, '').split('#')
         if (FILE_TO_SLUG.has(clean)) {
-          target = `/docs/${FILE_TO_SLUG.get(clean)}`
+          target = base + '/docs/' + FILE_TO_SLUG.get(clean) + (hash ? '#' + hash : '')
         }
         const label = this.parser.parseInline(tokens)
         const isExternal = /^https?:\/\//.test(target)
@@ -351,7 +536,9 @@ export async function getAllDocPages(): Promise<DocPage[]> {
 
     const marked = new Marked({ gfm: true, breaks: false })
     marked.use({ renderer })
-    const html = marked.parse(body) as string
+    // The chapter introduction already appears in the illustrated signpost.
+    const article = meta.parentSlug ? body.replace(/^[\s\S]*?\n\s*\n/, '') : body
+    const html = marked.parse(article) as string
 
     return {
       ...meta,
@@ -363,12 +550,11 @@ export async function getAllDocPages(): Promise<DocPage[]> {
     }
   })
 
-  cachedPages = pages
   return pages
 }
 
-export async function getDocBySlug(slug: string): Promise<DocPage | null> {
-  const pages = await getAllDocPages()
+export async function getDocBySlug(slug: string, version?: string): Promise<DocPage | null> {
+  const pages = await getAllDocPages(version)
   return pages.find((p) => p.slug === slug) ?? null
 }
 
@@ -377,20 +563,8 @@ export interface NavSection {
   items: DocMeta[]
 }
 
-export async function getNavSections(): Promise<NavSection[]> {
-  const pages = await getAllDocPages()
-  const order = [
-    'Fundamentals',
-    'HTTP & APIs',
-    'Data & Lakes',
-    'Security',
-    'Distributed & Realtime',
-    'Reliability',
-    'Ecosystem Batteries',
-    'AI & Automation',
-    'Quality & Ops',
-    'Examples',
-  ]
+export async function getNavSections(version?: string): Promise<NavSection[]> {
+  const pages = await getAllDocPages(version)
   const map = new Map<string, DocMeta[]>()
   for (const p of pages) {
     const { html: _h, markdown: _m, headings: _hd, prev: _pr, next: _nx, ...meta } = p
@@ -398,7 +572,25 @@ export async function getNavSections(): Promise<NavSection[]> {
     list.push(meta)
     map.set(meta.section, list)
   }
-  return order
+  return sectionOrder
     .filter((s) => map.has(s))
     .map((title) => ({ title, items: map.get(title)! }))
+}
+
+// Match the renderer's outline order, including repeated titles. Parsing Markdown
+// keeps heading-like lines inside code fences out of the outline.
+export function guideSection(page: DocPage, id: string) {
+  const index = page.headings.findIndex(h => h.id === id)
+  if (index < 0 && id !== 'guide-start') return
+  const tokens = new Marked().lexer(page.markdown)
+  let current = -1
+  let content = ''
+  for (const token of tokens) {
+    if (token.type === 'heading' && (token.depth === 2 || token.depth === 3)) {
+      if (current >= index && token.depth <= (page.headings[index]?.level ?? 3)) break
+      current++
+    }
+    if (current >= index) content += token.raw
+  }
+  return content.trimEnd()
 }

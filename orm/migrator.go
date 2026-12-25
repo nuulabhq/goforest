@@ -89,9 +89,6 @@ func (m *Migrator) ensureHistoryTable(ctx context.Context) error {
 var typeOfTime = reflect.TypeOf(time.Time{})
 
 func (m *Migrator) loadApplied(ctx context.Context) (map[string]AppliedMigration, []AppliedMigration, error) {
-	if err := m.ensureHistoryTable(ctx); err != nil {
-		return nil, nil, err
-	}
 	d := m.engine.dialect
 	q := fmt.Sprintf("SELECT %s, %s, %s, %s FROM %s ORDER BY %s ASC",
 		d.QuoteIdent("version"), d.QuoteIdent("name"), d.QuoteIdent("checksum"), d.QuoteIdent("applied_at"),
@@ -117,9 +114,34 @@ func (m *Migrator) loadApplied(ctx context.Context) (map[string]AppliedMigration
 	return byVer, ordered, rows.Err()
 }
 
+// preview checks for history without DDL, even on a brand new database.
+// The metadata query and the subsequent history read always hit the primary.
+func (m *Migrator) preview(ctx context.Context) (map[string]AppliedMigration, error) {
+	var existsQuery string
+	switch m.engine.dialect.Name() {
+	case "postgres":
+		existsQuery = "SELECT CASE WHEN to_regclass($1) IS NULL THEN 0 ELSE 1 END"
+	case "sqlite":
+		existsQuery = "SELECT COUNT(*) FROM sqlite_master WHERE type = 'table' AND name = ?"
+	case "mysql":
+		existsQuery = "SELECT COUNT(*) FROM information_schema.tables WHERE table_schema = DATABASE() AND table_name = ?"
+	}
+	if existsQuery != "" {
+		var exists int
+		if err := m.engine.queryRowSQL(ctx, m.table, "migrate_exists", existsQuery, m.table).Scan(&exists); err != nil {
+			return nil, fmt.Errorf("orm: inspect migration history: %w", err)
+		}
+		if exists == 0 {
+			return nil, nil
+		}
+	}
+	applied, _, err := m.loadApplied(ctx)
+	return applied, err
+}
+
 // Status reports each migration's state (applied, pending, or drifted) without mutating the DB.
 func (m *Migrator) Status(ctx context.Context) ([]MigrationStatus, error) {
-	applied, _, err := m.loadApplied(ctx)
+	applied, err := m.preview(ctx)
 	if err != nil {
 		return nil, err
 	}
@@ -140,7 +162,7 @@ func (m *Migrator) Status(ctx context.Context) ([]MigrationStatus, error) {
 
 // DryRun verifies checksums and returns the exact pending Up SQL statements without running them.
 func (m *Migrator) DryRun(ctx context.Context) ([]string, error) {
-	applied, _, err := m.loadApplied(ctx)
+	applied, err := m.preview(ctx)
 	if err != nil {
 		return nil, err
 	}
@@ -157,9 +179,14 @@ func (m *Migrator) DryRun(ctx context.Context) ([]string, error) {
 	return pending, nil
 }
 
-// Up verifies historical checksums for drift and applies all pending migrations
-// transactionally (each migration runs in its own transaction / savepoint).
+// Up checks drift and serializes pending changes with other Up and Rollback
+// calls. Native PostgreSQL and SQLite adapters commit the batch atomically.
+// MySQL DDL may implicitly commit before history is recorded.
 func (m *Migrator) Up(ctx context.Context) ([]string, error) {
+	return m.write(ctx, (*Migrator).up)
+}
+
+func (m *Migrator) up(ctx context.Context) ([]string, error) {
 	applied, _, err := m.loadApplied(ctx)
 	if err != nil {
 		return nil, err
@@ -199,6 +226,12 @@ func (m *Migrator) Up(ctx context.Context) ([]string, error) {
 // Rollback safely reverts the last `steps` applied migrations in reverse order
 // inside transactions using their Down statements.
 func (m *Migrator) Rollback(ctx context.Context, steps int) ([]string, error) {
+	return m.write(ctx, func(locked *Migrator, ctx context.Context) ([]string, error) {
+		return locked.rollback(ctx, steps)
+	})
+}
+
+func (m *Migrator) rollback(ctx context.Context, steps int) ([]string, error) {
 	if steps <= 0 {
 		steps = 1
 	}

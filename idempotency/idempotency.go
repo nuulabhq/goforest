@@ -152,6 +152,24 @@ func (s *Service) Interceptor() forest.Interceptor {
 //   - Payload fingerprint mismatch -> 422 Unprocessable Entity
 //   - Completed duplicate -> replays exact status, headers, body + `Idempotent-Replayed: true`
 func Interceptor(cfg Config) forest.Interceptor {
+	return interceptor(cfg, nil)
+}
+
+// ScopedInterceptor requires an authenticated scope and a single key for
+// each configured write method. It fingerprints the request URI including
+// query parameters, caps input at 1 MiB and stores only representation
+// headers for replay. Use with forest.Idempotent. Scope must distinguish
+// all principals that must not see each other's response bodies.
+func (s *Service) ScopedInterceptor(scope func(*forest.Ctx) string) forest.Interceptor {
+	if s == nil || scope == nil {
+		panic("idempotency: missing service or scope resolver")
+	}
+	cfg := s.cfg
+	cfg.RequireKey = true
+	return interceptor(cfg, scope)
+}
+
+func interceptor(cfg Config, scope func(*forest.Ctx) string) forest.Interceptor {
 	c := cfg.normalized()
 	methodSet := make(map[string]bool, len(c.Methods))
 	for _, m := range c.Methods {
@@ -176,15 +194,47 @@ func Interceptor(cfg Config) forest.Interceptor {
 			key = c.ScopeKey(ctx, rawKey)
 		}
 
-		body := readAndRestoreBody(ctx.Request())
-		fp := computeFingerprint(ctx.Method(), ctx.Path(), body)
+		req := ctx.Request()
+		target := ctx.Path()
+		if scope != nil {
+			if len(req.Header.Values(c.Header)) != 1 || len(rawKey) > 256 {
+				return forest.BadRequest("expected one idempotency key of at most 256 bytes")
+			}
+			principal := scope(ctx)
+			if strings.TrimSpace(principal) == "" {
+				return forest.Unauthorized("missing idempotency scope")
+			}
+			// Length prefix each field so a user-supplied key cannot alter
+			// the scope, even when either value contains a separator.
+			hash := sha256.New()
+			for _, part := range []string{principal, key, rawKey} {
+				fmt.Fprintf(hash, "%d:%s", len(part), part)
+			}
+			key = "scoped:" + hex.EncodeToString(hash.Sum(nil))
+			target = req.URL.RequestURI()
+			if req.Body != nil {
+				req.Body = http.MaxBytesReader(ctx.Response(), req.Body, 1<<20)
+			}
+		}
+		body, err := readAndRestoreBody(req)
+		if err != nil {
+			var limit *http.MaxBytesError
+			if errors.As(err, &limit) {
+				return forest.NewHTTPError(http.StatusRequestEntityTooLarge, "body_too_large", "request body too large")
+			}
+			return forest.BadRequest("cannot read request body").WithCause(err)
+		}
+		fp := computeFingerprint(ctx.Method(), target, body)
 
 		existing, acquired, err := c.Store.Acquire(ctx.Context(), key, fp, c.LockTTL)
 		if err != nil {
 			return err
 		}
 
-		if !acquired && existing != nil {
+		if !acquired {
+			if existing == nil {
+				return errors.New("idempotency: missing receipt for occupied key")
+			}
 			if existing.Fingerprint != "" && existing.Fingerprint != fp {
 				return forest.NewHTTPError(http.StatusUnprocessableEntity, "IDEMPOTENCY_FINGERPRINT_MISMATCH", ErrFingerprintMismatch.Error())
 			}
@@ -194,7 +244,7 @@ func Interceptor(cfg Config) forest.Interceptor {
 			}
 			// Replay cached receipt.
 			replayBody := existing.Body
-			if existing.Encrypted && len(c.EncryptionKey) > 0 {
+			if existing.Encrypted {
 				dec, derr := decryptBytes(c.EncryptionKey, replayBody)
 				if derr != nil {
 					return fmt.Errorf("idempotency: decrypt receipt: %w", derr)
@@ -233,10 +283,12 @@ func Interceptor(cfg Config) forest.Interceptor {
 				storeBody := errBody
 				encrypted := false
 				if len(c.EncryptionKey) > 0 {
-					if enc, eerr := encryptBytes(c.EncryptionKey, storeBody); eerr == nil {
-						storeBody = enc
-						encrypted = true
+					enc, eerr := encryptBytes(c.EncryptionKey, storeBody)
+					if eerr != nil {
+						return fmt.Errorf("idempotency: encrypt error receipt: %w", eerr)
 					}
+					storeBody = enc
+					encrypted = true
 				}
 				_ = c.Store.Complete(ctx.Context(), &Record{
 					Key:         key,
@@ -263,6 +315,9 @@ func Interceptor(cfg Config) forest.Interceptor {
 			respBody = capRW.buf.Bytes()
 			for k, vals := range capRW.Header() {
 				lk := strings.ToLower(k)
+				if scope != nil && lk != "content-type" && lk != "content-language" && lk != "location" && lk != "etag" && lk != "last-modified" {
+					continue
+				}
 				if lk == "content-length" || lk == "date" || lk == "connection" {
 					continue
 				}
@@ -388,9 +443,9 @@ func Once[T any](
 
 type captureResponseWriter struct {
 	http.ResponseWriter
-	status  int
-	wrote   bool
-	buf     bytes.Buffer
+	status int
+	wrote  bool
+	buf    bytes.Buffer
 }
 
 func (w *captureResponseWriter) WriteHeader(code int) {
@@ -412,13 +467,20 @@ func (w *captureResponseWriter) Write(p []byte) (int, error) {
 
 func (w *captureResponseWriter) Unwrap() http.ResponseWriter { return w.ResponseWriter }
 
-func readAndRestoreBody(r *http.Request) []byte {
+func readAndRestoreBody(r *http.Request) ([]byte, error) {
 	if r == nil || r.Body == nil {
-		return nil
+		return nil, nil
 	}
-	b, _ := io.ReadAll(r.Body)
-	r.Body = io.NopCloser(bytes.NewReader(b))
-	return b
+	b, err := io.ReadAll(r.Body)
+	if err != nil {
+		return nil, err
+	}
+	// Preserve the original closer for in-process callers.
+	r.Body = struct {
+		io.Reader
+		io.Closer
+	}{bytes.NewReader(b), r.Body}
+	return b, nil
 }
 
 func computeFingerprint(method, path string, body []byte) string {

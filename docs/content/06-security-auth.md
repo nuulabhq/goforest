@@ -1,10 +1,33 @@
 # Security, Auth & Passport
 
-Forest combines a **pure-Go Passport authentication framework** (`github.com/nuulabhq/goforest/auth`) with **production HTTP security middleware** (`Helmet`, dynamic `CORS`, `CSRF`, and multi-tier `Throttle`) — zero CGO and zero external auth SDK lock-in.
+Choose how callers establish an identity, which actions that identity can perform and where the application checks ownership of an individual record.
 
----
+For a service that already receives its own bearer tokens, start with [auth.JWTGuard](/docs/security-auth/jwt-guard). This route reads the principal established by the guard. The next guard restricts access to callers with the required scope.
+
+```go
+package example
+
+import (
+	"github.com/nuulabhq/goforest"
+	"github.com/nuulabhq/goforest/auth"
+)
+
+func MountAccount(r *forest.Router, tokens *auth.JWT) {
+	r.GET("/account", func(c *forest.Ctx) error {
+		p, ok := auth.PrincipalFromCtx(c)
+		if !ok {
+			return forest.Unauthorized("sign in required")
+		}
+		return c.OK(map[string]string{"id": p.Subject})
+	}).Guards(auth.JWTGuard(tokens), auth.ScopesGuard("account:read"))
+}
+```
+
+Register `MountAccount(app.Router(), tokens)` before application startup. A missing or rejected bearer token gives `401`. A valid caller without `account:read` gets `403`. A successful request returns the caller’s own ID. Choose Passport when the service needs several named strategies or a richer application-specific user. Resource rules belong in [authorization](/docs/security-auth/authorization), after the identity is available.
 
 ## Pure-Go Passport (`PassportModule` & `AuthGuard`)
+
+[Authenticate a request with Passport](/docs/security-auth/passport).
 
 Register one or more named strategies with `auth.PassportModule` (or `auth.PassportModuleFactory` when strategies need DI dependencies like an ORM repository):
 
@@ -13,18 +36,21 @@ type AuthUser struct {
 	ID    string
 	Email string
 	Roles []string
+	Scopes []string
 }
 
 // Implement auth.PrincipalProvider so RolesGuard, ScopesGuard & PolicyGuard work seamlessly.
 func (u AuthUser) ToPrincipal() *auth.Principal {
-	return &auth.Principal{Subject: u.ID, Roles: u.Roles}
+	return &auth.Principal{Subject: u.ID, Roles: u.Roles, Scopes: u.Scopes}
 }
 
-jwtSvc, _ := auth.NewJWT(auth.JWTConfig{
+jwtSvc, err := auth.NewJWT(auth.JWTConfig{
 	Secret: os.Getenv("JWT_SECRET"),
 	Issuer: "timber-api",
 	TTL:    15 * time.Minute,
 })
+
+if err != nil { return err }
 
 passportMod := auth.PassportModuleFactory(func(c *forest.Container) ([]auth.Strategy, error) {
 	userRepo, err := forest.Resolve[*orm.Repository[User]](c)
@@ -49,7 +75,7 @@ passportMod := auth.PassportModuleFactory(func(c *forest.Container) ([]auth.Stra
 				auth.FromCookie("access_token"),
 			),
 			Validate: func(ctx *forest.Ctx, claims *auth.Claims) (any, error) {
-				return AuthUser{ID: claims.Subject, Roles: claims.Roles}, nil
+				return AuthUser{ID: claims.Subject, Roles: claims.Roles, Scopes: claims.Scopes}, nil
 			},
 		}),
 		auth.NewAPIKeyStrategy(auth.APIKeyStrategyConfig{
@@ -74,7 +100,7 @@ r.GET("/projects", c.ListProjects).Guards(auth.AuthGuard("jwt", "api-key"))
 // Optional auth: hydrates user if credentials are valid, allows anonymous requests through:
 r.GET("/feed", c.PublicFeed).Guards(auth.OptionalAuthGuard("jwt"))
 
-// Retrieve the typed hydrated user & winning strategy inside any handler:
+// In a handler using a strategy that returns AuthUser:
 user, ok := auth.User[AuthUser](ctx)
 strategyUsed := auth.AuthStrategyName(ctx) // e.g. "jwt" or "api-key"
 ```
@@ -90,16 +116,19 @@ Both `*auth.JWT` and `*auth.EdDSAJWT` implement `auth.TokenVerifier` and plug di
 ```go
 // Symmetric HS256 JWT (monoliths / single service):
 hsJWT, err := auth.NewJWT(auth.JWTConfig{
-	Secret: "a-strong-32-byte-secret-key-here",
+	Secret: os.Getenv("JWT_SECRET"),
 	Issuer: "timber-api",
 	TTL:    15 * time.Minute,
 })
+if err != nil { return err }
 token, err := hsJWT.Sign(auth.Claims{Subject: "user-42", Roles: []string{"admin"}, Scopes: []string{"orders:write"}})
 
 // Asymmetric Ed25519 (EdDSA) JWT (microservices: sign with private key, verify downstream with public key only):
-pub, priv, _ := ed25519.GenerateKey(rand.Reader)
-signer, _ := auth.NewEdDSAJWT(pub, priv, "auth-svc", 15*time.Minute)
-verifierOnly, _ := auth.NewEdDSAJWT(pub, nil, "auth-svc", 15*time.Minute)
+// Load pub and priv from the configured key source.
+signer, err := auth.NewEdDSAJWT(pub, priv, "auth-svc", 15*time.Minute)
+if err != nil { return err }
+verifierOnly, err := auth.NewEdDSAJWT(pub, nil, "auth-svc", 15*time.Minute)
+if err != nil { return err }
 ```
 
 ### Composable `TokenExtractor`s
@@ -108,13 +137,13 @@ verifierOnly, _ := auth.NewEdDSAJWT(pub, nil, "auth-svc", 15*time.Minute)
 | --- | --- |
 | `auth.FromBearer()` | `Authorization: Bearer <token>` |
 | `auth.FromCookie("name")` | Named HTTP cookie |
-| `auth.FromQuery("token")` | Query parameter (handy for WebSockets / SSE) |
+| `auth.FromQuery("token")` | Query parameter. URLs can appear in access logs. |
 | `auth.FromHeader("X-Token")` | Arbitrary HTTP header |
 | `auth.ChainExtractors(ex1, ex2...)` | Returns the first non-empty token |
 
 ### Encrypted Cookie Sessions (`SessionManager` & `SessionStrategy`)
 
-`SessionManager` seals `auth.Principal` payloads inside tamper-proof **AES-256-GCM encrypted `HttpOnly` cookies** — zero server-side session store required:
+`SessionManager` encrypts the principal into an HTTP-only cookie. Use `Set` after login and `Clear` in a separate logout handler. If the application needs current account roles on every request, provide a deserializer that reads them from storage.
 
 ```go
 sessions, err := auth.NewSessionManager(auth.SessionConfig{
@@ -125,13 +154,21 @@ sessions, err := auth.NewSessionManager(auth.SessionConfig{
 	SameSite:   http.SameSiteLaxMode,
 })
 
-// Set / clear on login / logout:
-_ = sessions.Set(ctx, auth.Principal{Subject: "user-42", Roles: []string{"member"}})
+if err != nil { return err }
+// In the sign-in handler after successful authentication:
+if err := sessions.Set(ctx, principal); err != nil { return err }
+// In the sign-out handler:
 sessions.Clear(ctx)
 
 // Use as a Passport strategy (or standalone via sessions.Guard()):
 sessionStrat := auth.NewSessionStrategy(sessions, nil) // strategy name defaults to "session"
 ```
+
+### What happens after sign-out
+
+`Clear` sends an expired cookie to the current browser. A saved copy of the original cookie can remain valid until it expires. For immediate revocation across devices, check server-side account state on each protected request. In a Passport deserializer, reload the account by `p.Subject` and reject disabled users or an outdated session version. The standalone `sessions.Guard()` reads the cookie directly.
+
+This cookie holds identity and expiry. Form errors, previous input and one-time messages across redirects need separate storage. [Refresh tokens](/docs/security-auth/refresh-tokens) have their own revocation path. Clearing a browser cookie leaves those records untouched.
 
 ### OAuth2 + PKCE (S256) Social Login
 
@@ -158,10 +195,11 @@ auth.MountOAuth2Routes(r, "/auth", googleStrat, func(ctx *forest.Ctx) error {
 
 ### OpenID Connect / JWKS (`OIDCGuard`)
 
-Verify JWTs issued by Auth0, Clerk, Okta, Cognito, Google, or Keycloak with automatic OIDC discovery and JWKS verification:
+Create an OIDC verifier at startup with the issuer and client ID from your provider configuration. Handle discovery failures before registering the guard.
 
 ```go
 oidcGuard, err := auth.OIDCGuard(ctx, "https://your-tenant.us.auth0.com/", "your-client-id")
+if err != nil { return err }
 r.GET("/me", c.Me).Guards(oidcGuard)
 ```
 
@@ -169,7 +207,9 @@ r.GET("/me", c.Me).Guards(oidcGuard)
 
 ## Refresh Token Rotation & Reuse Detection
 
-`auth.RefreshTokenManager` issues opaque SHA-256-hashed refresh tokens grouped by `FamilyID`. If a previously rotated token is replayed (indicating theft), `Rotate` **immediately revokes the entire token family** and returns `auth.ErrRefreshTokenReused`:
+[Exercise a refresh token rotation](/docs/security-auth/refresh-tokens) and replay the old token.
+
+`auth.RefreshTokenManager` returns an opaque value to the client and stores its hash with a `FamilyID`. Reuse can occur when two clients attempt renewal concurrently or a response is lost. When `Rotate` encounters an already-used token it requests family revocation and returns `auth.ErrRefreshTokenReused`. Instrument the store because this path ignores a revocation error.
 
 ```go
 refreshMgr := auth.NewRefreshTokenManager(nil, 30*24*time.Hour) // pass custom RefreshTokenStore in production
@@ -180,20 +220,24 @@ plainRefresh, _, err := refreshMgr.Issue(ctx, user.ID, map[string]any{"device": 
 // On POST /auth/refresh:
 nextRefresh, rec, err := refreshMgr.Rotate(ctx, req.RefreshToken)
 if errors.Is(err, auth.ErrRefreshTokenReused) {
-	return forest.Unauthorized("refresh token reuse detected; please sign in again")
+	return forest.Unauthorized("refresh token already used, sign in again")
 }
 if errors.Is(err, auth.ErrRefreshTokenInvalid) {
 	return forest.Unauthorized("invalid or expired refresh token")
 }
 
-// Single-session or all-device logout:
-_ = refreshMgr.Revoke(ctx, req.RefreshToken)
-_ = refreshMgr.RevokeAll(ctx, user.ID)
+if err != nil { return err }
+// In the single-session logout handler:
+if err := refreshMgr.Revoke(ctx, req.RefreshToken); err != nil { return err }
+// In the separate all-device logout handler:
+if err := refreshMgr.RevokeAll(ctx, user.ID); err != nil { return err }
 ```
 
 ---
 
 ## Authorization: RBAC, Scopes & CASL `Ability`
+
+[Check access to a specific resource](/docs/security-auth/authorization).
 
 ### Roles & Scopes Guards
 
@@ -255,8 +299,9 @@ plain, err := c.DecryptString(sealed, []byte("tenant:42"))
 ### PBKDF2-HMAC-SHA256 Passwords & Crypto Helpers
 
 ```go
-// 210,000 iterations + random 16-byte salt (OWASP recommendation, 100% pure Go):
+// Forest uses 210,000 iterations and a random 16-byte salt.
 hash, err := auth.HashPassword(plaintext)
+if err != nil { return err }
 valid := auth.VerifyPassword(plaintext, hash)
 
 // HMAC-SHA256 & CSPRNG tokens:
@@ -279,11 +324,10 @@ app.Use(
 	// 1. Comprehensive security headers (CSP, HSTS, COOP, CORP, Permissions-Policy, X-Frame-Options)
 	forest.Helmet(forest.DefaultHelmetConfig()),
 
-	// 2. Dynamic CORS (supports AllowOriginFunc for wildcard subdomains & multi-tenant allow-lists)
+	// 2. Look up the entire origin in the application’s allowed origin set.
 	forest.CORS(forest.CORSConfig{
-		AllowOrigins: []string{"https://app.example.com"},
 		AllowOriginFunc: func(origin string) bool {
-			return strings.HasSuffix(origin, ".example.com")
+			return origin == "https://app.example.com" || origin == "https://admin.example.com"
 		},
 		AllowCredentials: true,
 		MaxAge:           12 * time.Hour,
@@ -304,4 +348,22 @@ app.Use(
 )
 ```
 
-> **Tip:** `forest.ThrottleGuard(...)` exposes the exact same multi-tier rate limiter as a `forest.Guard`, so you can apply per-endpoint or per-GraphQL-operation rate limits (e.g. `5 req/min` on `POST /auth/login` or expensive GraphQL mutations).
+### Send a browser mutation
+
+First make a safe request such as `GET /settings` through the CSRF middleware. It sets the `forest_csrf` cookie and exposes the token as `forest.CSRFToken(ctx)`. Keep that cookie and echo the token in the `X-CSRF-Token` header on the next mutation. A hidden form field alone will produce a 403. A page can supply the token to a same-origin request through a template value.
+
+```javascript
+const response = await fetch('/settings', {
+  method: 'POST',
+  headers: { 'Content-Type': 'application/json', 'X-CSRF-Token': token },
+  body: JSON.stringify({ alerts: true })
+})
+```
+
+Here `token` is the value from the safe request. Confirm that a missing header is rejected before the settings handler runs. Set the same `CSRF_SECRET` on all replicas. With an empty secret each process creates its own key, so a different replica can reject a valid browser request. The example sets `Secure`, so use HTTPS.
+
+### Choose the rate-limit key
+
+By default `RateLimit` and `Throttle` call `ctx.ClientIP()`. Forest looks at the first `X-Forwarded-For` value, then `X-Real-IP`, then the network peer. It does not check whether that peer is a trusted proxy. At the edge, enforce accepted hosts, replace untrusted forwarding headers and restrict direct access to the application. For an authenticated quota, use a `KeyFunc` based on an identity established before the limit runs. Keep an independent limit on unauthenticated sign-in attempts.
+
+Use `forest.ThrottleGuard(...)` to apply limits to an individual route or GraphQL operation. From a checkout, run `go test . -run TestHelmetDynamicCORSCSRFAndMultiTierThrottle -v` to see accepted and rejected requests.

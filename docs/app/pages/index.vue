@@ -1,18 +1,35 @@
 <script setup lang="ts">
-import { ArrowRight, Sparkles, Terminal, Copy, Check, Zap, Gauge, Shield, Cpu, BookOpen, ExternalLink } from 'lucide-vue-next'
+import { ArrowRight, Map as MapIcon, Terminal, Copy, Check, Gauge, Cpu, BookOpen, ExternalLink } from 'lucide-vue-next'
+import type { LandmarkId } from '~/lib/three/park-map-scene'
 
 useHead({
-  title: 'Forest — Pure-Go NestJS-Class Full-Stack Framework',
+  title: 'Full-stack Go with AI built in',
   meta: [
     {
       name: 'description',
-      content: 'Forest is a pure-Go, zero-CGo full-stack framework with NestJS-style DI, Drizzle+Prisma 8-class ORM across 21 databases & data lakes, GraphQL, Passport Auth, Resilience, AI SDK, and MCP.',
+      content: 'Build Go services with Forest. Learn typed HTTP routing, dependency injection, databases, background workflows and AI tools through runnable examples.',
     },
   ],
 })
 
+const selected = ref<LandmarkId | null>(null)
+const hero = ref<HTMLElement>()
+async function selectLocation(id: LandmarkId | null) {
+  const before = hero.value?.getBoundingClientRect()
+  selected.value = id
+  await nextTick()
+  if (id === null) hero.value?.focus({ preventScroll: true })
+  // Keep the map under the pointer when a shorter panorama replaces the clearing.
+  else if (before && before.top < 0 && hero.value) {
+    window.scrollBy({ top: hero.value.getBoundingClientRect().bottom - before.bottom, behavior: 'instant' })
+  }
+}
+
+const showWalk = ref(false)
+const walkUnavailable = ref(false)
 const copiedInstall = ref(false)
-const installCmd = 'go get github.com/nuulabhq/goforest@v0.5.0'
+const { forestStable } = useRuntimeConfig().public
+const installCmd = 'go get github.com/nuulabhq/goforest@' + forestStable
 
 async function copyInstall() {
   try {
@@ -20,71 +37,78 @@ async function copyInstall() {
     copiedInstall.value = true
     setTimeout(() => (copiedInstall.value = false), 1500)
   } catch {
-    // ignore
+    const code = document.querySelector('.install code')
+    if (code) window.getSelection()?.selectAllChildren(code)
   }
 }
 
 const dataEcosystem = [
   'PostgreSQL', 'MySQL', 'MariaDB', 'SQLite', 'CockroachDB', 'SQL Server', 'Oracle',
-  'Snowflake', 'BigQuery', 'Redshift', 'Azure Synapse', 'Databricks SQL',
-  'Apache Iceberg', 'Delta Lake', 'Trino / Presto', 'AWS Athena', 'Spark SQL', 'Microsoft Fabric',
-  'ClickHouse', 'DuckDB', 'StarRocks', 'MongoDB', 'DynamoDB', 'Cassandra', 'Redis', 'Elasticsearch', 'Firestore', 'S3 / R2',
+  'Snowflake', 'BigQuery', 'Redshift', 'Databricks SQL',
+  'Apache Iceberg', 'Delta Lake', 'Trino / Presto', 'AWS Athena', 'Spark SQL',
+  'ClickHouse', 'DuckDB', 'StarRocks', 'MongoDB', 'DynamoDB', 'Redis', 'Elasticsearch', 'Firestore', 'S3 / R2',
 ]
 
 const rangerZones = [
   {
     id: 'cabin',
     title: 'Trailhead Cabin · Core & DI',
-    desc: 'NestJS-style Modules, compile-time generic DI scopes, lifecycle hooks, LazyModuleLoader, Standalone contexts, and forest CLI.',
+    desc: 'See when to group routes and services into a module and how to share code across features.',
     to: '/docs/architecture-di',
   },
   {
     id: 'waterfall',
-    title: 'Data Waterfall · ORM & Lakes',
-    desc: '21 SQL/warehouse/lakehouse dialects, iter.Seq2 streaming, Time Travel, RLS, pgvector, 9 HTTP Data Lakes, and 8 NoSQL stores.',
+    title: 'Data Lake · ORM & Lakes',
+    desc: 'Query databases, stream results, and explore lakehouse tables with Go.',
     to: '/docs/databases-datalakes-nosql',
   },
   {
     id: 'mountain',
     title: 'Mountain Gate · Security & Auth',
-    desc: 'Pure-Go Passport strategies, EdDSA/JWT, OAuth2 PKCE + OIDC, CASL Abilities, Helmet, CORS, CSRF, and sliding-window Throttle.',
+    desc: 'Authenticate visitors and define what each role can do.',
     to: '/docs/security-auth',
   },
   {
     id: 'bridge',
     title: 'Timber Bridge · Reliability & E2E',
-    desc: 'Circuit Breakers, Hedge, Bulkhead, IETF Idempotency-Key replay, Transactional Outbox, Distributed Locks, and live-TCP E2E.',
+    desc: 'Protect your services with timeouts, retries, and circuit breakers.',
     to: '/docs/reliability-standalone',
   },
   {
     id: 'zipline',
     title: 'Canopy Zipline · HTTP, GQL & RPC',
-    desc: '125k+ RPS typed Handle[Req, Res] router, OpenAPI 3.1, GraphQL Federation v2 + DataLoader, WebSockets, SSE, and zero-codegen gRPC.',
+    desc: 'Build typed HTTP handlers and connect real-time clients.',
     to: '/docs/http-controllers',
   },
   {
     id: 'watchtower',
     title: 'Watchtower · Observe, AI & MCP',
-    desc: 'Zero-framework 3-zoom APM, Observe MCP server, Named AI Registry, USD budgets, HITL Approval Ledger, RAG, Workflows, and OAuth 2.1 MCP.',
+    desc: 'Trace requests, monitor workflows, and manage AI agents.',
     to: '/docs/ai-workflows-mcp',
   },
 ]
 
+const destination = computed(() => rangerZones.find(zone => zone.id === selected.value))
+
 const benchmarks = [
-  { label: 'Typed HTTP JSON GET', metric: '125,400 RPS', detail: '0.19ms p50 · 288 B/op', bar: 96 },
-  { label: 'Radix Route + Guard + DTO', metric: '98,200 RPS', detail: '0.24ms p50 · Zero reflection', bar: 82 },
-  { label: 'GraphQL DataLoader Batch', metric: '54,800 RPS', detail: 'N+1 eliminated · 1 DB query', bar: 68 },
-  { label: 'ORM Compiled SQL Builder', metric: '1.9M ops/s', detail: '21 dialects · 0 CGo overhead', bar: 100 },
+  { name: 'TimberDeskHealthJSON', label: 'Health endpoint', app: 'timberdesk' },
+  { name: 'TimberDeskSQLiteListTicketsPreload', label: 'SQLite with eager loading', app: 'timberdesk' },
+  { name: 'TimberDeskGraphQLDataLoaderQuery', label: 'GraphQL with DataLoader', app: 'timberdesk' },
+  { name: 'TimberOpsMicroserviceTCPRPC', label: 'Microservice RPC over TCP', app: 'timberops' },
 ]
 
 const faqs = [
   {
+    q: 'Do I need modules to use Forest?',
+    a: 'No. Start with forest.New(nil) and register a route directly. When a feature grows, a module can group its routes, services and startup code. For example, an orders module can use prices from the catalog. Both run in the same Go process.',
+  },
+  {
     q: 'Why Pure Go with zero CGo?',
-    a: 'Single static binary deployment, cross-compilation in 2 seconds, predictable sub-millisecond GC pauses, and native compatibility with containers, serverless, and edge nodes — no native Rust/C++ toolchain or shared libraries required.',
+    a: 'The framework builds with CGO_ENABLED=0. You can ship one executable and cross-compile with the Go toolchain. Check whether your chosen database driver or other dependencies require CGo.',
   },
   {
     q: 'How does Forest compare to NestJS and Laravel?',
-    a: 'Forest matches NestJS’s modular DI architecture, Guards, Pipes, Interceptors, GraphQL, Microservices, Resilience, AI SDK, and MCP — while bringing Laravel’s joyful DX (Migrations, Storage, Mail, Notifications, Queues, Feature Flags, and CLI scaffolding) at native Go speed.',
+    a: 'If you know NestJS, you’ll recognize controllers, providers and guards. If you know Laravel, try the CLI generators, database migrations and queues. Forest also accepts ordinary Go HTTP handlers.',
   },
   {
     q: 'Do the built-in Go dashboards (/observe, /docs, /graphql) need Node?',
@@ -92,114 +116,77 @@ const faqs = [
   },
   {
     q: 'Can AI assistants read the entire Forest documentation?',
-    a: 'Yes! Point any coding assistant or MCP client at /llms.txt for the curated trail index or /llms-full.txt for the complete Markdown bundle of all 16 guides.',
+    a: 'Start with /llms.txt for the guide index and focused API reads. Add ?version=' + forestStable + ' to select that release. Use /llms-full.txt when you need the complete Markdown bundle.',
   },
 ]
 </script>
 
 <template>
   <div>
-    <!-- HERO SECTION: Welcome to Forest National Park -->
-    <section class="relative overflow-hidden border-b border-[var(--border)] bg-forest-grid">
-      <div class="mx-auto grid max-w-7xl items-center gap-10 px-4 py-12 sm:px-6 lg:grid-cols-12 lg:py-16">
-        <!-- Left Copy -->
-        <div class="lg:col-span-6">
-          <div class="inline-flex items-center gap-2 rounded-full border border-[var(--border-strong)] bg-[var(--accent-soft)] px-3.5 py-1.5 text-xs font-semibold text-[var(--accent-bright)]">
-            <Sparkles class="h-3.5 w-3.5 text-[var(--gold)]" />
-            Pure Go · Zero CGo · 75+ Packages · v0.5.0
-          </div>
-
-          <h1 class="mt-5 text-4xl font-black tracking-tight text-[var(--text)] sm:text-5xl lg:text-[3.4rem] lg:leading-[1.06]">
-            Walk Into the <span class="text-forest-gradient">Forest.</span><br />
-            Ship Enterprise Go at Full Speed.
+    <section id="forest-scene" ref="hero" tabindex="-1" class="trailhead scroll-mt-16" aria-labelledby="forest-title">
+      <TrailBanner v-if="destination" :landmark="destination.id" class="destination">
+        <button type="button" class="back" @click="selectLocation(null)">← Back to the trailhead</button>
+        <h1 id="forest-title" class="mt-3 font-extrabold">{{ destination.title.split(' · ')[0] }}</h1>
+        <p class="mt-3 text-[var(--text-muted)]">{{ destination.desc }}</p>
+        <div class="routes">
+          <NuxtLink :to="destination.to" class="start">Read guide <ArrowRight :size="16" /></NuxtLink>
+          <a href="#park-explorer" class="explore"><MapIcon :size="17" /> Park map</a>
+        </div>
+      </TrailBanner>
+      <div v-else class="clearing">
+        <TrailheadScene class="landscape" />
+        <div class="intro">
+          <h1 id="forest-title" class="wordmark">
+            <ForestWordmark />
           </h1>
-
-          <p class="mt-5 max-w-xl text-base leading-relaxed text-[var(--text-muted)] sm:text-lg">
-            NestJS-grade modular architecture meets Laravel ergonomics and Fastify-class Go performance — with a built-in
-            <strong class="text-[var(--text)]">21-dialect ORM &amp; Data Lake engine</strong>, GraphQL, Passport Auth, Resilience, AI Agents, and OAuth 2.1 MCP.
-          </p>
-
-          <!-- Install Pill -->
-          <div class="mt-6 flex max-w-md items-center justify-between gap-2 rounded-2xl border border-[var(--border-strong)] bg-[var(--bg-code)] px-4 py-3 font-mono text-xs text-emerald-300 shadow-lg">
-            <div class="flex items-center gap-2 overflow-x-auto">
-              <Terminal class="h-4 w-4 shrink-0 text-[var(--gold)]" />
-              <span class="whitespace-nowrap">{{ installCmd }}</span>
-            </div>
-            <button
-              type="button"
-              class="inline-flex shrink-0 cursor-pointer items-center gap-1 rounded-lg bg-emerald-500/20 px-2.5 py-1 text-[11px] font-bold text-emerald-200 transition hover:bg-emerald-500/30"
-              @click="copyInstall"
-            >
-              <Check v-if="copiedInstall" class="h-3.5 w-3.5" />
-              <Copy v-else class="h-3.5 w-3.5" />
-              {{ copiedInstall ? 'Copied' : 'Copy' }}
-            </button>
-          </div>
-
-          <!-- Primary CTAs -->
-          <div class="mt-6 flex flex-wrap items-center gap-3">
-            <NuxtLink
-              to="/docs/getting-started"
-              class="inline-flex items-center gap-2 rounded-2xl bg-[var(--accent)] px-5 py-3 text-sm font-extrabold text-white shadow-lg shadow-emerald-500/20 transition hover:-translate-y-0.5 hover:bg-[var(--accent-bright)]"
-            >
-              Start Trail 01
-              <ArrowRight class="h-4 w-4" />
+          <p class="tagline">Full-stack Go with AI built in.</p>
+          <p class="summary">Start with one route. Add databases, background jobs and AI agents as your app grows.</p>
+          <div class="routes">
+            <NuxtLink to="/docs/getting-started" class="start">
+              Create an app <ArrowRight :size="18" />
             </NuxtLink>
-            <NuxtLink
-              to="/playground"
-              class="inline-flex items-center gap-2 rounded-2xl border border-[var(--border-strong)] bg-[var(--bg-elevated)] px-5 py-3 text-sm font-bold text-[var(--text)] transition hover:-translate-y-0.5 hover:border-[var(--accent)]"
-            >
-              <Sparkles class="h-4 w-4 text-[var(--gold)]" />
-              Open Playgrounds
-            </NuxtLink>
-            <a
-              href="#park-explorer"
-              class="inline-flex items-center gap-1.5 px-2 py-2 text-sm font-semibold text-[var(--text-muted)] transition hover:text-[var(--accent-bright)]"
-            >
-              Explore 3D Park Map ↓
+            <a href="#park-explorer" class="explore">
+              <MapIcon :size="18" /> Park map
             </a>
           </div>
-
-          <!-- Quick Proof Numbers -->
-          <div class="mt-8 grid grid-cols-3 gap-4 border-t border-[var(--border)] pt-6">
-            <div>
-              <div class="font-mono text-2xl font-black text-[var(--text)]">125k+</div>
-              <div class="text-xs text-[var(--text-muted)]">HTTP JSON RPS</div>
-            </div>
-            <div>
-              <div class="font-mono text-2xl font-black text-[var(--accent-bright)]">38</div>
-              <div class="text-xs text-[var(--text-muted)]">DBs, Lakes &amp; NoSQL</div>
-            </div>
-            <div>
-              <div class="font-mono text-2xl font-black text-[var(--gold)]">23</div>
-              <div class="text-xs text-[var(--text-muted)]">Real-World Apps</div>
-            </div>
+          <nav class="mt-4 flex flex-wrap items-center gap-x-5 gap-y-2 text-sm font-bold text-emerald-200 max-[900px]:justify-center" aria-label="More ways to start">
+            <NuxtLink to="/docs/getting-started/install" class="hover:underline">Add to a Go module →</NuxtLink>
+            <NuxtLink to="/docs/cli-deployment/agent-cli#connect-a-client" class="hover:underline">Connect an agent →</NuxtLink>
+          </nav>
+          <div class="install">
+            <Terminal :size="16" class="shrink-0 text-emerald-300" />
+            <code>{{ installCmd }}</code>
+            <button
+              type="button"
+              :aria-label="copiedInstall ? 'Copied' : 'Copy install command'"
+              :title="copiedInstall ? 'Copied' : 'Copy install command'"
+              @click="copyInstall"
+            >
+              <Check v-if="copiedInstall" :size="16" class="text-emerald-300" />
+              <Copy v-else :size="16" />
+            </button>
           </div>
-        </div>
-
-        <!-- Right Interactive 3D Hero Forest Walk -->
-        <div class="lg:col-span-6">
-          <ClientOnly>
-            <HeroForestWalk />
-            <template #fallback>
-              <div class="flex h-[430px] items-center justify-center rounded-3xl border border-[var(--border)] bg-[var(--bg-elevated)] p-6">
-                <img src="/mascot/lumberjack-gopher.png" alt="Forest Lumberjack Gopher" class="h-64 w-64 rounded-2xl object-contain" />
-              </div>
-            </template>
-          </ClientOnly>
         </div>
       </div>
     </section>
 
-    <!-- COMPATIBILITY STRIP (21 SQL/Lakehouse + 9 Data Lakes + 8 NoSQL) -->
+    <div class="mx-auto max-w-7xl px-4 py-10 sm:px-6 lg:py-14">
+      <NationalParkExplorer @select="selectLocation" />
+    </div>
+
+    <div class="mx-auto max-w-7xl px-4 pb-10 sm:px-6 lg:pb-14">
+      <FrontendDirectory />
+    </div>
+
     <section class="border-b border-[var(--border)] bg-[var(--bg-elevated)]/70 py-6">
       <div class="mx-auto max-w-7xl px-4 sm:px-6">
-        <div class="mb-3 flex items-center justify-between text-xs">
+        <div class="mb-3 flex flex-wrap items-center justify-between gap-2 text-xs">
           <span class="font-mono font-bold uppercase tracking-widest text-[var(--accent-bright)]">
-            River &amp; Data Waterfall · Native Pure-Go Compatibility
+            Databases and data lakes
           </span>
+          <NuxtLink to="/docs/compatibility" class="font-semibold text-[var(--text-muted)] hover:text-[var(--accent-bright)]">Check drivers and limitations →</NuxtLink>
           <NuxtLink to="/playground?tab=orm" class="font-semibold text-[var(--text-muted)] hover:text-[var(--accent-bright)]">
-            Try 21-Dialect Switcher →
+            Try the SQL playground →
           </NuxtLink>
         </div>
         <div class="flex flex-wrap gap-1.5">
@@ -214,34 +201,22 @@ const faqs = [
       </div>
     </section>
 
-    <!-- INTERACTIVE 3D NATIONAL PARK EXPLORER -->
-    <div class="mx-auto max-w-7xl px-4 py-16 sm:px-6">
-      <ClientOnly>
-        <NationalParkExplorer />
-        <template #fallback>
-          <div class="rounded-3xl border border-[var(--border)] bg-[var(--bg-elevated)] p-8 text-center text-sm text-[var(--text-muted)]">
-            Loading 3D Forest National Park Explorer…
-          </div>
-        </template>
-      </ClientOnly>
-    </div>
-
     <!-- 6 RANGER BADGE ARCHITECTURE ZONES BENTO -->
     <section class="border-y border-[var(--border)] bg-[var(--bg-subtle)]/35 py-16">
       <div class="mx-auto max-w-7xl px-4 sm:px-6">
         <div class="mb-10 max-w-2xl">
           <span class="font-mono text-xs font-bold uppercase tracking-widest text-[var(--gold)]">
-            Official Trail Patches
+            Trail guides
           </span>
           <h2 class="mt-2 text-3xl font-extrabold tracking-tight text-[var(--text)] sm:text-4xl">
-            One Cohesive Pure-Go Platform. Zero Glue Code.
+            Find a guide by topic
           </h2>
           <p class="mt-2 text-sm text-[var(--text-muted)] sm:text-base">
-            Every subsystem shares the same DI container, structured logger, W3C trace context, and configuration loader.
+            Follow a trail from your first module to a production service.
           </p>
         </div>
 
-        <div class="grid gap-4 md:grid-cols-2 lg:grid-cols-3">
+        <div class="grid grid-cols-1 gap-4 md:grid-cols-2 lg:grid-cols-3">
           <NuxtLink
             v-for="zone in rangerZones"
             :key="zone.id"
@@ -260,7 +235,7 @@ const faqs = [
               </p>
             </div>
             <div class="mt-5 inline-flex items-center gap-1.5 text-xs font-bold text-[var(--accent-bright)]">
-              Explore Trail Guide <ArrowRight class="h-3.5 w-3.5 transition-transform group-hover:translate-x-1" />
+              Read guide <ArrowRight class="h-3.5 w-3.5 transition-transform group-hover:translate-x-1" />
             </div>
           </NuxtLink>
         </div>
@@ -269,56 +244,63 @@ const faqs = [
 
     <!-- BENCHMARKS & MASCOT SHOWCASE -->
     <section class="mx-auto max-w-7xl px-4 py-16 sm:px-6">
-      <div class="grid items-center gap-8 lg:grid-cols-12">
+      <div class="grid grid-cols-1 items-center gap-8 lg:grid-cols-12">
         <div class="lg:col-span-7">
           <span class="inline-flex items-center gap-1.5 font-mono text-xs font-bold uppercase tracking-widest text-[var(--accent-bright)]">
-            <Gauge class="h-4 w-4" /> Real Hardware Benchmarks · Apple M5 Max
+            <Gauge class="h-4 w-4" /> From the example test suites
           </span>
           <h2 class="mt-2 text-3xl font-extrabold tracking-tight text-[var(--text)]">
-            Full Framework ergonomics without the latency tax.
+            Benchmark your own machine
           </h2>
           <p class="mt-2 text-sm text-[var(--text-muted)]">
-            Forest compiles route handlers, typed DTO validation, and SQL builders without runtime reflection hot-paths.
+            Run a command from the repository root. Go reports time and memory per operation, including allocations. Repeat on the same machine to compare changes.
           </p>
 
           <div class="mt-6 space-y-4">
             <div v-for="b in benchmarks" :key="b.label" class="rounded-2xl border border-[var(--border)] bg-[var(--bg-elevated)] p-4">
-              <div class="flex items-baseline justify-between gap-2">
-                <span class="text-sm font-bold text-[var(--text)]">{{ b.label }}</span>
-                <span class="font-mono text-sm font-extrabold text-[var(--accent-bright)]">{{ b.metric }}</span>
+              <div class="flex flex-wrap items-baseline justify-between gap-2">
+                <span class="text-sm font-bold">{{ b.label }}</span>
+                <NuxtLink :to="'/examples/' + b.app + '?file=app_e2e_test.go'" class="text-xs font-bold text-[var(--accent-bright)]">Source →</NuxtLink>
               </div>
-              <div class="mt-2 h-2 w-full overflow-hidden rounded-full bg-[var(--bg-subtle)]">
-                <div
-                  class="h-full rounded-full bg-gradient-to-r from-emerald-500 via-emerald-400 to-amber-400"
-                  :style="{ width: `${b.bar}%` }"
-                />
-              </div>
-              <div class="mt-1.5 font-mono text-[11px] text-[var(--text-muted)]">{{ b.detail }}</div>
+              <code class="mt-2 block text-xs [overflow-wrap:anywhere]">(cd examples &amp;&amp; go test -run=^$ -bench='^Benchmark{{ b.name }}$' -benchmem ./{{ b.app }})</code>
             </div>
+            <NuxtLink to="/docs/observability-benchmarks#reproducing-benchmarks-locally" class="text-sm font-bold text-[var(--accent-bright)]">Run runtime benchmarks →</NuxtLink>
+            <NuxtLink to="/docs/observability-benchmarks#agent-benchmarks" class="text-sm font-bold text-[var(--accent-bright)]">Compare coding agents →</NuxtLink>
           </div>
         </div>
 
         <!-- Lumberjack Gopher Mascot Card -->
         <div class="lg:col-span-5">
           <div class="overflow-hidden rounded-3xl border border-[var(--border-strong)] bg-gradient-to-br from-[var(--bg-elevated)] to-[var(--accent-soft)] p-6 text-center shadow-xl">
+            <LazyHeroForestWalk v-if="showWalk" @unavailable="showWalk = false; walkUnavailable = true" />
             <img
-              src="/mascot/lumberjack-gopher.png"
-              alt="Forest Lumberjack Gopher Mascot"
-              class="mx-auto h-60 w-60 rounded-2xl object-contain drop-shadow-2xl"
+              v-else
+              src="~/assets/forest/timber.svg"
+              alt="Timber, the Forest lumberjack Gopher"
+              loading="lazy"
+              class="mx-auto h-52 w-auto"
             />
             <h3 class="mt-4 text-xl font-extrabold text-[var(--text)]">Meet Timber, the Lumberjack Gopher</h3>
             <p class="mt-2 text-sm text-[var(--text-muted)]">
-              Chopping boilerplate into clean, type-safe Go modules since day one. Ready to explore all 16 trails and 23 real-world apps?
+              {{ walkUnavailable ? 'This browser cannot display the 3D walk. You can still explore the illustrated map.' : 'Explore the guides or take Timber for a walk in 3D.' }}
             </p>
             <div class="mt-5 flex flex-wrap justify-center gap-2.5">
+              <button
+                type="button"
+                class="cursor-pointer rounded-xl border border-[var(--border-strong)] px-4 py-2.5 text-xs font-bold hover:border-[var(--gold)]"
+                v-if="!walkUnavailable"
+                @click="showWalk = !showWalk"
+              >
+                {{ showWalk ? 'Close 3D walk' : 'Take a 3D walk' }}
+              </button>
               <NuxtLink
                 to="/docs"
                 class="inline-flex items-center gap-1.5 rounded-xl bg-[var(--accent)] px-4 py-2.5 text-xs font-bold text-white hover:bg-[var(--accent-bright)]"
               >
-                <BookOpen class="h-3.5 w-3.5" /> Browse All 16 Trails
+                <BookOpen class="h-3.5 w-3.5" /> Browse all guides
               </NuxtLink>
               <a
-                href="/llms.txt"
+                href="/llms.txt?version=checkout"
                 target="_blank"
                 class="inline-flex items-center gap-1.5 rounded-xl border border-[var(--border-strong)] bg-[var(--bg-elevated)] px-4 py-2.5 text-xs font-bold text-[var(--text)] hover:border-[var(--gold)]"
               >
@@ -358,7 +340,7 @@ const faqs = [
         <div class="flex flex-wrap items-center gap-4">
           <NuxtLink to="/docs" class="hover:text-[var(--accent-bright)]">Documentation</NuxtLink>
           <NuxtLink to="/playground" class="hover:text-[var(--accent-bright)]">Playgrounds</NuxtLink>
-          <a href="/llms.txt" target="_blank" class="hover:text-[var(--accent-bright)]">llms.txt</a>
+          <a href="/llms.txt?version=checkout" target="_blank" class="hover:text-[var(--accent-bright)]">llms.txt</a>
           <a
             href="https://github.com/nuulabhq/goforest"
             target="_blank"
@@ -372,3 +354,132 @@ const faqs = [
     </footer>
   </div>
 </template>
+
+<style scoped>
+.trailhead {
+  --pine: #092c26;
+  color: #fffbe9;
+  background: var(--pine);
+  overflow: hidden;
+}
+html.dark .trailhead { --pine: #041b23 }
+.clearing {
+  margin-inline: auto;
+  max-width: 1880px;
+  position: relative;
+  isolation: isolate;
+}
+.landscape {
+  width: 78%;
+  margin-left: auto;
+  mask-image: linear-gradient(to right, transparent, #0005 11%, black 24%);
+}
+.clearing::before {
+  position: absolute;
+  content: "";
+  inset: 0;
+  z-index: 1;
+  pointer-events: none;
+  background: linear-gradient(90deg, var(--pine) 19%, color-mix(in srgb, var(--pine) 88%, transparent) 28%, transparent 43%);
+}
+.intro {
+  position: absolute;
+  top: 50%;
+  transform: translateY(-50%);
+  left: clamp(5%, (100% - 1360px) / 2, 8%);
+  z-index: 2;
+  max-width: min(33%, 480px);
+}
+.wordmark { font-size: clamp(78px, 8vw, 138px) }
+.trailhead:focus { outline: none }
+.destination { max-width: 1880px; margin: auto; border-radius: 0 }
+.back { color: #ffdc94; font-size: .9rem; font-weight: 700; cursor: pointer }
+.back:hover { text-decoration: underline }
+.tagline {
+  margin-top: 1.25rem;
+  font-weight: 660;
+  font-size: clamp(19px, 1.82vw, 31px);
+  line-height: 1.2;
+  letter-spacing: -.035em;
+}
+.summary {
+  margin-top: .85rem;
+  max-width: 35ch;
+  font-size: clamp(15px, 1.22vw, 21px);
+  color: #d7e9dc;
+  text-wrap: pretty;
+}
+.routes, .routes > *, .install {
+  display: flex;
+  align-items: center;
+  gap: .6rem;
+}
+.routes { margin-top: clamp(1.2rem, 2.2vw, 2.5rem); flex-wrap: wrap; gap: .75rem }
+.routes > * {
+  min-height: 46px;
+  font-size: .95rem;
+  padding: .75rem 1.2rem;
+  font-weight: 740;
+  border-radius: .8rem;
+}
+.start {
+  background: #ffcf72;
+  color: #2e230d;
+  box-shadow: inset 0 1px 0 #fff9be, 0 3px 0 #b27632;
+}
+.start:hover { background: #ffdd92 }
+.explore { background: #08282099; border: 1px solid #ffffed69 }
+.explore:hover { border-color: #fff2c8 }
+.install {
+  margin-top: .75rem;
+  font-size: clamp(11px, .92vw, 15px);
+  color: #e1f0df;
+  white-space: nowrap;
+}
+.install button {
+  cursor: pointer;
+  color: #c8e6d8;
+  padding: .6rem;
+  border-radius: .5rem;
+}
+.install button:hover { background: #ffffff18 }
+@media (min-width: 1881px) {
+  .landscape { mask-image: linear-gradient(to right, transparent, #0005 11%, black 24%, black 92%, transparent) }
+}
+@media (min-width: 901px) and (max-width: 1100px) {
+  .intro { left: 3.8%; max-width: 35% }
+  .summary { max-width: 30ch }
+  .routes > * { padding-inline: .9rem; font-size: .875rem }
+  .install { gap: .35rem }
+}
+@media (max-width: 900px) {
+  .landscape {
+    width: 100%;
+    mask-image: linear-gradient(black 80%, transparent 100%);
+  }
+  .clearing::before { display: none }
+  .intro {
+    position: relative;
+    inset: auto;
+    transform: none;
+    max-width: none;
+    padding: 0 1rem 1.75rem;
+    margin-top: -2.5%;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    text-align: center;
+  }
+  .wordmark { font-size: clamp(54px, 12vw, 78px) }
+  .tagline { margin-top: .75rem; font-size: 1.25rem }
+  .summary { margin-top: .5rem; max-width: 44ch; text-wrap: balance; font-size: 15px }
+  .routes { justify-content: center }
+  .routes > * { padding-inline: .95rem; font-size: .9rem }
+  .install { margin-top: .85rem; gap: .35rem; font-size: clamp(10px, 2.95vw, 13px) }
+}
+@media (max-width: 374px) {
+  .install > svg { display: none }
+  .routes { gap: .5rem }
+  .routes > * { padding-inline: .7rem }
+}
+</style>

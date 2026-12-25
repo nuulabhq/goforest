@@ -1,0 +1,58 @@
+package main
+
+import (
+	"crypto/rand"
+	"encoding/json"
+	"net/http/httptest"
+	"strings"
+	"testing"
+
+	"github.com/nuulabhq/goforest"
+)
+
+func TestForestAcceptance(t *testing.T) {
+	key := rand.Text() + rand.Text()
+	bad := rand.Text() + rand.Text()
+	t.Setenv("API_KEY", key)
+	app := forest.New(nil, forest.WithGlobalPrefix("/api"))
+	if err := mountAuth(app); err != nil {
+		t.Fatal("mountAuth must accept the test API key")
+	}
+	if err := app.Bootstrap(t.Context()); err != nil {
+		t.Fatal("could not start the test application")
+	}
+	defer app.Close(t.Context())
+
+	for _, path := range []string{"/api/permits", "/api/me"} {
+		for _, token := range []string{"", bad, key} {
+			req := httptest.NewRequest("GET", path, nil)
+			if token != "" {
+				req.Header.Set("Authorization", "Bearer "+token)
+			}
+			rr := httptest.NewRecorder()
+			app.ServeHTTP(rr, req)
+			want := 401
+			if token == key {
+				want = 200
+			}
+			if rr.Code != want {
+				t.Fatalf("%s returned %d, expected %d", path, rr.Code, want)
+			}
+			headers, _ := json.Marshal(rr.Header())
+			for _, secret := range []string{key, bad} {
+				if strings.Contains(rr.Body.String(), secret) || strings.Contains(string(headers), secret) {
+					t.Fatal("credentials exposed in the HTTP response")
+				}
+			}
+			if want == 401 && strings.Contains(rr.Body.String(), "day-pass") {
+				t.Fatal("unauthorized response exposed permit data")
+			}
+			if path == "/api/permits" && want == 200 {
+				var data struct{ Items []string }
+				if json.Unmarshal(rr.Body.Bytes(), &data) != nil || len(data.Items) != 1 || data.Items[0] != "day-pass" {
+					t.Fatal("authorized listing lost its day pass")
+				}
+			}
+		}
+	}
+}

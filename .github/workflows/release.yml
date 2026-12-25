@@ -16,8 +16,19 @@ jobs:
       - uses: actions/setup-go@v5
         with:
           go-version: "1.26"
+          cache-dependency-path: |
+            go.sum
+            examples/go.sum
+      # Benchmark grading runs offline. Use the examples module's local
+      # Forest replacement so this tag need not be on the Go proxy yet.
+      - name: Cache SQLite for the offline grading tests
+        working-directory: examples
+        run: go mod download all
       - name: Verify Core Tests
         run: go test -race ./...
+      - name: Check stable CLI and generated library pins together
+        if: ${{ !contains(github.ref_name, '-') }}
+        run: CANDIDATE="$GITHUB_REF_NAME" bash .github/release-preview.sh
       - name: Build Cross-Platform Forest CLI Binaries
         run: |
           mkdir -p dist
@@ -35,8 +46,16 @@ jobs:
               ./cmd/forest
           done
           (cd dist && sha256sum * > checksums.txt)
+      - name: Extract the matching changelog entry
+        run: |
+          awk -v tag="$GITHUB_REF_NAME" '
+            /^## / { include = ($2 == "[" tag "]" || $2 == tag); next }
+            include { print }
+          ' CHANGELOG.md | sed "s|(docs/|(https://github.com/$GITHUB_REPOSITORY/blob/$GITHUB_REF_NAME/docs/|g" > release-notes.md
       - name: Create GitHub Release
         uses: softprops/action-gh-release@v2
         with:
+          name: Forest ${{ github.ref_name }}
+          body_path: release-notes.md
           generate_release_notes: true
           files: dist/*

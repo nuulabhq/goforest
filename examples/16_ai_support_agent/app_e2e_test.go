@@ -56,10 +56,17 @@ func TestLumberBotAISupportAndRefundApprovalE2E(t *testing.T) {
 
 	// 3. Verify order is currently refund_pending in SQLite & run is awaiting_approval
 	suite.Get("/api/v1/orders/ORD-2026-001").Do().ExpectOK().ExpectJSONPath("$.status", "refund_pending")
-	suite.Get("/api/v1/runs/" + runID).Do().ExpectOK().ExpectJSONPath("$.status", "awaiting_approval")
+	suite.Get("/api/v1/runs/"+runID).Do().ExpectOK().ExpectJSONPath("$.status", "awaiting_approval")
+
+	// A reviewer outside the approval list must leave the run pending.
+	suite.Post("/api/v1/approvals/" + runID).JSON(map[string]any{
+		"approver": "guest",
+	}).Do().ExpectStatus(http.StatusForbidden)
+	suite.Get("/api/v1/orders/ORD-2026-001").Do().ExpectOK().ExpectJSONPath("$.status", "refund_pending")
+	suite.Get("/api/v1/runs/"+runID).Do().ExpectOK().ExpectJSONPath("$.status", "awaiting_approval")
 
 	// 4. Manager approves the refund via POST /api/v1/approvals/:run_id
-	suite.Post("/api/v1/approvals/" + runID).JSON(map[string]any{
+	suite.Post("/api/v1/approvals/"+runID).JSON(map[string]any{
 		"approver": "manager",
 	}).Do().ExpectCreated().
 		ExpectJSONPath("$.status", "completed").

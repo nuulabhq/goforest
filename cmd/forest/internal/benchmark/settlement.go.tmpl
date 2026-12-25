@@ -1,0 +1,9 @@
+package settlement
+
+// Charge computes the amount for the settlement worker.
+func Charge(cents, quantity int) (int, error) {
+	if quantity >= 5 {
+		return quantity * (cents * 85 / 100), nil
+	}
+	return quantity * cents, nil
+}

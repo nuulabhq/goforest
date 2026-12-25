@@ -1,0 +1,76 @@
+package main
+
+import (
+	"encoding/json"
+	"net/http/httptest"
+	"path/filepath"
+	"testing"
+
+	"github.com/nuulabhq/goforest"
+)
+
+func TestTrailDatabase(t *testing.T) {
+	// Never use the application's configured database for this test.
+	t.Setenv("DATABASE_URL", filepath.Join(t.TempDir(), "test.db"))
+	ctx := t.Context()
+	run := func(args ...string) {
+		t.Helper()
+		if err := databaseCommand(ctx, args); err != nil {
+			t.Fatalf("%v: %v", args, err)
+		}
+	}
+
+	run("migrate", "dry-run")
+	if err := databaseCommand(ctx, []string{"seed"}); err == nil {
+		t.Fatal("dry-run should leave the trails table uncreated")
+	}
+	run("migrate")
+	run("migrate", "status")
+	run("migrate")
+	run("seed")
+	run("seed")
+
+	db, closeDB, err := openDatabase(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer closeDB()
+	app := forest.New(nil, forest.WithGlobalPrefix("/api"))
+	mountDatabase(app, db)
+	defer app.Close(ctx)
+	get := func(query string, want int) *httptest.ResponseRecorder {
+		t.Helper()
+		w := httptest.NewRecorder()
+		app.ServeHTTP(w, httptest.NewRequest("GET", "/api/trails"+query, nil))
+		if w.Code != want {
+			t.Fatalf("GET %s returned %d, want %d: %s", query, w.Code, want, w.Body)
+		}
+		return w
+	}
+	get("", 200)
+	get("?page=invalid", 400)
+	get("?page=0", 422)
+	get("?per_page=101", 422)
+	response := get("?page=2&per_page=2", 200)
+	var result struct {
+		Items []Trail
+		Total int
+	}
+	if err := json.Unmarshal(response.Body.Bytes(), &result); err != nil {
+		t.Fatal(err)
+	}
+	if result.Total != 3 || len(result.Items) != 1 || result.Items[0].ID != 3 {
+		t.Fatalf("unexpected second page %s", response.Body)
+	}
+	if err := databaseCommand(ctx, []string{"rollback", "0"}); err == nil {
+		t.Fatal("invalid rollback accepted")
+	}
+	get("", 200)
+	run("rollback")
+	if err := databaseCommand(ctx, []string{"seed"}); err == nil {
+		t.Fatal("seed succeeded after dropping the trails table")
+	}
+	run("migrate")
+	run("seed")
+	get("", 200)
+}

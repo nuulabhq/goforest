@@ -135,6 +135,19 @@ func WithRecorder(ctx context.Context, r Recorder) context.Context {
 	return context.WithValue(ctx, recorderKey{}, r)
 }
 
+// WithAdditionalRecorder sends spans started from the returned context to r
+// and the recorder currently in effect for ctx (local or global). A nil r
+// leaves ctx unchanged. Existing spans keep their original recorder.
+func WithAdditionalRecorder(ctx context.Context, r Recorder) context.Context {
+	if r == nil {
+		return ctx
+	}
+	if current := recorderFor(ctx); current != nil {
+		r = Multi{current, r}
+	}
+	return WithRecorder(ctx, r)
+}
+
 func recorderFor(ctx context.Context) Recorder {
 	if r, ok := ctx.Value(recorderKey{}).(Recorder); ok {
 		return r

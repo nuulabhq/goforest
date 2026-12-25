@@ -1,0 +1,41 @@
+package greeting
+
+import (
+	"github.com/nuulabhq/goforest"
+)
+
+type GreetReq struct {
+	Name string `path:"name" validate:"required,min=2"`
+}
+
+type GreetRes struct {
+	Message string `json:"message"`
+}
+
+type Service struct{}
+
+func NewService() *Service { return &Service{} }
+
+func (s *Service) Hello(name string) string {
+	return "Timber, " + name + "! Welcome to Forest."
+}
+
+type Controller struct {
+	svc *Service
+}
+
+func NewController(svc *Service) *Controller { return &Controller{svc: svc} }
+
+func (c *Controller) Prefix() string { return "/greetings" }
+
+func (c *Controller) Routes(r *forest.Router) {
+	r.GET("/:name", forest.Handle(func(_ *forest.Ctx, req GreetReq) (GreetRes, error) {
+		return GreetRes{Message: c.svc.Hello(req.Name)}, nil
+	})).Summary("Say hello from Forest")
+}
+
+func Module() *forest.Module {
+	return forest.NewModule("greeting").
+		Providers(forest.Provider(NewService)).
+		Controllers(NewController)
+}

@@ -10,6 +10,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
+	"math"
 	"net/http"
 	"net/url"
 	"sort"
@@ -123,30 +124,88 @@ func (d *DynamoDBStore) Delete(ctx context.Context, table, id string) error {
 }
 
 func (d *DynamoDBStore) Find(ctx context.Context, table string, q Query) ([]Document, error) {
-	req := map[string]any{"TableName": table}
-	if q.Limit > 0 {
-		req["Limit"] = q.Limit
-	}
-	var resp struct {
-		Items []map[string]map[string]any `json:"Items"`
-	}
-	if err := d.rpc(ctx, "Scan", req, &resp); err != nil {
-		return nil, err
+	scan := q
+	if q.SortBy != "" {
+		// A later scan page may contain the first result in the requested order.
+		scan.Offset, scan.Limit = 0, 0
 	}
 	var out []Document
-	for _, item := range resp.Items {
-		doc := fromDynamoItem(item)
-		if matchesFilter(doc, q.Filter) {
-			out = append(out, doc)
-		}
+	if err := d.scan(ctx, table, scan, func(doc Document) { out = append(out, doc) }); err != nil {
+		return nil, err
 	}
-	sortDocs(out, q.SortBy, q.SortDesc)
-	return slicePage(out, q.Offset, q.Limit), nil
+	if q.SortBy != "" {
+		sortDocs(out, q.SortBy, q.SortDesc)
+		if err := ctx.Err(); err != nil {
+			return nil, err
+		}
+		out = slicePage(out, q.Offset, q.Limit)
+	}
+	return out, nil
 }
 
 func (d *DynamoDBStore) Count(ctx context.Context, table string, filter map[string]any) (int64, error) {
-	docs, err := d.Find(ctx, table, Query{Filter: filter})
-	return int64(len(docs)), err
+	var count int64
+	if err := d.scan(ctx, table, Query{Filter: filter}, func(Document) { count++ }); err != nil {
+		return 0, err
+	}
+	return count, nil
+}
+
+// scan visits matching documents in scan order, applying offset and limit across responses.
+func (d *DynamoDBStore) scan(ctx context.Context, table string, q Query, visit func(Document)) error {
+	req := map[string]any{"TableName": table}
+	seen := make(map[string]struct{})
+	for {
+		if err := ctx.Err(); err != nil {
+			return err
+		}
+		if q.Limit > 0 {
+			// Scan limits evaluated items. Recalculate from the matches still needed.
+			req["Limit"] = min(math.MaxInt32, uint64(q.Limit)+uint64(max(q.Offset, 0)))
+		}
+		var page struct {
+			Items            []map[string]map[string]any
+			LastEvaluatedKey map[string]map[string]string
+		}
+		if err := d.rpc(ctx, "Scan", req, &page); err != nil {
+			return err
+		}
+		if len(page.LastEvaluatedKey) != 0 {
+			// Canonicalize compound keys so a change in JSON field order cannot hide a cycle.
+			key, err := json.Marshal(page.LastEvaluatedKey)
+			if err != nil {
+				return err
+			}
+			if _, repeated := seen[string(key)]; repeated {
+				return fmt.Errorf("dynamodb.Scan: repeated LastEvaluatedKey")
+			}
+			seen[string(key)] = struct{}{}
+			req["ExclusiveStartKey"] = page.LastEvaluatedKey
+		}
+		for _, item := range page.Items {
+			if err := ctx.Err(); err != nil {
+				return err
+			}
+			doc := fromDynamoItem(item)
+			if !matchesFilter(doc, q.Filter) {
+				continue
+			}
+			if q.Offset > 0 {
+				q.Offset--
+				continue
+			}
+			visit(doc)
+			if q.Limit > 0 {
+				q.Limit--
+				if q.Limit == 0 {
+					return nil
+				}
+			}
+		}
+		if len(page.LastEvaluatedKey) == 0 {
+			return ctx.Err()
+		}
+	}
 }
 
 func (d *DynamoDBStore) Close() error { return nil }

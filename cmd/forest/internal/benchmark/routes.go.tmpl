@@ -1,0 +1,70 @@
+package main
+
+import (
+	"crypto/rand"
+	"encoding/json"
+	"net/http/httptest"
+	"strings"
+	"testing"
+
+	"github.com/nuulabhq/goforest/queue"
+)
+
+func TestForestAcceptance(t *testing.T) {
+	const feature = "{{feature}}"
+	const path = "/api/" + feature
+	sentinel := rand.Text()
+	t.Setenv("PARK_CABIN", sentinel)
+	app := newParkApp(queue.NewMemoryQueue(queue.DefaultConfig()))
+	if err := app.Bootstrap(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	defer app.Close(t.Context())
+	count := 0
+	for _, route := range app.Routes() {
+		if route.Method == "GET" && strings.TrimSuffix(route.Path, "/") == path {
+			count++
+		}
+	}
+	if count != 1 {
+		t.Fatal("expected one listing route")
+	}
+	if "{{task}}" == "register" {
+		modules := 0
+		for _, m := range app.Graph().Modules {
+			if m.Name == "permits" {
+				modules++
+			}
+		}
+		if modules != 1 {
+			t.Fatal("expected one permits module")
+		}
+	}
+	get := func(url string, target any) {
+		t.Helper()
+		rr := httptest.NewRecorder()
+		app.ServeHTTP(rr, httptest.NewRequest("GET", url, nil))
+		if rr.Code != 200 || json.Unmarshal(rr.Body.Bytes(), target) != nil {
+			t.Fatalf("expected JSON and status 200 from %s", url)
+		}
+	}
+	var listing map[string]any
+	get(path, &listing)
+	items, ok := listing["items"].([]any)
+	if !ok {
+		t.Fatal("expected an items array")
+	}
+	if feature == "cabins" && (len(items) != 1 || items[0] != sentinel) {
+		t.Fatal("return the existing service results")
+	}
+	var greeting struct{ Message string }
+	get("/api/greetings/Timber", &greeting)
+	if greeting.Message != "Timber, Timber! Welcome to Forest." {
+		t.Fatal("greeting changed")
+	}
+	var spec struct{ Paths map[string]map[string]any }
+	get("/openapi.json", &spec)
+	if spec.Paths[path]["get"] == nil && spec.Paths[path+"/"]["get"] == nil {
+		t.Fatal("missing GET operation in OpenAPI")
+	}
+}

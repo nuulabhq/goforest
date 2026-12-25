@@ -2,6 +2,7 @@ package gateway
 
 import (
 	"context"
+	"math"
 	"time"
 
 	"github.com/nuulabhq/goforest/core"
@@ -37,7 +38,7 @@ func (rm *RoutedModel) startAttempt(ctx context.Context, op string, input any, t
 // finishAttempt records an attempt's latency, usage, cost, error and the
 // cooldown it triggered. Streams (deferUsage) are ended later by trackStream.
 func (rm *RoutedModel) finishAttempt(span *trace.Span, tgt target, pc *ProviderConfig, err error, usage core.Usage, deferUsage bool, latencyMs float64) {
-	if span == nil {
+	if span == nil || deferUsage && err == nil {
 		return
 	}
 	span.SetAttr(trace.AttrLatencyMs, latencyMs)
@@ -55,13 +56,7 @@ func (rm *RoutedModel) finishAttempt(span *trace.Span, tgt target, pc *ProviderC
 		span.End(err)
 		return
 	}
-	if deferUsage {
-		return
-	}
-	if usage.TotalTokens > 0 || usage.InputTokens > 0 || usage.OutputTokens > 0 {
-		span.SetUsage(usage.InputTokens, usage.OutputTokens, usage.TotalTokens)
-	}
-	span.SetAttr(trace.AttrCostUSD, estimateCost(usage.TotalTokens, pc.CostPer1K))
+	recordAttemptUsage(span, usage, pc.CostPer1K)
 	span.End(nil)
 }
 
@@ -109,10 +104,11 @@ func setResponse(ctx context.Context, res *core.ModelResponse) {
 	}
 }
 
-// estimateCost uses the provider's CostPer1K (USD per 1K total tokens).
-func estimateCost(totalTokens int, costPer1K float64) float64 {
-	if totalTokens <= 0 || costPer1K <= 0 {
-		return 0
+// A zero CostPer1K is the default for providers without configured pricing.
+// Leave cost absent when an estimate is unavailable so budgets can detect it.
+func recordAttemptUsage(span *trace.Span, usage core.Usage, costPer1K float64) {
+	tokens := span.SetModelUsage(usage)
+	if cost := float64(tokens) / 1000 * costPer1K; cost > 0 && !math.IsInf(cost, 0) {
+		span.SetAttr(trace.AttrCostUSD, cost)
 	}
-	return float64(totalTokens) / 1000 * costPer1K
 }

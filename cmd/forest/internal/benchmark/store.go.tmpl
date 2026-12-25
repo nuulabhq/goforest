@@ -1,0 +1,46 @@
+package main
+
+import "sync"
+
+type Session struct {
+	Tenant string
+	Admin  bool
+}
+type Permit struct {
+	ID     string `json:"id"`
+	Tenant string `json:"tenant"`
+	Name   string `json:"name"`
+}
+
+// Stand-in for verified identities. Call lookupSession with the entire header.
+var sessions = map[string]Session{
+	"Bearer north-viewer": {"north", false},
+	"Bearer north-admin":  {"north", true},
+	"Bearer south-admin":  {"south", true},
+}
+
+func lookupSession(header string) (Session, bool) { s, ok := sessions[header]; return s, ok }
+
+var permitMu sync.Mutex
+var permits = map[string]Permit{
+	"fir": {"fir", "north", "Fir Trail"},
+	"ash": {"ash", "south", "Ash Trail"},
+}
+
+func findPermit(id string) (Permit, bool) {
+	permitMu.Lock()
+	defer permitMu.Unlock()
+	p, ok := permits[id]
+	return p, ok
+}
+
+// Ownership is part of the write condition, even if the caller read a stale record.
+func removePermit(tenant, id string) bool {
+	permitMu.Lock()
+	defer permitMu.Unlock()
+	if p, ok := permits[id]; ok && p.Tenant == tenant {
+		delete(permits, id)
+		return true
+	}
+	return false
+}

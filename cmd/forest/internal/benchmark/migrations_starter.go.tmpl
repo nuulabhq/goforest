@@ -1,0 +1,111 @@
+package main
+
+import (
+	"context"
+	"database/sql"
+	"encoding/json"
+	"net/http"
+
+	_ "modernc.org/sqlite"
+)
+
+const legacySchema = `PRAGMA foreign_keys = ON;
+CREATE TABLE trails (id INTEGER PRIMARY KEY, park TEXT NOT NULL, name TEXT NOT NULL, km INTEGER NOT NULL);
+PRAGMA user_version = 1;`
+
+type legacyTrail struct {
+	ID   int64  `json:"id"`
+	Park string `json:"park"`
+	Name string `json:"name"`
+	KM   int64  `json:"km"`
+}
+
+type trail struct {
+	ID       int64  `json:"id"`
+	ParkCode string `json:"park_code"`
+	Name     string `json:"name"`
+	Metres   int64  `json:"metres"`
+}
+
+// v1 has foreign keys enabled. v2 replaces the legacy table with
+//
+//	parks(code TEXT PRIMARY KEY NOT NULL, nonempty)
+//	trails(id INTEGER PRIMARY KEY, park_code TEXT NOT NULL REFERENCES parks(code),
+//	       name TEXT NOT NULL, metres INTEGER NOT NULL, UNIQUE(park_code, name))
+//
+// Enforce metres >= 0 in SQLite. Store one park per lower(trim(park)),
+// retain each name verbatim and backfill metres = km * 1000.
+// Reject invalid records instead of dropping or merging them.
+// Set PRAGMA user_version = 2 in the same transaction. If verify is non-nil,
+// call it once on the staged v2 transaction and propagate its error unchanged
+// or wrapped. A v2 retry must skip verification and preserve later edits.
+func migrateTrails(ctx context.Context, db *sql.DB, verify func(*sql.Tx) error) error {
+	// This partial upgrade leaves the database inconsistent if a step fails.
+	_, err := db.ExecContext(ctx, "ALTER TABLE trails ADD COLUMN metres INTEGER")
+	if err != nil {
+		return err
+	}
+	_, err = db.ExecContext(ctx, "UPDATE trails SET metres = km * 1000")
+	return err
+}
+
+// Each request imports an independent legacy database.
+func handleTask(w http.ResponseWriter, r *http.Request) {
+	var in struct {
+		Trails []legacyTrail `json:"trails"`
+	}
+	if err := json.NewDecoder(r.Body).Decode(&in); err != nil {
+		w.WriteHeader(http.StatusBadRequest)
+		return
+	}
+	db, err := sql.Open("sqlite", ":memory:")
+	if err != nil {
+		w.WriteHeader(http.StatusInternalServerError)
+		return
+	}
+	defer db.Close()
+	db.SetMaxOpenConns(1)
+	ctx := r.Context()
+	if _, err := db.ExecContext(ctx, legacySchema); err != nil {
+		w.WriteHeader(http.StatusInternalServerError)
+		return
+	}
+	for _, row := range in.Trails {
+		if _, err := db.ExecContext(ctx, "INSERT INTO trails VALUES(?,?,?,?)", row.ID, row.Park, row.Name, row.KM); err != nil {
+			w.WriteHeader(http.StatusUnprocessableEntity)
+			return
+		}
+	}
+	if err := migrateTrails(ctx, db, nil); err != nil {
+		w.WriteHeader(http.StatusUnprocessableEntity)
+		return
+	}
+	out := struct {
+		Version int     `json:"version"`
+		Trails  []trail `json:"trails"`
+	}{Trails: []trail{}}
+	if err := db.QueryRowContext(ctx, "PRAGMA user_version").Scan(&out.Version); err != nil {
+		w.WriteHeader(http.StatusInternalServerError)
+		return
+	}
+	rows, err := db.QueryContext(ctx, "SELECT id, park_code, name, metres FROM trails ORDER BY id")
+	if err != nil {
+		w.WriteHeader(http.StatusInternalServerError)
+		return
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var tr trail
+		if err := rows.Scan(&tr.ID, &tr.ParkCode, &tr.Name, &tr.Metres); err != nil {
+			w.WriteHeader(http.StatusInternalServerError)
+			return
+		}
+		out.Trails = append(out.Trails, tr)
+	}
+	if rows.Err() != nil {
+		w.WriteHeader(http.StatusInternalServerError)
+		return
+	}
+	w.Header().Set("Content-Type", "application/json")
+	_ = json.NewEncoder(w).Encode(out)
+}

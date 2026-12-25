@@ -16,10 +16,16 @@ jobs:
         with:
           go-version: "1.26"
       - run: go build ./...
+      - name: Cache the five shared benchmark starters
+        run: go run ./cmd/forest benchmark warmup --download
       - run: go test -race ./...
+      - name: Check negative and positive controls on all five frameworks
+        run: go test -race -count=1 -run '^Test(BenchmarkSharedWarmup|SharedBenchmarkGrading|BenchmarkFiberSQLiteRace)$' ./cmd/forest
+        env:
+          FOREST_BENCHMARK_MATRIX: "1"
 
   examples:
-    name: 23 Real-World Example Apps (go test -race)
+    name: Example applications (go test -race)
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -28,3 +34,92 @@ jobs:
           go-version: "1.26"
       - working-directory: examples
         run: go test -race ./...
+
+  documentation:
+    name: Guides, API, playgrounds and browser checks
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    defaults:
+      run:
+        working-directory: docs
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - uses: pnpm/action-setup@v4
+        with:
+          package_json_file: docs/package.json
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm typecheck
+      - run: pnpm test:examples
+      - name: Verify the four router migration examples
+        run: node tests/router-migration.mjs
+      - run: pnpm build
+      - run: pnpm exec playwright install --with-deps chromium webkit
+      - name: Check the standalone production server
+        env:
+          DOCS_URL: http://127.0.0.1:4500
+        run: |
+          (cd .output && HOST=127.0.0.1 PORT=4500 exec node server/index.mjs) &
+          server=$!
+          trap 'kill "$server" 2>/dev/null || true' EXIT
+          curl --fail --retry 10 --retry-connrefused "$DOCS_URL/api/versions"
+          pnpm test:site
+
+  backends:
+    name: Storage integration and recovery (go test -race)
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    services:
+      postgres:
+        image: pgvector/pgvector:pg17
+        env:
+          POSTGRES_PASSWORD: forest_ci
+          POSTGRES_DB: forest_ci
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d forest_ci"
+          --health-interval 5s --health-timeout 5s --health-retries 15
+      mysql:
+        image: mysql:8.4
+        env:
+          MYSQL_DATABASE: forest_ci
+          MYSQL_ROOT_PASSWORD: forest_ci
+          MYSQL_ROOT_HOST: "%"
+        ports:
+          - 3306:3306
+        options: >-
+          --health-cmd "mysqladmin ping --host=127.0.0.1 --password=forest_ci --silent"
+          --health-interval 5s --health-timeout 5s --health-retries 20
+      redis:
+        image: redis:7
+        ports:
+          - 6379:6379
+        options: >-
+          --health-cmd "redis-cli ping"
+          --health-interval 5s --health-timeout 5s --health-retries 15
+    env:
+      FOREST_TEST_POSTGRES_URL: postgres://postgres:forest_ci@127.0.0.1:5432/forest_ci?sslmode=disable
+      FOREST_TEST_MYSQL_DSN: root:forest_ci@tcp(127.0.0.1:3306)/forest_ci?parseTime=true
+      FOREST_TEST_REDIS_URL: redis://127.0.0.1:6379/6
+      FOREST_REQUIRE_BACKENDS: "1"
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+          cache-dependency-path: |
+            go.sum
+            examples/go.sum
+      - name: Test migration contention, retry, rollback and lease recovery
+        working-directory: examples
+        run: go test -race -count=1 -v ./integration
+      - name: Test PostgreSQL snapshots, queues, memory and pagination
+        run: go test -race -count=1 ./postgres ./queue/pgqueue ./memory/pgstore ./orm

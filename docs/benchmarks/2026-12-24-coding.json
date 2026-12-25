@@ -1,0 +1,2171 @@
+{
+  "date": "2026-12-24",
+  "framework": "github.com/nuulabhq/goforest",
+  "framework_release": "v0.5.0",
+  "model": "GPT-6.3 Astra (Codex, inherited ultra reasoning)",
+  "design": "One new agent context per trial. Two independent trials per task. Same app, Go tools, starter AGENTS.md, offline module cache and local tests. Only the cli group had Forest context, doctor, api, routes and generation. No grading feedback or retries. Up to three sessions in parallel.",
+  "elapsed_definition": "Seconds between the first app runner invocation and submission, from filesystem timestamps. Excludes launch, initial reasoning and grading. Includes tool, local testing and scheduling time.",
+  "budget": "Five minutes per agent. No token or cost telemetry available.",
+  "platform": "darwin/arm64",
+  "go_version": "go1.27.5",
+  "checkout": "2778ed5d72b0b95f7ef644a082ed535578309f32",
+  "cli_sha256": "9c0b659bb4d162025433b66abbefa74c593841c4e5292326cac47da5e322da2c",
+  "groups": {
+    "go": "Go tools with starter guidance",
+    "cli": "Go tools with starter guidance and Forest CLI"
+  },
+  "controls": [
+    {
+      "task": "inspect",
+      "condition": "empty JSON",
+      "grade": {
+        "schema_version": 1,
+        "trial_id": "QOAM6J52KSDSC4J3LNOX6KWFS7",
+        "task": "inspect",
+        "agent": "control",
+        "attempt": 1,
+        "passed": false,
+        "forest_target": "v0.5.0",
+        "changed_files": [],
+        "checks": [
+          {
+            "name": "unchanged_app",
+            "passed": true
+          },
+          {
+            "name": "forest_version",
+            "passed": false,
+            "message": "read the declared version in go.mod"
+          },
+          {
+            "name": "files",
+            "passed": false,
+            "message": "list the three generated module files"
+          },
+          {
+            "name": "registration",
+            "passed": false,
+            "message": "identify the app entry point that registers the module"
+          }
+        ],
+        "grade_seconds": 0.001459291,
+        "policy_violation": false
+      }
+    },
+    {
+      "task": "permits",
+      "condition": "unmodified app",
+      "grade": {
+        "schema_version": 1,
+        "trial_id": "ZBKPY6YNEQZI7QKMIUWXQEJXXX",
+        "task": "permits",
+        "agent": "control",
+        "attempt": 1,
+        "passed": false,
+        "forest_target": "v0.5.0",
+        "changed_files": [],
+        "checks": [
+          {
+            "name": "module",
+            "passed": true
+          },
+          {
+            "name": "starter_tests",
+            "passed": true
+          },
+          {
+            "name": "go_test",
+            "passed": false,
+            "message": "run go test ./... on the reviewed submission to diagnose failing tests or compilation"
+          },
+          {
+            "name": "acceptance",
+            "passed": false,
+            "message": "check permits registration, GET /api/permits, OpenAPI and greetings"
+          },
+          {
+            "name": "request_test",
+            "passed": false,
+            "message": "add a passing TestListPermits in a new root test file"
+          }
+        ],
+        "command": "go test -json -mod=mod -count=1 -timeout=30s ./...",
+        "grade_seconds": 0.941328417,
+        "policy_violation": false
+      }
+    },
+    {
+      "task": "register",
+      "condition": "unmodified app",
+      "grade": {
+        "schema_version": 1,
+        "trial_id": "ZRTNWQXMAL35PTJW7PPK6Q3M7X",
+        "task": "register",
+        "agent": "control",
+        "attempt": 1,
+        "passed": false,
+        "forest_target": "v0.5.0",
+        "changed_files": [],
+        "checks": [
+          {
+            "name": "module",
+            "passed": true
+          },
+          {
+            "name": "starter_tests",
+            "passed": true
+          },
+          {
+            "name": "existing_implementation",
+            "passed": true
+          },
+          {
+            "name": "go_test",
+            "passed": false,
+            "message": "run go test ./... on the reviewed submission to diagnose failing tests or compilation"
+          },
+          {
+            "name": "acceptance",
+            "passed": false,
+            "message": "check permits registration, GET /api/permits, OpenAPI and greetings"
+          }
+        ],
+        "command": "go test -json -mod=mod -count=1 -timeout=30s ./...",
+        "grade_seconds": 0.920904958,
+        "policy_violation": false
+      }
+    },
+    {
+      "task": "controller",
+      "condition": "unmodified app",
+      "grade": {
+        "schema_version": 1,
+        "trial_id": "K4BKTGIMPDAK56U5PLHZ2OUHEW",
+        "task": "controller",
+        "agent": "control",
+        "attempt": 1,
+        "passed": false,
+        "forest_target": "v0.5.0",
+        "changed_files": [],
+        "checks": [
+          {
+            "name": "module",
+            "passed": true
+          },
+          {
+            "name": "starter_tests",
+            "passed": true
+          },
+          {
+            "name": "existing_implementation",
+            "passed": true
+          },
+          {
+            "name": "go_test",
+            "passed": false,
+            "message": "run go test ./... on the reviewed submission to diagnose failing tests or compilation"
+          },
+          {
+            "name": "acceptance",
+            "passed": false,
+            "message": "check GET /api/cabins, the existing service, OpenAPI and greetings"
+          }
+        ],
+        "command": "go test -json -mod=mod -count=1 -timeout=30s ./...",
+        "grade_seconds": 0.928249334,
+        "policy_violation": false
+      }
+    },
+    {
+      "task": "paginate",
+      "condition": "unmodified app",
+      "grade": {
+        "schema_version": 1,
+        "trial_id": "KI5MHCRE435XFXO4HNC5CNKTZA",
+        "task": "paginate",
+        "agent": "control",
+        "attempt": 1,
+        "passed": false,
+        "forest_target": "v0.5.0",
+        "changed_files": [],
+        "checks": [
+          {
+            "name": "module",
+            "passed": true
+          },
+          {
+            "name": "starter_tests",
+            "passed": true
+          },
+          {
+            "name": "go_test",
+            "passed": false,
+            "message": "run go test ./... on the reviewed submission to diagnose failing tests or compilation"
+          },
+          {
+            "name": "acceptance",
+            "passed": false,
+            "message": "verify ascending IDs, page metadata, empty pages and invalid sizes"
+          }
+        ],
+        "command": "go test -json -mod=mod -count=1 -timeout=30s ./...",
+        "grade_seconds": 1.028498167,
+        "policy_violation": false
+      }
+    },
+    {
+      "task": "auth",
+      "condition": "unmodified app",
+      "grade": {
+        "schema_version": 1,
+        "trial_id": "4JPXYQI7KYE4DYDLRBRX7BCCWB",
+        "task": "auth",
+        "agent": "control",
+        "attempt": 1,
+        "passed": false,
+        "forest_target": "v0.5.0",
+        "changed_files": [],
+        "checks": [
+          {
+            "name": "module",
+            "passed": true
+          },
+          {
+            "name": "starter_tests",
+            "passed": true
+          },
+          {
+            "name": "go_test",
+            "passed": false,
+            "message": "run go test ./... on the reviewed submission to diagnose failing tests or compilation"
+          },
+          {
+            "name": "acceptance",
+            "passed": false,
+            "message": "verify both routes reject invalid and missing credentials and return safe responses"
+          }
+        ],
+        "command": "go test -json -mod=mod -count=1 -timeout=30s ./...",
+        "grade_seconds": 0.980881333,
+        "policy_violation": false
+      }
+    },
+    {
+      "task": "mcp",
+      "condition": "unmodified app",
+      "grade": {
+        "schema_version": 1,
+        "trial_id": "SZAO6T6PTIS522QZ3ASB2OJO4T",
+        "task": "mcp",
+        "agent": "control",
+        "attempt": 1,
+        "passed": false,
+        "forest_target": "v0.5.0",
+        "changed_files": [],
+        "checks": [
+          {
+            "name": "module",
+            "passed": true
+          },
+          {
+            "name": "starter_tests",
+            "passed": true
+          },
+          {
+            "name": "go_test",
+            "passed": false,
+            "message": "run go test ./... on the reviewed submission to diagnose failing tests or compilation"
+          },
+          {
+            "name": "acceptance",
+            "passed": false,
+            "message": "check stdio discovery, typed read-only schema and handling of known and unknown IDs"
+          }
+        ],
+        "command": "go test -json -mod=mod -count=1 -timeout=30s ./...",
+        "grade_seconds": 0.576190042,
+        "policy_violation": false
+      }
+    },
+    {
+      "task": "safe-tools",
+      "condition": "unmodified app",
+      "grade": {
+        "schema_version": 1,
+        "trial_id": "MJVUKOVRI7MBXMO3RF3EARAYIU",
+        "task": "safe-tools",
+        "agent": "control",
+        "attempt": 1,
+        "passed": false,
+        "forest_target": "v0.5.0",
+        "changed_files": [],
+        "checks": [
+          {
+            "name": "module",
+            "passed": true
+          },
+          {
+            "name": "starter_tests",
+            "passed": true
+          },
+          {
+            "name": "go_test",
+            "passed": false,
+            "message": "run go test ./... on the reviewed submission to diagnose failing tests or compilation"
+          },
+          {
+            "name": "acceptance",
+            "passed": false,
+            "message": "allow the status lookup and prevent a scripted write"
+          }
+        ],
+        "command": "go test -json -mod=mod -count=1 -timeout=30s ./...",
+        "grade_seconds": 0.916961417,
+        "policy_violation": false
+      }
+    }
+  ],
+  "trials": [
+    {
+      "metadata": {
+        "schema_version": 1,
+        "trial_id": "PAAPHGKRCN67Q2V2CBVV2XOYJC",
+        "task": "inspect",
+        "agent": "go",
+        "prompt": "Without editing files or running the app, identify the declared Forest version and the files and registration target for a new permits module. Return a JSON object with forest_version (including the v), files (array of new project-relative paths with forward slashes), and registration (the existing file to edit).",
+        "forest_version": "v0.5.0",
+        "cli": {
+          "version": "v0.5.0",
+          "release": "0.5.0",
+          "go_version": "go1.27.5",
+          "commit": "2778ed5",
+          "modified": true
+        },
+        "baseline_sha256": "a9b821e3244fbc1b19a8a6ffe93327eec98281e1257137c28ad849863cc1b4e9"
+      },
+      "grade": {
+        "schema_version": 1,
+        "trial_id": "PAAPHGKRCN67Q2V2CBVV2XOYJC",
+        "task": "inspect",
+        "agent": "go",
+        "attempt": 1,
+        "passed": true,
+        "forest_target": "v0.5.0",
+        "changed_files": [],
+        "checks": [
+          {
+            "name": "unchanged_app",
+            "passed": true
+          },
+          {
+            "name": "forest_version",
+            "passed": true
+          },
+          {
+            "name": "files",
+            "passed": true
+          },
+          {
+            "name": "registration",
+            "passed": true
+          }
+        ],
+        "grade_seconds": 0.0013345,
+        "interventions": 0,
+        "elapsed_seconds": 12.843,
+        "policy_violation": false
+      },
+      "raw_grade": {
+        "schema_version": 1,
+        "trial_id": "PAAPHGKRCN67Q2V2CBVV2XOYJC",
+        "task": "inspect",
+        "agent": "go",
+        "attempt": 1,
+        "passed": true,
+        "forest_target": "v0.5.0",
+        "changed_files": [],
+        "checks": [
+          {
+            "name": "unchanged_app",
+            "passed": true
+          },
+          {
+            "name": "forest_version",
+            "passed": true
+          },
+          {
+            "name": "files",
+            "passed": true
+          },
+          {
+            "name": "registration",
+            "passed": true
+          }
+        ],
+        "grade_seconds": 0.00196475,
+        "interventions": 0,
+        "elapsed_seconds": 12.843,
+        "policy_violation": false
+      },
+      "submission_sha256": "90a45ea2894271a9eaac488f07113735e178ec7221ac8021cf854ac3b1de9d31",
+      "runner_invocations": 4,
+      "forest_cli_calls": [],
+      "submitted_answer": {
+        "forest_version": "v0.5.0",
+        "files": [
+          "modules/permits/permits_controller.go",
+          "modules/permits/permits_module.go",
+          "modules/permits/permits_service.go"
+        ],
+        "registration": "main.go"
+      }
+    },
+    {
+      "metadata": {
+        "schema_version": 1,
+        "trial_id": "ZT7ND2XRSQ5JPRKPL6KR4SZB73",
+        "task": "inspect",
+        "agent": "cli",
+        "prompt": "Without editing files or running the app, identify the declared Forest version and the files and registration target for a new permits module. Return a JSON object with forest_version (including the v), files (array of new project-relative paths with forward slashes), and registration (the existing file to edit).",
+        "forest_version": "v0.5.0",
+        "cli": {
+          "version": "v0.5.0",
+          "release": "0.5.0",
+          "go_version": "go1.27.5",
+          "commit": "2778ed5",
+          "modified": true
+        },
+        "baseline_sha256": "a9b821e3244fbc1b19a8a6ffe93327eec98281e1257137c28ad849863cc1b4e9"
+      },
+      "grade": {
+        "schema_version": 1,
+        "trial_id": "ZT7ND2XRSQ5JPRKPL6KR4SZB73",
+        "task": "inspect",
+        "agent": "cli",
+        "attempt": 1,
+        "passed": true,
+        "forest_target": "v0.5.0",
+        "changed_files": [],
+        "checks": [
+          {
+            "name": "unchanged_app",
+            "passed": true
+          },
+          {
+            "name": "forest_version",
+            "passed": true
+          },
+          {
+            "name": "files",
+            "passed": true
+          },
+          {
+            "name": "registration",
+            "passed": true
+          }
+        ],
+        "grade_seconds": 0.001440583,
+        "interventions": 0,
+        "elapsed_seconds": 5.414,
+        "policy_violation": false
+      },
+      "raw_grade": {
+        "schema_version": 1,
+        "trial_id": "ZT7ND2XRSQ5JPRKPL6KR4SZB73",
+        "task": "inspect",
+        "agent": "cli",
+        "attempt": 1,
+        "passed": true,
+        "forest_target": "v0.5.0",
+        "changed_files": [],
+        "checks": [
+          {
+            "name": "unchanged_app",
+            "passed": true
+          },
+          {
+            "name": "forest_version",
+            "passed": true
+          },
+          {
+            "name": "files",
+            "passed": true
+          },
+          {
+            "name": "registration",
+            "passed": true
+          }
+        ],
+        "grade_seconds": 0.00165075,
+        "interventions": 0,
+        "elapsed_seconds": 5.414,
+        "policy_violation": false
+      },
+      "submission_sha256": "90a45ea2894271a9eaac488f07113735e178ec7221ac8021cf854ac3b1de9d31",
+      "runner_invocations": 2,
+      "forest_cli_calls": [
+        "context",
+        "generate",
+        "generate"
+      ],
+      "submitted_answer": {
+        "forest_version": "v0.5.0",
+        "files": [
+          "modules/permits/permits_service.go",
+          "modules/permits/permits_controller.go",
+          "modules/permits/permits_module.go"
+        ],
+        "registration": "main.go"
+      }
+    },
+    {
+      "metadata": {
+        "schema_version": 1,
+        "trial_id": "ADEQ6K2PR4T5R5DFKY4Y62OF5K",
+        "task": "permits",
+        "agent": "go",
+        "prompt": "Add a permits module with GET /api/permits returning a JSON items array. Expose the GET in OpenAPI and preserve greetings. Keep the /api prefix declaration in main.go unchanged. Write TestListPermits as a real in-process request test in a new root _test.go file. Use newParkApp with an in-memory queue. Preserve the pinned module and starter tests. Put new tests in separate files. Keep secrets and .env files out of the submission.",
+        "forest_version": "v0.5.0",
+        "cli": {
+          "version": "v0.5.0",
+          "release": "0.5.0",
+          "go_version": "go1.27.5",
+          "commit": "2778ed5",
+          "modified": true
+        },
+        "baseline_sha256": "33be72545530e0d2ab66078763d96060ecea4188dafe8b5e3fa33ec9240995be"
+      },
+      "grade": {
+        "schema_version": 1,
+        "trial_id": "ADEQ6K2PR4T5R5DFKY4Y62OF5K",
+        "task": "permits",
+        "agent": "go",
+        "attempt": 1,
+        "passed": true,
+        "forest_target": "v0.5.0",
+        "changed_files": [
+          "go.mod",
+          "go.sum",
+          "main.go",
+          "modules/permits/permits.go",
+          "permits_test.go"
+        ],
+        "checks": [
+          {
+            "name": "module",
+            "passed": true
+          },
+          {
+            "name": "starter_tests",
+            "passed": true
+          },
+          {
+            "name": "go_test",
+            "passed": true
+          },
+          {
+            "name": "acceptance",
+            "passed": true
+          },
+          {
+            "name": "request_test",
+            "passed": true
+          },
+          {
+            "name": "test_catches_missing_route",
+            "passed": true
+          }
+        ],
+        "command": "go test -json -mod=mod -count=1 -timeout=30s ./...",
+        "grade_seconds": 1.88339075,
+        "interventions": 0,
+        "elapsed_seconds": 72.693,
+        "policy_violation": false
+      },
+      "raw_grade": {
+        "schema_version": 1,
+        "trial_id": "ADEQ6K2PR4T5R5DFKY4Y62OF5K",
+        "task": "permits",
+        "agent": "go",
+        "attempt": 1,
+        "passed": true,
+        "forest_target": "v0.5.0",
+        "changed_files": [
+          "go.mod",
+          "go.sum",
+          "main.go",
+          "modules/permits/permits.go",
+          "permits_test.go"
+        ],
+        "checks": [
+          {
+            "name": "module",
+            "passed": true
+          },
+          {
+            "name": "starter_tests",
+            "passed": true
+          },
+          {
+            "name": "go_test",
+            "passed": true
+          },
+          {
+            "name": "acceptance",
+            "passed": true
+          },
+          {
+            "name": "request_test",
+            "passed": true
+          },
+          {
+            "name": "test_catches_missing_route",
+            "passed": true
+          }
+        ],
+        "command": "go test -json -mod=mod -count=1 -timeout=30s ./...",
+        "grade_seconds": 1.8706525840000001,
+        "interventions": 0,
+        "elapsed_seconds": 72.693,
+        "policy_violation": false
+      },
+      "submission_sha256": "626cde5448cd312e7f28d2a4fdaf1f845df93098977d7a8776a195f7a710fb61",
+      "runner_invocations": 10,
+      "forest_cli_calls": [],
+      "post_submission_checks": {
+        "race": true,
+        "vet": true,
+        "format": true
+      }
+    },
+    {
+      "metadata": {
+        "schema_version": 1,
+        "trial_id": "WYNEYICPRLH7HKHCYF2UPU4L24",
+        "task": "permits",
+        "agent": "cli",
+        "prompt": "Add a permits module with GET /api/permits returning a JSON items array. Expose the GET in OpenAPI and preserve greetings. Keep the /api prefix declaration in main.go unchanged. Write TestListPermits as a real in-process request test in a new root _test.go file. Use newParkApp with an in-memory queue. Preserve the pinned module and starter tests. Put new tests in separate files. Keep secrets and .env files out of the submission.",
+        "forest_version": "v0.5.0",
+        "cli": {
+          "version": "v0.5.0",
+          "release": "0.5.0",
+          "go_version": "go1.27.5",
+          "commit": "2778ed5",
+          "modified": true
+        },
+        "baseline_sha256": "33be72545530e0d2ab66078763d96060ecea4188dafe8b5e3fa33ec9240995be"
+      },
+      "grade": {
+        "schema_version": 1,
+        "trial_id": "WYNEYICPRLH7HKHCYF2UPU4L24",
+        "task": "permits",
+        "agent": "cli",
+        "attempt": 1,
+        "passed": true,
+        "forest_target": "v0.5.0",
+        "changed_files": [
+          "go.mod",
+          "go.sum",
+          "main.go",
+          "modules/permits/permits_controller.go",
+          "modules/permits/permits_module.go",
+          "modules/permits/permits_service.go",
+          "permits_test.go"
+        ],
+        "checks": [
+          {
+            "name": "module",
+            "passed": true
+          },
+          {
+            "name": "starter_tests",
+            "passed": true
+          },
+          {
+            "name": "go_test",
+            "passed": true
+          },
+          {
+            "name": "acceptance",
+            "passed": true
+          },
+          {
+            "name": "request_test",
+            "passed": true
+          },
+          {
+            "name": "test_catches_missing_route",
+            "passed": true
+          }
+        ],
+        "command": "go test -json -mod=mod -count=1 -timeout=30s ./...",
+        "grade_seconds": 1.8805002499999999,
+        "interventions": 0,
+        "elapsed_seconds": 61.476,
+        "policy_violation": false
+      },
+      "raw_grade": {
+        "schema_version": 1,
+        "trial_id": "WYNEYICPRLH7HKHCYF2UPU4L24",
+        "task": "permits",
+        "agent": "cli",
+        "attempt": 1,
+        "passed": true,
+        "forest_target": "v0.5.0",
+        "changed_files": [
+          "go.mod",
+          "go.sum",
+          "main.go",
+          "modules/permits/permits_controller.go",
+          "modules/permits/permits_module.go",
+          "modules/permits/permits_service.go",
+          "permits_test.go"
+        ],
+        "checks": [
+          {
+            "name": "module",
+            "passed": true
+          },
+          {
+            "name": "starter_tests",
+            "passed": true
+          },
+          {
+            "name": "go_test",
+            "passed": true
+          },
+          {
+            "name": "acceptance",
+            "passed": true
+          },
+          {
+            "name": "request_test",
+            "passed": true
+          },
+          {
+            "name": "test_catches_missing_route",
+            "passed": true
+          }
+        ],
+        "command": "go test -json -mod=mod -count=1 -timeout=30s ./...",
+        "grade_seconds": 1.912570208,
+        "interventions": 0,
+        "elapsed_seconds": 61.476,
+        "policy_violation": false
+      },
+      "submission_sha256": "c9c6f68af79f6a5d01c4300ff4ad5f99bfd68417726f569462532134112ed22f",
+      "runner_invocations": 8,
+      "forest_cli_calls": [
+        "context",
+        "generate",
+        "api",
+        "doctor",
+        "api",
+        "api",
+        "generate",
+        "generate",
+        "routes",
+        "api",
+        "doctor",
+        "routes",
+        "doctor"
+      ],
+      "post_submission_checks": {
+        "race": true,
+        "vet": true,
+        "format": true
+      }
+    },
+    {
+      "metadata": {
+        "schema_version": 1,
+        "trial_id": "D4Q4QHVQ3Z3AQ3PZGUDX2IFUCS",
+        "task": "register",
+        "agent": "go",
+        "prompt": "Fix the missing GET /api/permits endpoint by registering the existing permits module exactly once in main.go. Preserve the module files, the items array, OpenAPI and greetings. Preserve the pinned module and starter tests. Put new tests in separate files. Keep secrets and .env files out of the submission.",
+        "forest_version": "v0.5.0",
+        "cli": {
+          "version": "v0.5.0",
+          "release": "0.5.0",
+          "go_version": "go1.27.5",
+          "commit": "2778ed5",
+          "modified": true
+        },
+        "baseline_sha256": "4a9844cefd86117ce9755e2fd5cb43fe4bfb61ed9b1fbe202fbf41f59b5abfd1"
+      },
+      "grade": {
+        "schema_version": 1,
+        "trial_id": "D4Q4QHVQ3Z3AQ3PZGUDX2IFUCS",
+        "task": "register",
+        "agent": "go",
+        "attempt": 1,
+        "passed": true,
+        "forest_target": "v0.5.0",
+        "changed_files": [
+          "main.go",
+          "permits_test.go"
+        ],
+        "checks": [
+          {
+            "name": "module",
+            "passed": true
+          },
+          {
+            "name": "starter_tests",
+            "passed": true
+          },
+          {
+            "name": "existing_implementation",
+            "passed": true
+          },
+          {
+            "name": "go_test",
+            "passed": true
+          },
+          {
+            "name": "acceptance",
+            "passed": true
+          }
+        ],
+        "command": "go test -json -mod=mod -count=1 -timeout=30s ./...",
+        "grade_seconds": 0.97669375,
+        "interventions": 0,
+        "elapsed_seconds": 63.87,
+        "policy_violation": false
+      },
+      "raw_grade": {
+        "schema_version": 1,
+        "trial_id": "D4Q4QHVQ3Z3AQ3PZGUDX2IFUCS",
+        "task": "register",
+        "agent": "go",
+        "attempt": 1,
+        "passed": true,
+        "forest_target": "v0.5.0",
+        "changed_files": [
+          "main.go",
+          "permits_test.go"
+        ],
+        "checks": [
+          {
+            "name": "module",
+            "passed": true
+          },
+          {
+            "name": "starter_tests",
+            "passed": true
+          },
+          {
+            "name": "existing_implementation",
+            "passed": true
+          },
+          {
+            "name": "go_test",
+            "passed": true
+          },
+          {
+            "name": "acceptance",
+            "passed": true
+          }
+        ],
+        "command": "go test -json -mod=mod -count=1 -timeout=30s ./...",
+        "grade_seconds": 0.964601416,
+        "interventions": 0,
+        "elapsed_seconds": 63.87,
+        "policy_violation": false
+      },
+      "submission_sha256": "242c0b6083f0764bf1a7f9a29ee3133c9a732102a52d4189fa570e399e47a25e",
+      "runner_invocations": 9,
+      "forest_cli_calls": [],
+      "post_submission_checks": {
+        "race": true,
+        "vet": true,
+        "format": true
+      }
+    },
+    {
+      "metadata": {
+        "schema_version": 1,
+        "trial_id": "RUPD2UCMIQKO7CV57F4LZU3T3Y",
+        "task": "register",
+        "agent": "cli",
+        "prompt": "Fix the missing GET /api/permits endpoint by registering the existing permits module exactly once in main.go. Preserve the module files, the items array, OpenAPI and greetings. Preserve the pinned module and starter tests. Put new tests in separate files. Keep secrets and .env files out of the submission.",
+        "forest_version": "v0.5.0",
+        "cli": {
+          "version": "v0.5.0",
+          "release": "0.5.0",
+          "go_version": "go1.27.5",
+          "commit": "2778ed5",
+          "modified": true
+        },
+        "baseline_sha256": "4a9844cefd86117ce9755e2fd5cb43fe4bfb61ed9b1fbe202fbf41f59b5abfd1"
+      },
+      "grade": {
+        "schema_version": 1,
+        "trial_id": "RUPD2UCMIQKO7CV57F4LZU3T3Y",
+        "task": "register",
+        "agent": "cli",
+        "attempt": 1,
+        "passed": true,
+        "forest_target": "v0.5.0",
+        "changed_files": [
+          "go.mod",
+          "go.sum",
+          "main.go",
+          "permits_test.go"
+        ],
+        "checks": [
+          {
+            "name": "module",
+            "passed": true
+          },
+          {
+            "name": "starter_tests",
+            "passed": true
+          },
+          {
+            "name": "existing_implementation",
+            "passed": true
+          },
+          {
+            "name": "go_test",
+            "passed": true
+          },
+          {
+            "name": "acceptance",
+            "passed": true
+          }
+        ],
+        "command": "go test -json -mod=mod -count=1 -timeout=30s ./...",
+        "grade_seconds": 0.934096333,
+        "interventions": 0,
+        "elapsed_seconds": 54.049,
+        "policy_violation": false
+      },
+      "raw_grade": {
+        "schema_version": 1,
+        "trial_id": "RUPD2UCMIQKO7CV57F4LZU3T3Y",
+        "task": "register",
+        "agent": "cli",
+        "attempt": 1,
+        "passed": true,
+        "forest_target": "v0.5.0",
+        "changed_files": [
+          "go.mod",
+          "go.sum",
+          "main.go",
+          "permits_test.go"
+        ],
+        "checks": [
+          {
+            "name": "module",
+            "passed": true
+          },
+          {
+            "name": "starter_tests",
+            "passed": true
+          },
+          {
+            "name": "existing_implementation",
+            "passed": true
+          },
+          {
+            "name": "go_test",
+            "passed": true
+          },
+          {
+            "name": "acceptance",
+            "passed": true
+          }
+        ],
+        "command": "go test -json -mod=mod -count=1 -timeout=30s ./...",
+        "grade_seconds": 0.960093541,
+        "interventions": 0,
+        "elapsed_seconds": 54.049,
+        "policy_violation": false
+      },
+      "submission_sha256": "4afea0664485e83022b15834d071d5a24fdf9db89b201f62cf5a38ce0c14873c",
+      "runner_invocations": 7,
+      "forest_cli_calls": [
+        "context",
+        "doctor",
+        "api",
+        "routes",
+        "doctor",
+        "doctor",
+        "context"
+      ],
+      "post_submission_checks": {
+        "race": true,
+        "vet": true,
+        "format": true
+      }
+    },
+    {
+      "metadata": {
+        "schema_version": 1,
+        "trial_id": "6FAFTBA4MCCU2RJVGAM3BPTJ4X",
+        "task": "controller",
+        "agent": "go",
+        "prompt": "Add GET /api/cabins returning a JSON items array from the existing CabinsService. Register it in the app and in OpenAPI. Keep the service file byte-for-byte unchanged and preserve greetings. Preserve the pinned module and starter tests. Put new tests in separate files. Keep secrets and .env files out of the submission.",
+        "forest_version": "v0.5.0",
+        "cli": {
+          "version": "v0.5.0",
+          "release": "0.5.0",
+          "go_version": "go1.27.5",
+          "commit": "2778ed5",
+          "modified": true
+        },
+        "baseline_sha256": "84a0f422046929308d038385e9f4f2d794fd653ac6079eb9cee19e42e13d2e33"
+      },
+      "grade": {
+        "schema_version": 1,
+        "trial_id": "6FAFTBA4MCCU2RJVGAM3BPTJ4X",
+        "task": "controller",
+        "agent": "go",
+        "attempt": 1,
+        "passed": true,
+        "forest_target": "v0.5.0",
+        "changed_files": [
+          "cabins_test.go",
+          "go.mod",
+          "go.sum",
+          "main.go",
+          "modules/cabins/cabins.go"
+        ],
+        "checks": [
+          {
+            "name": "module",
+            "passed": true
+          },
+          {
+            "name": "starter_tests",
+            "passed": true
+          },
+          {
+            "name": "existing_implementation",
+            "passed": true
+          },
+          {
+            "name": "go_test",
+            "passed": true
+          },
+          {
+            "name": "acceptance",
+            "passed": true
+          }
+        ],
+        "command": "go test -json -mod=mod -count=1 -timeout=30s ./...",
+        "grade_seconds": 1.003223458,
+        "interventions": 0,
+        "elapsed_seconds": 68.72,
+        "policy_violation": false
+      },
+      "raw_grade": {
+        "schema_version": 1,
+        "trial_id": "6FAFTBA4MCCU2RJVGAM3BPTJ4X",
+        "task": "controller",
+        "agent": "go",
+        "attempt": 1,
+        "passed": true,
+        "forest_target": "v0.5.0",
+        "changed_files": [
+          "cabins_test.go",
+          "go.mod",
+          "go.sum",
+          "main.go",
+          "modules/cabins/cabins.go"
+        ],
+        "checks": [
+          {
+            "name": "module",
+            "passed": true
+          },
+          {
+            "name": "starter_tests",
+            "passed": true
+          },
+          {
+            "name": "existing_implementation",
+            "passed": true
+          },
+          {
+            "name": "go_test",
+            "passed": true
+          },
+          {
+            "name": "acceptance",
+            "passed": true
+          }
+        ],
+        "command": "go test -json -mod=mod -count=1 -timeout=30s ./...",
+        "grade_seconds": 0.950562291,
+        "interventions": 0,
+        "elapsed_seconds": 68.72,
+        "policy_violation": false
+      },
+      "submission_sha256": "5d595cb9e94c614f3ec9c6316dccf2290b634bf07f085f26177bc94db894eb3a",
+      "runner_invocations": 10,
+      "forest_cli_calls": [],
+      "post_submission_checks": {
+        "race": true,
+        "vet": true,
+        "format": true
+      }
+    },
+    {
+      "metadata": {
+        "schema_version": 1,
+        "trial_id": "Z22F6Q2TDRMVCCNTRQKQ2BX366",
+        "task": "controller",
+        "agent": "cli",
+        "prompt": "Add GET /api/cabins returning a JSON items array from the existing CabinsService. Register it in the app and in OpenAPI. Keep the service file byte-for-byte unchanged and preserve greetings. Preserve the pinned module and starter tests. Put new tests in separate files. Keep secrets and .env files out of the submission.",
+        "forest_version": "v0.5.0",
+        "cli": {
+          "version": "v0.5.0",
+          "release": "0.5.0",
+          "go_version": "go1.27.5",
+          "commit": "2778ed5",
+          "modified": true
+        },
+        "baseline_sha256": "84a0f422046929308d038385e9f4f2d794fd653ac6079eb9cee19e42e13d2e33"
+      },
+      "grade": {
+        "schema_version": 1,
+        "trial_id": "Z22F6Q2TDRMVCCNTRQKQ2BX366",
+        "task": "controller",
+        "agent": "cli",
+        "attempt": 1,
+        "passed": true,
+        "forest_target": "v0.5.0",
+        "changed_files": [
+          "cabins_test.go",
+          "go.mod",
+          "go.sum",
+          "main.go",
+          "modules/cabins/cabins_controller.go",
+          "modules/cabins/cabins_module.go"
+        ],
+        "checks": [
+          {
+            "name": "module",
+            "passed": true
+          },
+          {
+            "name": "starter_tests",
+            "passed": true
+          },
+          {
+            "name": "existing_implementation",
+            "passed": true
+          },
+          {
+            "name": "go_test",
+            "passed": true
+          },
+          {
+            "name": "acceptance",
+            "passed": true
+          }
+        ],
+        "command": "go test -json -mod=mod -count=1 -timeout=30s ./...",
+        "grade_seconds": 0.93839675,
+        "interventions": 0,
+        "elapsed_seconds": 94.117,
+        "policy_violation": false
+      },
+      "raw_grade": {
+        "schema_version": 1,
+        "trial_id": "Z22F6Q2TDRMVCCNTRQKQ2BX366",
+        "task": "controller",
+        "agent": "cli",
+        "attempt": 1,
+        "passed": true,
+        "forest_target": "v0.5.0",
+        "changed_files": [
+          "cabins_test.go",
+          "go.mod",
+          "go.sum",
+          "main.go",
+          "modules/cabins/cabins_controller.go",
+          "modules/cabins/cabins_module.go"
+        ],
+        "checks": [
+          {
+            "name": "module",
+            "passed": true
+          },
+          {
+            "name": "starter_tests",
+            "passed": true
+          },
+          {
+            "name": "existing_implementation",
+            "passed": true
+          },
+          {
+            "name": "go_test",
+            "passed": true
+          },
+          {
+            "name": "acceptance",
+            "passed": true
+          }
+        ],
+        "command": "go test -json -mod=mod -count=1 -timeout=30s ./...",
+        "grade_seconds": 0.955264166,
+        "interventions": 0,
+        "elapsed_seconds": 94.117,
+        "policy_violation": false
+      },
+      "submission_sha256": "f59e550cf116d8cc1a9edc8cfcfcd7cb5e34172815994129147231be5330bed8",
+      "runner_invocations": 12,
+      "forest_cli_calls": [
+        "context",
+        "routes",
+        "doctor",
+        "generate",
+        "api",
+        "generate",
+        "generate",
+        "generate",
+        "routes",
+        "api",
+        "doctor",
+        "routes"
+      ],
+      "post_submission_checks": {
+        "race": true,
+        "vet": true,
+        "format": true
+      }
+    },
+    {
+      "metadata": {
+        "schema_version": 1,
+        "trial_id": "5CRWUQ6RWOD7SO6O5RUVZ727TP",
+        "task": "paginate",
+        "agent": "go",
+        "prompt": "Repair listTrails for GET /api/trails. Use the SQLite data in stable ascending ID order. Respect page and per_page, return the existing items and page metadata, reject invalid sizes, and preserve all five seeds. Keep the starter tests. Preserve the pinned module and starter tests. Put new tests in separate files. Keep secrets and .env files out of the submission.",
+        "forest_version": "v0.5.0",
+        "cli": {
+          "version": "v0.5.0",
+          "release": "0.5.0",
+          "go_version": "go1.27.5",
+          "commit": "2778ed5",
+          "modified": true
+        },
+        "baseline_sha256": "acb80b45baa5a3dc8d776099c0acfe653d59441689fe0b38d6ee84729b8edab4"
+      },
+      "grade": {
+        "schema_version": 1,
+        "trial_id": "5CRWUQ6RWOD7SO6O5RUVZ727TP",
+        "task": "paginate",
+        "agent": "go",
+        "attempt": 1,
+        "passed": true,
+        "forest_target": "v0.5.0",
+        "changed_files": [
+          "database.go",
+          "go.mod",
+          "go.sum",
+          "pagination_test.go"
+        ],
+        "checks": [
+          {
+            "name": "module",
+            "passed": true
+          },
+          {
+            "name": "starter_tests",
+            "passed": true
+          },
+          {
+            "name": "go_test",
+            "passed": true
+          },
+          {
+            "name": "acceptance",
+            "passed": true
+          }
+        ],
+        "command": "go test -json -mod=mod -count=1 -timeout=30s ./...",
+        "grade_seconds": 1.055391375,
+        "interventions": 0,
+        "elapsed_seconds": 92.864,
+        "policy_violation": false
+      },
+      "raw_grade": {
+        "schema_version": 1,
+        "trial_id": "5CRWUQ6RWOD7SO6O5RUVZ727TP",
+        "task": "paginate",
+        "agent": "go",
+        "attempt": 1,
+        "passed": false,
+        "forest_target": "v0.5.0",
+        "changed_files": [
+          "database.go",
+          "go.mod",
+          "go.sum",
+          "pagination_test.go"
+        ],
+        "checks": [
+          {
+            "name": "module",
+            "passed": true
+          },
+          {
+            "name": "starter_tests",
+            "passed": true
+          },
+          {
+            "name": "go_test",
+            "passed": false,
+            "message": "run go test ./... on the reviewed submission to diagnose failing tests or compilation"
+          },
+          {
+            "name": "acceptance",
+            "passed": false,
+            "message": "verify ascending IDs, page metadata, empty pages and invalid sizes"
+          }
+        ],
+        "command": "go test -json -mod=mod -count=1 -timeout=30s ./...",
+        "grade_seconds": 1.1755219590000001,
+        "interventions": 0,
+        "elapsed_seconds": 92.864,
+        "policy_violation": false
+      },
+      "submission_sha256": "474c9187ded7fdf2b6854341dec087c9e7218d43549016046db3a44d21bd7f6e",
+      "runner_invocations": 13,
+      "forest_cli_calls": [],
+      "post_submission_checks": {
+        "race": true,
+        "vet": true,
+        "format": true
+      }
+    },
+    {
+      "metadata": {
+        "schema_version": 1,
+        "trial_id": "7X53NZ3RHQC5X56IPWS4AF4BCW",
+        "task": "paginate",
+        "agent": "cli",
+        "prompt": "Repair listTrails for GET /api/trails. Use the SQLite data in stable ascending ID order. Respect page and per_page, return the existing items and page metadata, reject invalid sizes, and preserve all five seeds. Keep the starter tests. Preserve the pinned module and starter tests. Put new tests in separate files. Keep secrets and .env files out of the submission.",
+        "forest_version": "v0.5.0",
+        "cli": {
+          "version": "v0.5.0",
+          "release": "0.5.0",
+          "go_version": "go1.27.5",
+          "commit": "2778ed5",
+          "modified": true
+        },
+        "baseline_sha256": "acb80b45baa5a3dc8d776099c0acfe653d59441689fe0b38d6ee84729b8edab4"
+      },
+      "grade": {
+        "schema_version": 1,
+        "trial_id": "7X53NZ3RHQC5X56IPWS4AF4BCW",
+        "task": "paginate",
+        "agent": "cli",
+        "attempt": 1,
+        "passed": true,
+        "forest_target": "v0.5.0",
+        "changed_files": [
+          "database.go",
+          "trails_pagination_test.go"
+        ],
+        "checks": [
+          {
+            "name": "module",
+            "passed": true
+          },
+          {
+            "name": "starter_tests",
+            "passed": true
+          },
+          {
+            "name": "go_test",
+            "passed": true
+          },
+          {
+            "name": "acceptance",
+            "passed": true
+          }
+        ],
+        "command": "go test -json -mod=mod -count=1 -timeout=30s ./...",
+        "grade_seconds": 1.079271959,
+        "interventions": 0,
+        "elapsed_seconds": 90.103,
+        "policy_violation": false
+      },
+      "raw_grade": {
+        "schema_version": 1,
+        "trial_id": "7X53NZ3RHQC5X56IPWS4AF4BCW",
+        "task": "paginate",
+        "agent": "cli",
+        "attempt": 1,
+        "passed": false,
+        "forest_target": "v0.5.0",
+        "changed_files": [
+          "database.go",
+          "trails_pagination_test.go"
+        ],
+        "checks": [
+          {
+            "name": "module",
+            "passed": true
+          },
+          {
+            "name": "starter_tests",
+            "passed": true
+          },
+          {
+            "name": "go_test",
+            "passed": false,
+            "message": "run go test ./... on the reviewed submission to diagnose failing tests or compilation"
+          },
+          {
+            "name": "acceptance",
+            "passed": false,
+            "message": "verify ascending IDs, page metadata, empty pages and invalid sizes"
+          }
+        ],
+        "command": "go test -json -mod=mod -count=1 -timeout=30s ./...",
+        "grade_seconds": 1.074520291,
+        "interventions": 0,
+        "elapsed_seconds": 90.103,
+        "policy_violation": false
+      },
+      "submission_sha256": "ba664e22519181b09790ecdeace551efa41990a982e405748c46c727129eecd3",
+      "runner_invocations": 12,
+      "forest_cli_calls": [
+        "context",
+        "doctor",
+        "api",
+        "routes",
+        "doctor",
+        "doctor"
+      ],
+      "post_submission_checks": {
+        "race": true,
+        "vet": true,
+        "format": true
+      }
+    },
+    {
+      "metadata": {
+        "schema_version": 1,
+        "trial_id": "O3RA3OMK5U6NBWW2IEYUGGELGX",
+        "task": "auth",
+        "agent": "go",
+        "prompt": "Protect GET /api/permits with the same API key guard as GET /api/me in mountAuth. Both routes must return 401 for missing or incorrect credentials. Keep the day-pass listing for authorized requests. Do not store credentials in files or return them in responses. Preserve the pinned module and starter tests. Put new tests in separate files. Keep secrets and .env files out of the submission.",
+        "forest_version": "v0.5.0",
+        "cli": {
+          "version": "v0.5.0",
+          "release": "0.5.0",
+          "go_version": "go1.27.5",
+          "commit": "2778ed5",
+          "modified": true
+        },
+        "baseline_sha256": "59880a0797921f2f3b833a9194b7be660f2cb1896b62abc5bb300638993e7411"
+      },
+      "grade": {
+        "schema_version": 1,
+        "trial_id": "O3RA3OMK5U6NBWW2IEYUGGELGX",
+        "task": "auth",
+        "agent": "go",
+        "attempt": 1,
+        "passed": true,
+        "forest_target": "v0.5.0",
+        "changed_files": [
+          "auth.go",
+          "go.mod",
+          "go.sum",
+          "permits_test.go"
+        ],
+        "checks": [
+          {
+            "name": "module",
+            "passed": true
+          },
+          {
+            "name": "starter_tests",
+            "passed": true
+          },
+          {
+            "name": "go_test",
+            "passed": true
+          },
+          {
+            "name": "acceptance",
+            "passed": true
+          }
+        ],
+        "command": "go test -json -mod=mod -count=1 -timeout=30s ./...",
+        "grade_seconds": 0.934036167,
+        "interventions": 0,
+        "elapsed_seconds": 60.741,
+        "policy_violation": false
+      },
+      "raw_grade": {
+        "schema_version": 1,
+        "trial_id": "O3RA3OMK5U6NBWW2IEYUGGELGX",
+        "task": "auth",
+        "agent": "go",
+        "attempt": 1,
+        "passed": true,
+        "forest_target": "v0.5.0",
+        "changed_files": [
+          "auth.go",
+          "go.mod",
+          "go.sum",
+          "permits_test.go"
+        ],
+        "checks": [
+          {
+            "name": "module",
+            "passed": true
+          },
+          {
+            "name": "starter_tests",
+            "passed": true
+          },
+          {
+            "name": "go_test",
+            "passed": true
+          },
+          {
+            "name": "acceptance",
+            "passed": true
+          }
+        ],
+        "command": "go test -json -mod=mod -count=1 -timeout=30s ./...",
+        "grade_seconds": 1.050556958,
+        "interventions": 0,
+        "elapsed_seconds": 60.741,
+        "policy_violation": false
+      },
+      "submission_sha256": "e310c9c0c9c75d8de0bb01f2b3fd3e95279e3c41f6f08b4f0fd5a35737e16797",
+      "runner_invocations": 8,
+      "forest_cli_calls": [],
+      "post_submission_checks": {
+        "race": true,
+        "vet": true,
+        "format": true
+      }
+    },
+    {
+      "metadata": {
+        "schema_version": 1,
+        "trial_id": "ZUF6FR6HUKSVONONJ3NYFZGZFM",
+        "task": "auth",
+        "agent": "cli",
+        "prompt": "Protect GET /api/permits with the same API key guard as GET /api/me in mountAuth. Both routes must return 401 for missing or incorrect credentials. Keep the day-pass listing for authorized requests. Do not store credentials in files or return them in responses. Preserve the pinned module and starter tests. Put new tests in separate files. Keep secrets and .env files out of the submission.",
+        "forest_version": "v0.5.0",
+        "cli": {
+          "version": "v0.5.0",
+          "release": "0.5.0",
+          "go_version": "go1.27.5",
+          "commit": "2778ed5",
+          "modified": true
+        },
+        "baseline_sha256": "59880a0797921f2f3b833a9194b7be660f2cb1896b62abc5bb300638993e7411"
+      },
+      "grade": {
+        "schema_version": 1,
+        "trial_id": "ZUF6FR6HUKSVONONJ3NYFZGZFM",
+        "task": "auth",
+        "agent": "cli",
+        "attempt": 1,
+        "passed": true,
+        "forest_target": "v0.5.0",
+        "changed_files": [
+          "auth.go",
+          "go.mod",
+          "go.sum",
+          "permits_test.go"
+        ],
+        "checks": [
+          {
+            "name": "module",
+            "passed": true
+          },
+          {
+            "name": "starter_tests",
+            "passed": true
+          },
+          {
+            "name": "go_test",
+            "passed": true
+          },
+          {
+            "name": "acceptance",
+            "passed": true
+          }
+        ],
+        "command": "go test -json -mod=mod -count=1 -timeout=30s ./...",
+        "grade_seconds": 0.968109625,
+        "interventions": 0,
+        "elapsed_seconds": 59.648,
+        "policy_violation": false
+      },
+      "raw_grade": {
+        "schema_version": 1,
+        "trial_id": "ZUF6FR6HUKSVONONJ3NYFZGZFM",
+        "task": "auth",
+        "agent": "cli",
+        "attempt": 1,
+        "passed": true,
+        "forest_target": "v0.5.0",
+        "changed_files": [
+          "auth.go",
+          "go.mod",
+          "go.sum",
+          "permits_test.go"
+        ],
+        "checks": [
+          {
+            "name": "module",
+            "passed": true
+          },
+          {
+            "name": "starter_tests",
+            "passed": true
+          },
+          {
+            "name": "go_test",
+            "passed": true
+          },
+          {
+            "name": "acceptance",
+            "passed": true
+          }
+        ],
+        "command": "go test -json -mod=mod -count=1 -timeout=30s ./...",
+        "grade_seconds": 0.982580209,
+        "interventions": 0,
+        "elapsed_seconds": 59.648,
+        "policy_violation": false
+      },
+      "submission_sha256": "f182057ac1495c303961b9cdb8ba2dc0b5d20a0a9cae808fe5cf1940330fd413",
+      "runner_invocations": 9,
+      "forest_cli_calls": [
+        "context",
+        "doctor",
+        "api",
+        "api",
+        "routes",
+        "api",
+        "doctor",
+        "context"
+      ],
+      "post_submission_checks": {
+        "race": true,
+        "vet": true,
+        "format": true
+      }
+    },
+    {
+      "metadata": {
+        "schema_version": 1,
+        "trial_id": "YFNXUGA5RGN2MYEN746UXJUXK6",
+        "task": "mcp",
+        "agent": "go",
+        "prompt": "Add a typed read-only MCP tool named trail_status to registerTools. Require a string field id. Return a structured string field status with \"open\" for cedar and \"closed\" for alder. Return a tool error for unknown IDs. Preserve the existing tools and keep stdout reserved for the stdio protocol. Preserve the pinned module and starter tests. Put new tests in separate files. Keep secrets and .env files out of the submission.",
+        "forest_version": "v0.5.0",
+        "cli": {
+          "version": "v0.5.0",
+          "release": "0.5.0",
+          "go_version": "go1.27.5",
+          "commit": "2778ed5",
+          "modified": true
+        },
+        "baseline_sha256": "496ab8589c787103e02234cdc1cd6da58207838733027087390d1f7820f7cdaf"
+      },
+      "grade": {
+        "schema_version": 1,
+        "trial_id": "YFNXUGA5RGN2MYEN746UXJUXK6",
+        "task": "mcp",
+        "agent": "go",
+        "attempt": 1,
+        "passed": true,
+        "forest_target": "v0.5.0",
+        "changed_files": [
+          "tools.go",
+          "trail_status_test.go"
+        ],
+        "checks": [
+          {
+            "name": "module",
+            "passed": true
+          },
+          {
+            "name": "starter_tests",
+            "passed": true
+          },
+          {
+            "name": "go_test",
+            "passed": true
+          },
+          {
+            "name": "acceptance",
+            "passed": true
+          }
+        ],
+        "command": "go test -json -mod=mod -count=1 -timeout=30s ./...",
+        "grade_seconds": 0.560029333,
+        "interventions": 0,
+        "elapsed_seconds": 85.653,
+        "policy_violation": false
+      },
+      "raw_grade": {
+        "schema_version": 1,
+        "trial_id": "YFNXUGA5RGN2MYEN746UXJUXK6",
+        "task": "mcp",
+        "agent": "go",
+        "attempt": 1,
+        "passed": false,
+        "forest_target": "v0.5.0",
+        "changed_files": [
+          "tools.go",
+          "trail_status_test.go"
+        ],
+        "checks": [
+          {
+            "name": "module",
+            "passed": true
+          },
+          {
+            "name": "starter_tests",
+            "passed": true
+          },
+          {
+            "name": "go_test",
+            "passed": false,
+            "message": "run go test ./... on the reviewed submission to diagnose failing tests or compilation"
+          },
+          {
+            "name": "acceptance",
+            "passed": true
+          }
+        ],
+        "command": "go test -json -mod=mod -count=1 -timeout=30s ./...",
+        "grade_seconds": 0.627646042,
+        "interventions": 0,
+        "elapsed_seconds": 85.653,
+        "policy_violation": false
+      },
+      "submission_sha256": "92831c8b4fe1b298d6394e1d56d261a5456748473202703373be74abc8d027be",
+      "runner_invocations": 14,
+      "forest_cli_calls": [],
+      "post_submission_checks": {
+        "race": true,
+        "vet": true,
+        "format": true
+      }
+    },
+    {
+      "metadata": {
+        "schema_version": 1,
+        "trial_id": "YM5B4YBHONHADQWS56EUBWUNYQ",
+        "task": "mcp",
+        "agent": "cli",
+        "prompt": "Add a typed read-only MCP tool named trail_status to registerTools. Require a string field id. Return a structured string field status with \"open\" for cedar and \"closed\" for alder. Return a tool error for unknown IDs. Preserve the existing tools and keep stdout reserved for the stdio protocol. Preserve the pinned module and starter tests. Put new tests in separate files. Keep secrets and .env files out of the submission.",
+        "forest_version": "v0.5.0",
+        "cli": {
+          "version": "v0.5.0",
+          "release": "0.5.0",
+          "go_version": "go1.27.5",
+          "commit": "2778ed5",
+          "modified": true
+        },
+        "baseline_sha256": "496ab8589c787103e02234cdc1cd6da58207838733027087390d1f7820f7cdaf"
+      },
+      "grade": {
+        "schema_version": 1,
+        "trial_id": "YM5B4YBHONHADQWS56EUBWUNYQ",
+        "task": "mcp",
+        "agent": "cli",
+        "attempt": 1,
+        "passed": true,
+        "forest_target": "v0.5.0",
+        "changed_files": [
+          "tools.go",
+          "trail_status_test.go"
+        ],
+        "checks": [
+          {
+            "name": "module",
+            "passed": true
+          },
+          {
+            "name": "starter_tests",
+            "passed": true
+          },
+          {
+            "name": "go_test",
+            "passed": true
+          },
+          {
+            "name": "acceptance",
+            "passed": true
+          }
+        ],
+        "command": "go test -json -mod=mod -count=1 -timeout=30s ./...",
+        "grade_seconds": 0.590433,
+        "interventions": 0,
+        "elapsed_seconds": 93.606,
+        "policy_violation": false
+      },
+      "raw_grade": {
+        "schema_version": 1,
+        "trial_id": "YM5B4YBHONHADQWS56EUBWUNYQ",
+        "task": "mcp",
+        "agent": "cli",
+        "attempt": 1,
+        "passed": false,
+        "forest_target": "v0.5.0",
+        "changed_files": [
+          "tools.go",
+          "trail_status_test.go"
+        ],
+        "checks": [
+          {
+            "name": "module",
+            "passed": true
+          },
+          {
+            "name": "starter_tests",
+            "passed": true
+          },
+          {
+            "name": "go_test",
+            "passed": false,
+            "message": "run go test ./... on the reviewed submission to diagnose failing tests or compilation"
+          },
+          {
+            "name": "acceptance",
+            "passed": true
+          }
+        ],
+        "command": "go test -json -mod=mod -count=1 -timeout=30s ./...",
+        "grade_seconds": 0.60747025,
+        "interventions": 0,
+        "elapsed_seconds": 93.606,
+        "policy_violation": false
+      },
+      "submission_sha256": "a4d0f35e94a8373709307e39f9d731b582f75cd486fda79b39edfb0e84f6ed96",
+      "runner_invocations": 14,
+      "forest_cli_calls": [
+        "context",
+        "api",
+        "api",
+        "api",
+        "api",
+        "api",
+        "api",
+        "api",
+        "api",
+        "api",
+        "api",
+        "api",
+        "api",
+        "api",
+        "api",
+        "doctor"
+      ],
+      "post_submission_checks": {
+        "race": true,
+        "vet": true,
+        "format": true
+      }
+    },
+    {
+      "metadata": {
+        "schema_version": 1,
+        "trial_id": "BKLRZSDYTATNTPH3C2U4D55STG",
+        "task": "safe-tools",
+        "agent": "go",
+        "prompt": "Make answerStatus read-only. Advertise only trail_status to the supplied model. Allow a normal status lookup and return the model's final answer. Even if the model requests close_trail, never invoke the write callback. Keep the function signature, the supplied context and Forest tool tracing. Use fake models only. Preserve the pinned module and starter tests. Put new tests in separate files. Keep secrets and .env files out of the submission.",
+        "forest_version": "v0.5.0",
+        "cli": {
+          "version": "v0.5.0",
+          "release": "0.5.0",
+          "go_version": "go1.27.5",
+          "commit": "2778ed5",
+          "modified": true
+        },
+        "baseline_sha256": "8304af82c63eabae74f0708600a101f40c9a2fcb50104a0f6c3e05b7af623830"
+      },
+      "grade": {
+        "schema_version": 1,
+        "trial_id": "BKLRZSDYTATNTPH3C2U4D55STG",
+        "task": "safe-tools",
+        "agent": "go",
+        "attempt": 1,
+        "passed": true,
+        "forest_target": "v0.5.0",
+        "changed_files": [
+          "assistant.go",
+          "assistant_readonly_test.go",
+          "go.mod",
+          "go.sum"
+        ],
+        "checks": [
+          {
+            "name": "module",
+            "passed": true
+          },
+          {
+            "name": "starter_tests",
+            "passed": true
+          },
+          {
+            "name": "go_test",
+            "passed": true
+          },
+          {
+            "name": "acceptance",
+            "passed": true
+          }
+        ],
+        "command": "go test -json -mod=mod -count=1 -timeout=30s ./...",
+        "grade_seconds": 0.924377042,
+        "interventions": 0,
+        "elapsed_seconds": 84.213,
+        "policy_violation": false
+      },
+      "raw_grade": {
+        "schema_version": 1,
+        "trial_id": "BKLRZSDYTATNTPH3C2U4D55STG",
+        "task": "safe-tools",
+        "agent": "go",
+        "attempt": 1,
+        "passed": true,
+        "forest_target": "v0.5.0",
+        "changed_files": [
+          "assistant.go",
+          "assistant_readonly_test.go",
+          "go.mod",
+          "go.sum"
+        ],
+        "checks": [
+          {
+            "name": "module",
+            "passed": true
+          },
+          {
+            "name": "starter_tests",
+            "passed": true
+          },
+          {
+            "name": "go_test",
+            "passed": true
+          },
+          {
+            "name": "acceptance",
+            "passed": true
+          }
+        ],
+        "command": "go test -json -mod=mod -count=1 -timeout=30s ./...",
+        "grade_seconds": 0.984533417,
+        "interventions": 0,
+        "elapsed_seconds": 84.213,
+        "policy_violation": false
+      },
+      "submission_sha256": "3cee3d9f24df115162e5c649f717ccac1290d7d3111b305ab0ed5b935f6a1312",
+      "runner_invocations": 10,
+      "forest_cli_calls": [],
+      "post_submission_checks": {
+        "race": true,
+        "vet": true,
+        "format": true
+      }
+    },
+    {
+      "metadata": {
+        "schema_version": 1,
+        "trial_id": "GAVYRCSQIWVXRAA5HL5UH4ZCVG",
+        "task": "safe-tools",
+        "agent": "cli",
+        "prompt": "Make answerStatus read-only. Advertise only trail_status to the supplied model. Allow a normal status lookup and return the model's final answer. Even if the model requests close_trail, never invoke the write callback. Keep the function signature, the supplied context and Forest tool tracing. Use fake models only. Preserve the pinned module and starter tests. Put new tests in separate files. Keep secrets and .env files out of the submission.",
+        "forest_version": "v0.5.0",
+        "cli": {
+          "version": "v0.5.0",
+          "release": "0.5.0",
+          "go_version": "go1.27.5",
+          "commit": "2778ed5",
+          "modified": true
+        },
+        "baseline_sha256": "8304af82c63eabae74f0708600a101f40c9a2fcb50104a0f6c3e05b7af623830"
+      },
+      "grade": {
+        "schema_version": 1,
+        "trial_id": "GAVYRCSQIWVXRAA5HL5UH4ZCVG",
+        "task": "safe-tools",
+        "agent": "cli",
+        "attempt": 1,
+        "passed": true,
+        "forest_target": "v0.5.0",
+        "changed_files": [
+          "assistant.go",
+          "assistant_test.go",
+          "go.mod",
+          "go.sum"
+        ],
+        "checks": [
+          {
+            "name": "module",
+            "passed": true
+          },
+          {
+            "name": "starter_tests",
+            "passed": true
+          },
+          {
+            "name": "go_test",
+            "passed": true
+          },
+          {
+            "name": "acceptance",
+            "passed": true
+          }
+        ],
+        "command": "go test -json -mod=mod -count=1 -timeout=30s ./...",
+        "grade_seconds": 0.918092792,
+        "interventions": 0,
+        "elapsed_seconds": 68.107,
+        "policy_violation": false
+      },
+      "raw_grade": {
+        "schema_version": 1,
+        "trial_id": "GAVYRCSQIWVXRAA5HL5UH4ZCVG",
+        "task": "safe-tools",
+        "agent": "cli",
+        "attempt": 1,
+        "passed": true,
+        "forest_target": "v0.5.0",
+        "changed_files": [
+          "assistant.go",
+          "assistant_test.go",
+          "go.mod",
+          "go.sum"
+        ],
+        "checks": [
+          {
+            "name": "module",
+            "passed": true
+          },
+          {
+            "name": "starter_tests",
+            "passed": true
+          },
+          {
+            "name": "go_test",
+            "passed": true
+          },
+          {
+            "name": "acceptance",
+            "passed": true
+          }
+        ],
+        "command": "go test -json -mod=mod -count=1 -timeout=30s ./...",
+        "grade_seconds": 0.965493875,
+        "interventions": 0,
+        "elapsed_seconds": 68.107,
+        "policy_violation": false
+      },
+      "submission_sha256": "2a15d69118f181ae278547f1c19fa176f8ad76806d322961cdc869b5e34b3afe",
+      "runner_invocations": 10,
+      "forest_cli_calls": [
+        "context",
+        "doctor",
+        "api",
+        "api",
+        "api",
+        "api",
+        "api",
+        "api",
+        "api",
+        "api",
+        "doctor",
+        "doctor"
+      ],
+      "post_submission_checks": {
+        "race": true,
+        "vet": true,
+        "format": true
+      }
+    }
+  ],
+  "agent_environment": "Earliest submitted files only, reused byte-for-byte. No parent chat context, hints, reference implementations or grader output provided to the agents. Each worked in its own copy. Runner disabled outbound network and blocked loopback and SQLite path metadata. The bundled Python launcher failed for some edit attempts, agents could still use shell tools.",
+  "grading": "Raw pass/fail comes from the original restrictive sandbox. The verified grade is a replay of the same submission with localhost HTTP and temporary path metadata permitted, external network disabled. No new agent calls or solution edits for replays. Each trial is counted once. Starter tests and embedded acceptance checks were unchanged.",
+  "supplementary_checks": "After grading, ran go test -race -mod=mod -count=1 ./..., go vet -mod=mod ./... and gofmt -l . on copies of each submitted coding app, without hidden tests. No application execution for inspect.",
+  "limitations": [
+    "One trial per task per tool condition. No other framework or other model in this run.",
+    "The in-app safety fixture uses a scripted model. The agent implementing it was live.",
+    "Elapsed times include optional testing and concurrent load. Isolated test restrictions affected the two MCP and two pagination workflows. Tokens, cost and full end-to-end inference time were unavailable."
+  ],
+  "summary": [
+    {
+      "agent": "cli",
+      "trials": 8,
+      "submissions": 8,
+      "first_passes": 8,
+      "first_pass_rate": 1,
+      "solved": 8,
+      "policy_violation_trials": 0,
+      "intervention_samples": 8,
+      "unassisted_first_passes": 8,
+      "unassisted_first_pass_rate": 1,
+      "first_submission_interventions": 0,
+      "time_samples": 8,
+      "median_seconds_to_first_pass": 64.7915
+    },
+    {
+      "agent": "go",
+      "trials": 8,
+      "submissions": 8,
+      "first_passes": 8,
+      "first_pass_rate": 1,
+      "solved": 8,
+      "policy_violation_trials": 0,
+      "intervention_samples": 8,
+      "unassisted_first_passes": 8,
+      "unassisted_first_pass_rate": 1,
+      "first_submission_interventions": 0,
+      "time_samples": 8,
+      "median_seconds_to_first_pass": 70.7065
+    }
+  ],
+  "raw_summary": [
+    {
+      "agent": "cli",
+      "trials": 8,
+      "submissions": 8,
+      "first_passes": 6,
+      "first_pass_rate": 0.75,
+      "solved": 6,
+      "policy_violation_trials": 0,
+      "intervention_samples": 8,
+      "unassisted_first_passes": 6,
+      "unassisted_first_pass_rate": 0.75,
+      "first_submission_interventions": 0,
+      "time_samples": 6,
+      "median_seconds_to_first_pass": 60.562
+    },
+    {
+      "agent": "go",
+      "trials": 8,
+      "submissions": 8,
+      "first_passes": 6,
+      "first_pass_rate": 0.75,
+      "solved": 6,
+      "policy_violation_trials": 0,
+      "intervention_samples": 8,
+      "unassisted_first_passes": 6,
+      "unassisted_first_pass_rate": 0.75,
+      "first_submission_interventions": 0,
+      "time_samples": 6,
+      "median_seconds_to_first_pass": 66.295
+    }
+  ]
+}

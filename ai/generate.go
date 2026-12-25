@@ -122,19 +122,24 @@ const DefaultMaxStopWhenSteps = 20
 // contains at least one tool, and 1 otherwise. The loop also ends as soon as a
 // step produces no tool calls.
 type GenerateTextRequest struct {
-	Guardrails   *Guardrails
-	Model        core.LLM
-	System       string
-	Instructions string // Alias for System (AI SDK v6 convention)
-	Prompt       string
-	Messages     []core.ChatMessage
-	Tools        *tools.Registry
-	ToolChoice   *core.ToolChoice
-	Output       *OutputSpec
-	MaxSteps     int
-	StopWhen     []StopCondition
-	PrepareStep  PrepareStepFunc
-	OnStepFinish func(StepResult)
+	TenantBudget   *TenantBudget
+	ContextBudget  *ContextBudget
+	DynamicContext *DynamicContextConfig
+	DynamicTools   *DynamicToolsConfig
+	Compaction     *CompactionConfig
+	Guardrails     *Guardrails
+	Model          core.LLM
+	System         string
+	Instructions   string // Alias for System (AI SDK v6 convention)
+	Prompt         string
+	Messages       []core.ChatMessage
+	Tools          *tools.Registry
+	ToolChoice     *core.ToolChoice
+	Output         *OutputSpec
+	MaxSteps       int
+	StopWhen       []StopCondition
+	PrepareStep    PrepareStepFunc
+	OnStepFinish   func(StepResult)
 	// NeedsApproval gates the named tools behind human approval; see
 	// ToolLoopConfig.NeedsApproval.
 	NeedsApproval map[string]ApprovalFunc
@@ -164,6 +169,11 @@ func (req GenerateTextRequest) EffectiveMaxSteps() int {
 
 func (req GenerateTextRequest) agent() *ToolLoopAgent {
 	return NewToolLoopAgent(ToolLoopConfig{Guardrails: req.Guardrails,
+		TenantBudget:    req.TenantBudget,
+		ContextBudget:   req.ContextBudget,
+		DynamicContext:  req.DynamicContext,
+		DynamicTools:    req.DynamicTools,
+		Compaction:      req.Compaction,
 		Model:           req.Model,
 		Instructions:    firstNonEmpty(req.Instructions, req.System),
 		Tools:           req.Tools,
@@ -243,20 +253,26 @@ func fromLoopResult(l *ToolLoopResult) *GenerateTextResult {
 
 // ObjectResult is the typed result returned by GenerateObject / StreamObject.
 type ObjectResult[T any] struct {
-	Object T               `json:"object"`
-	Raw    json.RawMessage `json:"raw"`
-	Usage  core.Usage      `json:"usage"`
+	CostUSD float64         `json:"cost_usd,omitempty"`
+	Object  T               `json:"object"`
+	Raw     json.RawMessage `json:"raw"`
+	Usage   core.Usage      `json:"usage"`
 }
 
 // GenerateObjectRequest configures a typed GenerateObject / StreamObject call.
 type GenerateObjectRequest[T any] struct {
-	Model        core.LLM
-	System       string
-	Instructions string
-	Prompt       string
-	Messages     []core.ChatMessage
-	SchemaName   string
-	Options      []core.Option
+	Guardrails    *Guardrails
+	Budget        *Budget
+	Pricing       *Pricing
+	TenantBudget  *TenantBudget
+	ContextBudget *ContextBudget
+	Model         core.LLM
+	System        string
+	Instructions  string
+	Prompt        string
+	Messages      []core.ChatMessage
+	SchemaName    string
+	Options       []core.Option
 }
 
 // GenerateText runs a single-step or multi-step text/tool/structured generation call.
@@ -264,7 +280,10 @@ func GenerateText(ctx context.Context, req GenerateTextRequest) (*GenerateTextRe
 	if req.Model == nil {
 		return nil, fmt.Errorf("ai: model is required")
 	}
-	loopRes, err := req.agent().GenerateMessages(ctx, req.history())
+	return textResult(req.agent().GenerateMessages(ctx, req.history()))
+}
+
+func textResult(loopRes *ToolLoopResult, err error) (*GenerateTextResult, error) {
 	if err != nil {
 		if loopRes != nil && loopRes.StoppedBy == "budget" {
 			return fromLoopResult(loopRes), err
@@ -276,16 +295,24 @@ func GenerateText(ctx context.Context, req GenerateTextRequest) (*GenerateTextRe
 
 // GenerateObject generates and unmarshals a strongly-typed struct/value T.
 func GenerateObject[T any](ctx context.Context, req GenerateObjectRequest[T]) (*ObjectResult[T], error) {
-	spec := ObjectOutput[T](req.SchemaName)
-	res, err := GenerateText(ctx, GenerateTextRequest{
+	return decodeObject[T](GenerateText(ctx, req.textRequest()))
+}
+
+func (req GenerateObjectRequest[T]) textRequest() GenerateTextRequest {
+	return GenerateTextRequest{
+		Guardrails: req.Guardrails, Budget: req.Budget, Pricing: req.Pricing,
+		ContextBudget: req.ContextBudget, TenantBudget: req.TenantBudget,
 		Model:        req.Model,
 		System:       req.System,
 		Instructions: req.Instructions,
 		Prompt:       req.Prompt,
 		Messages:     req.Messages,
-		Output:       spec,
+		Output:       ObjectOutput[T](req.SchemaName),
 		Options:      req.Options,
-	})
+	}
+}
+
+func decodeObject[T any](res *GenerateTextResult, err error) (*ObjectResult[T], error) {
 	if err != nil {
 		return nil, err
 	}
@@ -300,9 +327,10 @@ func GenerateObject[T any](ctx context.Context, req GenerateObjectRequest[T]) (*
 	}
 
 	return &ObjectResult[T]{
-		Object: val,
-		Raw:    raw,
-		Usage:  res.Usage,
+		Object:  val,
+		Raw:     raw,
+		Usage:   res.Usage,
+		CostUSD: res.CostUSD,
 	}, nil
 }
 

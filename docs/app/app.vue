@@ -1,5 +1,6 @@
 <script setup lang="ts">
 const { initTheme } = useForestTheme()
+useForestAmbience()
 
 onMounted(() => {
   initTheme()

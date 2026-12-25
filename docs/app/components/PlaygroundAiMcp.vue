@@ -1,15 +1,36 @@
 <script setup lang="ts">
 import { Bot, ShieldCheck, CheckCircle2, XCircle, Coins } from 'lucide-vue-next'
 
-const inputTokens = ref(12000)
-const cachedTokens = ref(8000)
-const outputTokens = ref(2400)
-const budgetLimit = ref(0.05)
+import { pricingProgram } from '../lib/playgrounds/simulations'
+import CopyButton from '../lib/playgrounds/CopyButton.vue'
+import PreviewCode from '../lib/playgrounds/PreviewCode.vue'
 
-const selectedScope = ref<'mcp:read' | 'mcp:write' | 'mcp:admin'>('mcp:write')
+const route = useRoute()
+const router = useRouter()
+function bounded(key: string, initial: number, min: number, max: number, step: number) {
+  const parsed = Number(route.query[key])
+  if (!Number.isFinite(parsed) || parsed < min || parsed > max) return initial
+  return Number((Math.round(parsed / step) * step).toFixed(3))
+}
+const inputTokens = ref(bounded('input', 12000, 1000, 100000, 1000))
+const cachedTokens = ref(Math.min(inputTokens.value, bounded('cached', 8000, 0, 100000, 1000)))
+const outputTokens = ref(bounded('output', 2400, 200, 20000, 200))
+const budgetLimit = ref(bounded('budget', 0.05, 0.005, 0.2, 0.005))
+
+const selectedScope = ref<'mcp:read' | 'mcp:write' | 'mcp:admin'>(
+  route.query.scope === 'mcp:admin' || route.query.scope === 'mcp:read' ? route.query.scope : 'mcp:write',
+)
 const hitlStatus = ref<'pending' | 'approved' | 'rejected'>('pending')
 
-// Example per-1M pricing matching Forest ai.ModelPricing
+watch(inputTokens, value => { cachedTokens.value = Math.min(cachedTokens.value, value) }, { flush: 'sync' })
+const query = computed(() => ({
+  tab: 'ai', input: inputTokens.value, cached: cachedTokens.value, output: outputTokens.value,
+  budget: budgetLimit.value, scope: selectedScope.value,
+}))
+watch(query, q => router.replace({ query: q }))
+const program = computed(() => pricingProgram(inputTokens.value, cachedTokens.value, outputTokens.value, budgetLimit.value))
+
+// Fixed sample rates for ai.Pricing
 const inputPricePerM = 1.25
 const cachedPricePerM = 0.31
 const outputPricePerM = 5.0
@@ -20,7 +41,7 @@ const computedCost = computed(() => {
     (billableInput / 1_000_000) * inputPricePerM +
     (cachedTokens.value / 1_000_000) * cachedPricePerM +
     (outputTokens.value / 1_000_000) * outputPricePerM
-  return Number(cost.toFixed(5))
+  return cost
 })
 
 const withinBudget = computed(() => computedCost.value <= budgetLimit.value)
@@ -52,16 +73,18 @@ const rfc9728Metadata = computed(() =>
         <div>
           <h3 class="text-base font-extrabold text-[var(--text)]">AI Token Budget, HITL Ledger &amp; MCP OAuth 2.1 Tester</h3>
           <p class="text-xs text-[var(--text-muted)]">
-            Simulate Forest's <code>ai.BudgetTracker</code>, Human-in-the-Loop tool approvals, and RFC 9728 MCP OAuth scopes.
+            Simulation using sample rates per million tokens. Input costs $1.25, cached input $0.31 and output $5.
+            Approval and policy decisions are local examples. No model or MCP server is contacted.
           </p>
         </div>
       </div>
+      <CopyButton :text="router.resolve({ query }).href" label="Copy settings link" link />
     </div>
 
-    <div class="grid gap-5 lg:grid-cols-2">
+    <div class="grid min-w-0 grid-cols-1 gap-5 lg:grid-cols-2">
       <!-- AI Budget & Pricing Calculator -->
-      <div class="space-y-4 rounded-2xl border border-[var(--border)] bg-[var(--bg-elevated)] p-5">
-        <div class="flex items-center justify-between">
+      <div class="min-w-0 space-y-4 rounded-2xl border border-[var(--border)] bg-[var(--bg-elevated)] p-5">
+        <div class="flex flex-wrap items-center justify-between gap-2">
           <h4 class="inline-flex items-center gap-2 text-sm font-bold text-[var(--text)]">
             <Coins class="h-4 w-4 text-[var(--gold)]" />
             AI Pricing &amp; Budget Guard
@@ -109,7 +132,7 @@ const rfc9728Metadata = computed(() =>
         </div>
 
         <div class="rounded-xl border border-[var(--border)] bg-[var(--bg-subtle)] p-3.5 font-mono text-xs">
-          <div class="flex items-center justify-between">
+          <div class="flex flex-wrap items-center justify-between gap-2">
             <span class="text-[var(--text-muted)]">Computed Run Cost:</span>
             <span class="text-base font-extrabold text-[var(--text)]">${{ computedCost.toFixed(5) }}</span>
           </div>
@@ -117,7 +140,7 @@ const rfc9728Metadata = computed(() =>
 
         <!-- HITL Approval Card -->
         <div class="rounded-xl border border-[var(--border-strong)] bg-[var(--bg-subtle)]/60 p-4">
-          <div class="flex items-center justify-between">
+          <div class="flex flex-wrap items-center justify-between gap-2">
             <span class="inline-flex items-center gap-1.5 text-xs font-bold text-[var(--text)]">
               <Bot class="h-4 w-4 text-[var(--accent-bright)]" />
               ToolLoopAgent HITL Gate
@@ -127,7 +150,7 @@ const rfc9728Metadata = computed(() =>
           <p class="mt-1 text-xs text-[var(--text-muted)]">
             High-risk tool paused in <code>ai.ApprovalLedger</code> awaiting human reviewer decision:
           </p>
-          <div class="mt-3 flex items-center gap-2">
+          <div class="mt-3 flex flex-wrap items-center gap-2">
             <button
               type="button"
               class="inline-flex cursor-pointer items-center gap-1 rounded-lg bg-emerald-500 px-3 py-1.5 text-xs font-bold text-emerald-950 hover:bg-emerald-400"
@@ -150,11 +173,11 @@ const rfc9728Metadata = computed(() =>
       </div>
 
       <!-- MCP OAuth 2.1 + RFC 9728 Inspector -->
-      <div class="space-y-4 rounded-2xl border border-[var(--border)] bg-[var(--bg-elevated)] p-5">
-        <div class="flex items-center justify-between">
+      <div class="min-w-0 space-y-4 rounded-2xl border border-[var(--border)] bg-[var(--bg-elevated)] p-5">
+        <div class="flex flex-wrap items-center justify-between gap-2">
           <h4 class="inline-flex items-center gap-2 text-sm font-bold text-[var(--text)]">
             <ShieldCheck class="h-4 w-4 text-[var(--accent-bright)]" />
-            MCP OAuth 2.1 &amp; RFC 9728 Metadata
+            Illustrative MCP scope policy
           </h4>
         </div>
 
@@ -177,11 +200,13 @@ const rfc9728Metadata = computed(() =>
 
         <div class="overflow-hidden rounded-2xl border border-[var(--border)] bg-[var(--bg-code)]">
           <div class="border-b border-emerald-500/15 bg-emerald-500/5 px-4 py-2 font-mono text-[11px] text-emerald-300">
-            GET /.well-known/oauth-protected-resource
+            Resource metadata and simulated access decisions
           </div>
           <pre class="overflow-x-auto p-4 font-mono text-xs leading-relaxed text-emerald-100"><code>{{ rfc9728Metadata }}</code></pre>
         </div>
       </div>
     </div>
+    <p class="text-sm">Save as <code>main.go</code> in a module with Forest installed, then run <code>go run main.go</code>. <NuxtLink class="underline" to="/reference/ai#Pricing.Calculate">Pricing.Calculate</NuxtLink></p>
+    <PreviewCode title="Reproduce the budget check in Go" :code="program" label="Copy Go" />
   </div>
 </template>

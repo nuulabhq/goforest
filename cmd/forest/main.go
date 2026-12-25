@@ -2,6 +2,7 @@ package main
 
 import (
 	"fmt"
+	"go/token"
 	"os"
 	"path/filepath"
 	"strings"
@@ -15,8 +16,8 @@ import (
 
 const lumberjackBanner = `
      .-''''-.        🌲 Forest %s
-    /  ____  \       Modular Pure-Go Framework
-   |  (o)(o)  |  /\  NestJS Architecture · Fastify Speed · AI Ready
+    /  ____  \       Go application framework
+   |  (o)(o)  |  /\  HTTP services · Optional modules · AI tools
    |   (__)   | /  \
    |  /|==|\  |  ||  "Chop through boilerplate."
     \_/#==#\_/   ||
@@ -34,7 +35,7 @@ func main() {
 func newRootCmd() *cobra.Command {
 	root := &cobra.Command{
 		Use:   "forest",
-		Short: "Forest — modular pure-Go application & AI framework",
+		Short: "Forest — Go application framework with AI built in",
 		Long:  fmt.Sprintf(lumberjackBanner, version.String()),
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			return cmd.Help()
@@ -44,13 +45,21 @@ func newRootCmd() *cobra.Command {
 	root.AddCommand(
 		newVersionCmd(),
 		newInfoCmd(),
+		newContextCmd(),
+		newRecipeCmd(),
+		newDoctorCmd(),
+		newAPICmd(),
+		newBenchmarkCmd(),
+		newTracesCmd(),
 		newDevCmd(),
 		newRoutesCmd(),
 		newTestCmd(),
 		newProjectCmd(),
 		newGenerateCmd(),
+		newDeployCmd(),
 		newMCPCmd(),
 	)
+	addProjectCommands(root)
 	return root
 }
 
@@ -65,43 +74,21 @@ func newVersionCmd() *cobra.Command {
 	}
 }
 
-func newProjectCmd() *cobra.Command {
-	var modulePath string
-	cmd := &cobra.Command{
-		Use:   "new <name>",
-		Short: "Scaffold a new modular Forest application",
-		Args:  cobra.ExactArgs(1),
-		RunE: func(_ *cobra.Command, args []string) error {
-			name := args[0]
-			if modulePath == "" {
-				modulePath = name
-			}
-			if err := scaffoldApp(name, modulePath); err != nil {
-				return err
-			}
-			fmt.Printf("🌲 Created Forest application %q\n\n", name)
-			fmt.Printf("Next steps:\n  cd %s\n  go mod tidy\n  go run .\n\n", name)
-			fmt.Println("Docs UI:  http://localhost:8080/docs")
-			fmt.Println("OpenAPI:  http://localhost:8080/openapi.json")
-			fmt.Println("Health:   http://localhost:8080/health")
-			return nil
-		},
-	}
-	cmd.Flags().StringVar(&modulePath, "module", "", "Go module path (defaults to app name)")
-	return cmd
-}
-
 func newGenerateCmd() *cobra.Command {
 	var dir string
+	var noRegister, dryRun bool
+	var options resourceOptions
 	cmd := &cobra.Command{
 		Use:     "generate <kind> <name>",
 		Aliases: []string{"g"},
-		Short:   "Generate a module, controller, service, entity, resolver, guard, interceptor, job, or workflow",
+		Short:   "Generate a feature, application command or other resource",
 		Long: `NestJS-style code generators for Forest.
 
 Supported kinds:
-  module       Full feature module (module + controller + service)
-  controller   Typed HTTP controller
+  module       Register a feature in main.go and reuse a compatible service if present
+  resource     CRUD module with strictly decoded JSON, optional tenant guard and HTTP tests
+  command      Application command registered in the starter console
+  controller   Typed HTTP controller plus the service if missing
   service      Injectable service provider
   entity       Forest ORM entity + Drizzle-style typed column handles + repository module
   resolver     Forest GraphQL code-first resolver (Query + Mutation)
@@ -110,20 +97,57 @@ Supported kinds:
   interceptor  Custom forest.Interceptor
   job          Typed queue job payload & handler
   workflow     Durable workflow definition`,
-		Args: cobra.ExactArgs(2),
-		RunE: func(_ *cobra.Command, args []string) error {
+		Example: "  forest generate resource Order --tenant --pagination --validation --tests --dry-run",
+		Args:    cobra.ExactArgs(2),
+		RunE: func(cmd *cobra.Command, args []string) error {
+			cmd.SilenceUsage, cmd.SilenceErrors = true, true
 			kind := strings.ToLower(args[0])
 			name := args[1]
-			files, err := generateResource(dir, kind, name)
+			if err := options.validate(kind); err != nil {
+				return err
+			}
+			out := cmd.OutOrStdout()
+			if dryRun {
+				plan, err := previewGeneration(".", dir, kind, name, noRegister, options)
+				if err != nil {
+					return err
+				}
+				plan.print(out)
+				return nil
+			}
+			if kind == "command" {
+				files, err := commandFiles(name, os.ReadFile)
+				if err != nil {
+					return err
+				}
+				if err := writeNewFiles(".", files); err != nil {
+					return err
+				}
+				fmt.Fprintf(out, "  CREATE %s\n", commandFilename(name))
+				return nil
+			}
+			plan, err := generateResource(dir, kind, name, options)
 			if err != nil {
 				return err
 			}
-			for _, f := range files {
-				fmt.Printf("  CREATE %s\n", f)
+			plan.printFiles(out, "")
+			if !noRegister && registersModule(kind) {
+				pkg := strings.ToLower(sanitizeIdent(name))
+				if err := registerModule(dir, pkg); err != nil {
+					fmt.Fprintf(cmd.ErrOrStderr(), "  Register %s.Module() manually (%v)\n", pkg, err)
+				} else {
+					fmt.Fprintln(out, "  REGISTER main.go")
+				}
 			}
 			return nil
 		},
 	}
+	cmd.Flags().BoolVar(&options.Tenant, "tenant", false, "Resource only. Require verified tenant membership and isolate storage per tenant")
+	cmd.Flags().BoolVar(&options.Pagination, "pagination", false, "Resource only. Paginate the list endpoint with page and per_page")
+	cmd.Flags().BoolVar(&options.Validation, "validation", false, "Resource only. Require a nonblank name up to 120 characters")
+	cmd.Flags().BoolVar(&options.Tests, "tests", false, "Resource only. Add in-process regression tests for the selected features")
+	cmd.Flags().BoolVar(&dryRun, "dry-run", false, "Preview files and registration under this project without writing changes")
+	cmd.Flags().BoolVar(&noRegister, "no-register", false, "Generate a feature without editing main.go")
 	cmd.Flags().StringVarP(&dir, "dir", "d", "modules", "Target base directory")
 	return cmd
 }
@@ -131,7 +155,7 @@ Supported kinds:
 func newMCPCmd() *cobra.Command {
 	mcpCmd := &cobra.Command{
 		Use:   "mcp",
-		Short: "MCP server scaffolding utilities",
+		Short: "Connect an AI agent to the Forest CLI or scaffold a tool server",
 	}
 	var modName string
 	newCmd := &cobra.Command{
@@ -154,221 +178,103 @@ func newMCPCmd() *cobra.Command {
 		},
 	}
 	newCmd.Flags().StringVar(&modName, "name", "", "Project / module name")
-	mcpCmd.AddCommand(newCmd)
+	mcpCmd.AddCommand(newCmd, newMCPServeCmd())
 	return mcpCmd
 }
 
-func scaffoldApp(dir, modulePath string) error {
-	files := map[string]string{
-		"go.mod": fmt.Sprintf(`module %s
-
-go 1.26.0
-
-require github.com/nuulabhq/goforest v0.1.0
-`, modulePath),
-		".env.example": `PORT=8080
-APP_ENV=development
-JWT_SECRET=change-me-to-a-long-random-secret
-`,
-		"main.go": fmt.Sprintf(`package main
-
-import (
-	"log"
-	"os"
-
-	"github.com/nuulabhq/goforest"
-	"github.com/nuulabhq/goforest/cache"
-	"github.com/nuulabhq/goforest/events"
-	"github.com/nuulabhq/goforest/metrics"
-	"github.com/nuulabhq/goforest/queue"
-	"github.com/nuulabhq/goforest/trace"
-	"github.com/nuulabhq/goforest/workflow"
-
-	"%s/modules/greeting"
-)
-
-func main() {
-	app := forest.New([]*forest.Module{
-		events.Module(),
-		cache.Module(nil),
-		trace.Module(),
-		metrics.Module(nil),
-		queue.Module(nil),
-		workflow.Module(nil),
-		greeting.Module(),
-	},
-		forest.WithName(%q),
-		forest.WithGlobalPrefix("/api"),
-		forest.WithOpenAPI(forest.OpenAPIConfig{
-			Title:       %q + " API",
-			Description: "Built with Forest — the modular pure-Go framework.",
-		}),
-	)
-
-	app.Use(
-		forest.Recover(app.Logger()),
-		forest.RequestID(),
-		forest.SecurityHeaders(),
-		forest.CORS(forest.DefaultCORSConfig()),
-		forest.Logger(app.Logger()),
-	)
-	app.UseInterceptors(trace.Interceptor())
-
-	addr := ":8080"
-	if p := os.Getenv("PORT"); p != "" {
-		addr = ":" + p
-	}
-	if err := app.Listen(addr); err != nil {
-		log.Fatal(err)
-	}
-}
-`, modulePath, filepath.Base(dir), toPascal(filepath.Base(dir))),
-		"modules/greeting/greeting.go": `package greeting
-
-import (
-	"github.com/nuulabhq/goforest"
-)
-
-type GreetReq struct {
-	Name string ` + "`path:\"name\" validate:\"required,min=2\"`" + `
+type resourceFiles struct {
+	dir   string
+	plan  generationPlan
+	files map[string]string
 }
 
-type GreetRes struct {
-	Message string ` + "`json:\"message\"`" + `
+func registersModule(kind string) bool {
+	return kind == "module" || kind == "mod" || kind == "resource"
 }
 
-type Service struct{}
-
-func NewService() *Service { return &Service{} }
-
-func (s *Service) Hello(name string) string {
-	return "Timber, " + name + "! Welcome to Forest."
-}
-
-type Controller struct {
-	svc *Service
-}
-
-func NewController(svc *Service) *Controller { return &Controller{svc: svc} }
-
-func (c *Controller) Prefix() string { return "/greetings" }
-
-func (c *Controller) Routes(r *forest.Router) {
-	r.GET("/:name", forest.Handle(func(_ *forest.Ctx, req GreetReq) (GreetRes, error) {
-		return GreetRes{Message: c.svc.Hello(req.Name)}, nil
-	})).Summary("Say hello from Forest")
-}
-
-func Module() *forest.Module {
-	return forest.NewModule("greeting").
-		Providers(forest.Provider(NewService)).
-		Controllers(NewController)
-}
-`,
-	}
-
-	for rel, content := range files {
-		full := filepath.Join(dir, rel)
-		if err := os.MkdirAll(filepath.Dir(full), 0o755); err != nil {
-			return err
+func generateResource(baseDir, kind, rawName string, options resourceOptions) (generationPlan, error) {
+	if kind == "resource" && filepath.IsAbs(baseDir) {
+		cwd, err := os.Getwd()
+		if err != nil {
+			return generationPlan{}, err
 		}
-		if err := os.WriteFile(full, []byte(content), 0o644); err != nil {
-			return err
+		baseDir, err = filepath.Rel(cwd, baseDir)
+		if err != nil {
+			return generationPlan{}, err
 		}
 	}
-	return nil
+	var project *os.Root
+	if filepath.IsLocal(baseDir) {
+		root, err := os.OpenRoot(".")
+		if err != nil {
+			return generationPlan{}, err
+		}
+		defer root.Close()
+		if err := checkGeneratorPaths(root, baseDir, rawName); err != nil {
+			return generationPlan{}, err
+		}
+		project = root
+	}
+	resource, err := renderResource(baseDir, kind, rawName, project, options)
+	if err != nil {
+		return generationPlan{}, err
+	}
+	if err := writeNewFiles(resource.dir, resource.files); err != nil {
+		return generationPlan{}, err
+	}
+	return resource.plan, nil
 }
 
-func generateResource(baseDir, kind, rawName string) ([]string, error) {
+func renderResource(baseDir, kind, rawName string, project *os.Root, options resourceOptions) (*resourceFiles, error) {
 	pkg := strings.ToLower(sanitizeIdent(rawName))
 	pascal := toPascal(rawName)
 	targetDir := filepath.Join(baseDir, pkg)
-	if err := os.MkdirAll(targetDir, 0o755); err != nil {
-		return nil, err
+	if !token.IsIdentifier(pkg) || pkg == "main" || !token.IsIdentifier(pascal) || strings.IndexFunc(rawName, unicode.IsLetter) == -1 {
+		return nil, fmt.Errorf("choose a resource name that forms a Go package identifier")
 	}
-
-	write := func(filename, content string) (string, error) {
-		p := filepath.Join(targetDir, filename)
-		if err := os.WriteFile(p, []byte(content), 0o644); err != nil {
-			return "", err
-		}
-		return p, nil
+	files := map[string]string{}
+	plan := generationPlan{Registration: "none"}
+	add := func(kind string, render func(string, string) string) {
+		filename := pkg + "_" + kind + ".go"
+		plan.Files = append(plan.Files, filepath.Join(targetDir, filename))
+		files[filename] = render(pkg, pascal)
 	}
-
-	var created []string
 	switch kind {
-	case "module", "mod":
-		f1, err := write(pkg+"_service.go", serviceTemplate(pkg, pascal))
+	case "resource":
+		return renderCRUD(project, targetDir, pkg, pascal, options)
+	case "module", "mod", "controller", "co", "service", "s":
+		reuse, err := existingService(project, targetDir, pkg, pascal, kind)
 		if err != nil {
 			return nil, err
 		}
-		f2, err := write(pkg+"_controller.go", controllerTemplate(pkg, pascal))
-		if err != nil {
-			return nil, err
+		plan.ReusedService = reuse
+		if reuse == "" {
+			add("service", serviceTemplate)
 		}
-		f3, err := write(pkg+"_module.go", moduleTemplate(pkg, pascal))
-		if err != nil {
-			return nil, err
+		if kind != "service" && kind != "s" {
+			add("controller", controllerTemplate)
 		}
-		created = append(created, f1, f2, f3)
-	case "controller", "co":
-		f, err := write(pkg+"_controller.go", controllerTemplate(pkg, pascal))
-		if err != nil {
-			return nil, err
+		if kind == "module" || kind == "mod" {
+			add("module", moduleTemplate)
 		}
-		created = append(created, f)
-	case "service", "s":
-		f, err := write(pkg+"_service.go", serviceTemplate(pkg, pascal))
-		if err != nil {
-			return nil, err
-		}
-		created = append(created, f)
-	case "guard", "gu":
-		f, err := write(pkg+"_guard.go", guardTemplate(pkg, pascal))
-		if err != nil {
-			return nil, err
-		}
-		created = append(created, f)
-	case "interceptor", "in":
-		f, err := write(pkg+"_interceptor.go", interceptorTemplate(pkg, pascal))
-		if err != nil {
-			return nil, err
-		}
-		created = append(created, f)
-	case "job":
-		f, err := write(pkg+"_job.go", jobTemplate(pkg, pascal))
-		if err != nil {
-			return nil, err
-		}
-		created = append(created, f)
-	case "workflow", "wf":
-		f, err := write(pkg+"_workflow.go", workflowTemplate(pkg, pascal))
-		if err != nil {
-			return nil, err
-		}
-		created = append(created, f)
 	case "entity", "model":
-		f, err := write(pkg+"_entity.go", entityTemplate(pkg, pascal))
-		if err != nil {
-			return nil, err
-		}
-		created = append(created, f)
+		add("entity", entityTemplate)
 	case "resolver", "gql":
-		f, err := write(pkg+"_resolver.go", resolverTemplate(pkg, pascal))
-		if err != nil {
-			return nil, err
-		}
-		created = append(created, f)
+		add("resolver", resolverTemplate)
 	case "microservice", "ms", "rpc":
-		f, err := write(pkg+"_microservice.go", microserviceTemplate(pkg, pascal))
-		if err != nil {
-			return nil, err
-		}
-		created = append(created, f)
+		add("microservice", microserviceTemplate)
+	case "guard", "gu":
+		add("guard", guardTemplate)
+	case "interceptor", "in":
+		add("interceptor", interceptorTemplate)
+	case "job":
+		add("job", jobTemplate)
+	case "workflow", "wf":
+		add("workflow", workflowTemplate)
 	default:
-		return nil, fmt.Errorf("unknown generator kind %q (expected module, controller, service, entity, resolver, microservice, guard, interceptor, job, workflow)", kind)
+		return nil, fmt.Errorf("unknown generator %q, see forest generate --help", kind)
 	}
-	return created, nil
+	return &resourceFiles{dir: targetDir, plan: plan, files: files}, nil
 }
 
 func serviceTemplate(pkg, pascal string) string {
@@ -492,10 +398,11 @@ import (
 
 func New%sWorkflow() *workflow.Workflow {
 	return workflow.New(%q).
-		Step("start", func(ctx context.Context, state *workflow.State) error {
+		Step("start", func(ctx context.Context, state *workflow.State) (any, error) {
 			state.Set("status", "started")
-			return nil
+			return nil, nil
 		}).
+		Then().
 		Build()
 }
 `, pkg, pascal, pkg)

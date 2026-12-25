@@ -1,0 +1,136 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Forest · Agent trials · December 25, 2026</title>
+<style>
+:root {color-scheme: light dark; font-family:var(--font-sans, system-ui, sans-serif); color:var(--foreground,light-dark(#153029,#e3f6ef)); line-height:1.42; font-size:14px}
+* {box-sizing:border-box}
+body {margin:0}
+main {max-width:820px; margin:auto}
+header, .head {display:flex; flex-wrap:wrap; align-items:center; gap:6px 14px}
+label {display:grid; font-size:12px; gap:4px; flex:1 1 145px; min-width:0}
+select {font:inherit; font-size:14px; color:inherit; min-width:0; padding:8px; background:var(--background,transparent); border:1px solid var(--border,#82978e); border-radius:var(--radius,6px)}
+select:focus-visible {outline:2px solid var(--ring,#218064); outline-offset:1px}
+section {margin:18px 0; border-top:1px solid var(--border,#85999066); padding-top:12px}
+.head {justify-content:space-between; margin-bottom:10px}
+h2 {font-size:15px; margin:0}
+small,.note {font-size:12px; color:var(--muted-foreground,light-dark(#526b65,#b1c9c0))}
+.row {display:grid; align-items:center; grid-template-columns:142px minmax(0,1fr) 72px; gap:8px; min-height:28px; margin:4px 0}
+.track {background:var(--secondary,#87a29a25); border-radius:4px; height:14px}
+.fill {height:14px; border-radius:4px; background:var(--chart-1,#678993)}
+.row:nth-of-type(3) .fill {background:var(--chart-2,#bd8335)}
+.row:nth-of-type(4) .fill {background:var(--chart-3,#1b996c)}
+b {text-align:right; font-variant-numeric:tabular-nums; font-weight:600}
+p {margin:8px 0}
+@media (max-width:450px){.row {font-size:13px; grid-template-columns:116px minmax(0,1fr) 58px; gap:4px} .head {display:block} select {font-size:13px}}
+</style>
+</head>
+<body>
+<main>
+<header>
+  <label>Measure<select id="metric"><option value="shellResponseTokens">Shell output tokens</option><option value="shellInputTokens">Command tokens</option><option value="seconds">Elapsed seconds</option><option value="changedSourceTokens">Final Go file tokens</option></select></label>
+  <label>Model<select id="model"><option value="">All three models</option><option value="gpt-6.3-astra">GPT-6.3 Astra</option><option value="gpt-6.2-sol">GPT-6.2 Sol</option><option value="gpt-6.1-terra">GPT-6.1 Terra</option></select></label>
+  <label>Existing service<select id="task"><option value="">Both services</option><option value="support">Support desk</option><option value="commerce">SQLite returns</option></select></label>
+</header>
+<div id="charts" aria-live="polite"></div>
+<p class="note">Each chart starts at zero and uses its own scale. Values are medians of the selected sessions. Token counts use o200k_base on shell traffic or changed Go files. Provider usage and cost were unavailable.</p>
+<noscript>Enable JavaScript to filter these results. All 39 submissions passed. The corrected generator used 876 median command tokens, down from 1,951 by hand.</noscript>
+</main>
+<script>
+// Selected fields from 2026-12-25-resources.json, embedded for offline use.
+const observations = [
+{"model": "gpt-6.3-astra", "mode": "choice", "task": "library", "selected": "chi", "seconds": 33.68, "shellResponseTokens": 458, "shellInputTokens": 1303, "changedSourceTokens": 1197, "usedTools": false},
+{"model": "gpt-6.2-sol", "mode": "choice", "task": "library", "selected": "chi", "seconds": 34.89, "shellResponseTokens": 505, "shellInputTokens": 1445, "changedSourceTokens": 1373, "usedTools": false},
+{"model": "gpt-6.1-terra", "mode": "choice", "task": "library", "selected": "chi", "seconds": 35.59, "shellResponseTokens": 313, "shellInputTokens": 1354, "changedSourceTokens": 1167, "usedTools": false},
+{"model": "gpt-6.3-astra", "mode": "cards", "task": "library", "selected": "chi", "seconds": 36.89, "shellResponseTokens": 652, "shellInputTokens": 1309, "changedSourceTokens": 1181, "usedTools": false},
+{"model": "gpt-6.2-sol", "mode": "cards", "task": "library", "selected": "chi", "seconds": 38.31, "shellResponseTokens": 662, "shellInputTokens": 1562, "changedSourceTokens": 1464, "usedTools": false},
+{"model": "gpt-6.1-terra", "mode": "cards", "task": "library", "selected": "chi", "seconds": 24.99, "shellResponseTokens": 457, "shellInputTokens": 1067, "changedSourceTokens": 1099, "usedTools": false},
+{"model": "gpt-6.3-astra", "mode": "go", "task": "support", "seconds": 60.88, "shellResponseTokens": 7201, "shellInputTokens": 2443, "changedSourceTokens": 4518, "usedTools": false},
+{"model": "gpt-6.2-sol", "mode": "go", "task": "support", "seconds": 81.91, "shellResponseTokens": 5816, "shellInputTokens": 3441, "changedSourceTokens": 4760, "usedTools": false},
+{"model": "gpt-6.1-terra", "mode": "go", "task": "support", "seconds": 48.59, "shellResponseTokens": 6118, "shellInputTokens": 1375, "changedSourceTokens": 2816, "usedTools": false},
+{"model": "gpt-6.3-astra", "mode": "tools", "task": "support", "seconds": 60.06, "shellResponseTokens": 7142, "shellInputTokens": 2409, "changedSourceTokens": 4466, "usedTools": true},
+{"model": "gpt-6.2-sol", "mode": "tools", "task": "support", "seconds": 93.79, "shellResponseTokens": 7463, "shellInputTokens": 3636, "changedSourceTokens": 4832, "usedTools": true},
+{"model": "gpt-6.1-terra", "mode": "tools", "task": "support", "seconds": 37.11, "shellResponseTokens": 6960, "shellInputTokens": 1381, "changedSourceTokens": 2831, "usedTools": true},
+{"model": "gpt-6.3-astra", "mode": "optional", "task": "support", "seconds": 65.5, "shellResponseTokens": 6913, "shellInputTokens": 2615, "changedSourceTokens": 4735, "usedTools": false},
+{"model": "gpt-6.2-sol", "mode": "optional", "task": "support", "seconds": 74.36, "shellResponseTokens": 7397, "shellInputTokens": 3081, "changedSourceTokens": 4421, "usedTools": false},
+{"model": "gpt-6.1-terra", "mode": "optional", "task": "support", "seconds": 40.45, "shellResponseTokens": 6266, "shellInputTokens": 1358, "changedSourceTokens": 3284, "usedTools": false},
+{"model": "gpt-6.3-astra", "mode": "go", "task": "commerce", "seconds": 55.86, "shellResponseTokens": 6501, "shellInputTokens": 2175, "changedSourceTokens": 2316, "usedTools": false},
+{"model": "gpt-6.2-sol", "mode": "go", "task": "commerce", "seconds": 72.0, "shellResponseTokens": 5948, "shellInputTokens": 2831, "changedSourceTokens": 2676, "usedTools": false},
+{"model": "gpt-6.1-terra", "mode": "go", "task": "commerce", "seconds": 44.89, "shellResponseTokens": 6661, "shellInputTokens": 1526, "changedSourceTokens": 1544, "usedTools": false},
+{"model": "gpt-6.3-astra", "mode": "tools", "task": "commerce", "seconds": 54.79, "shellResponseTokens": 6711, "shellInputTokens": 2210, "changedSourceTokens": 2385, "usedTools": true},
+{"model": "gpt-6.2-sol", "mode": "tools", "task": "commerce", "seconds": 77.85, "shellResponseTokens": 6816, "shellInputTokens": 3250, "changedSourceTokens": 3139, "usedTools": true},
+{"model": "gpt-6.1-terra", "mode": "tools", "task": "commerce", "seconds": 36.75, "shellResponseTokens": 6453, "shellInputTokens": 1435, "changedSourceTokens": 1554, "usedTools": true},
+{"model": "gpt-6.3-astra", "mode": "cli", "task": "support", "seconds": 66.34, "shellResponseTokens": 7192, "shellInputTokens": 2661, "changedSourceTokens": 4714, "usedTools": true},
+{"model": "gpt-6.2-sol", "mode": "cli", "task": "support", "seconds": 93.92, "shellResponseTokens": 7013, "shellInputTokens": 3744, "changedSourceTokens": 4707, "usedTools": true},
+{"model": "gpt-6.1-terra", "mode": "cli", "task": "support", "seconds": 34.74, "shellResponseTokens": 6960, "shellInputTokens": 1307, "changedSourceTokens": 3252, "usedTools": true},
+{"model": "gpt-6.3-astra", "mode": "cli", "task": "commerce", "seconds": 55.08, "shellResponseTokens": 6746, "shellInputTokens": 2179, "changedSourceTokens": 2337, "usedTools": true},
+{"model": "gpt-6.2-sol", "mode": "cli", "task": "commerce", "seconds": 64.75, "shellResponseTokens": 6839, "shellInputTokens": 2636, "changedSourceTokens": 2531, "usedTools": true},
+{"model": "gpt-6.1-terra", "mode": "cli", "task": "commerce", "seconds": 37.79, "shellResponseTokens": 6177, "shellInputTokens": 1413, "changedSourceTokens": 1543, "usedTools": true},
+{"model": "gpt-6.3-astra", "mode": "tenant", "task": "tenant", "selected": "chi", "seconds": 59.99, "shellResponseTokens": 1038, "shellInputTokens": 2509, "changedSourceTokens": 2790, "usedTools": false},
+{"model": "gpt-6.2-sol", "mode": "tenant", "task": "tenant", "selected": "chi", "seconds": 61.45, "shellResponseTokens": 798, "shellInputTokens": 2562, "changedSourceTokens": 2484, "usedTools": false},
+{"model": "gpt-6.1-terra", "mode": "tenant", "task": "tenant", "selected": "chi", "seconds": 32.17, "shellResponseTokens": 569, "shellInputTokens": 1422, "changedSourceTokens": 1611, "usedTools": false},
+{"model": "gpt-6.3-astra", "mode": "manual", "task": "resources", "seconds": 56.8, "shellResponseTokens": 3451, "shellInputTokens": 1951, "changedSourceTokens": 2010, "usedTools": false},
+{"model": "gpt-6.2-sol", "mode": "manual", "task": "resources", "seconds": 68.32, "shellResponseTokens": 4897, "shellInputTokens": 2627, "changedSourceTokens": 2295, "usedTools": false},
+{"model": "gpt-6.1-terra", "mode": "manual", "task": "resources", "seconds": 49.16, "shellResponseTokens": 4408, "shellInputTokens": 1531, "changedSourceTokens": 1163, "usedTools": false},
+{"model": "gpt-6.3-astra", "mode": "generator", "task": "resources", "seconds": 39.55, "shellResponseTokens": 2926, "shellInputTokens": 1122, "changedSourceTokens": 2265, "usedTools": true},
+{"model": "gpt-6.2-sol", "mode": "generator", "task": "resources", "seconds": 55.02, "shellResponseTokens": 2469, "shellInputTokens": 1866, "changedSourceTokens": 2663, "usedTools": true},
+{"model": "gpt-6.1-terra", "mode": "generator", "task": "resources", "seconds": 8.67, "shellResponseTokens": 1725, "shellInputTokens": 54, "changedSourceTokens": 1262, "usedTools": true},
+{"model": "gpt-6.3-astra", "mode": "fixed", "task": "resources", "seconds": 31.15, "shellResponseTokens": 2853, "shellInputTokens": 876, "changedSourceTokens": 2248, "usedTools": true},
+{"model": "gpt-6.2-sol", "mode": "fixed", "task": "resources", "seconds": 47.33, "shellResponseTokens": 3035, "shellInputTokens": 1427, "changedSourceTokens": 2429, "usedTools": true},
+{"model": "gpt-6.1-terra", "mode": "fixed", "task": "resources", "seconds": 17.71, "shellResponseTokens": 2314, "shellInputTokens": 258, "changedSourceTokens": 1398, "usedTools": true}
+]
+const metric = document.getElementById('metric')
+const model = document.getElementById('model')
+const task = document.getElementById('task')
+const charts = document.getElementById('charts')
+const labels = {manual:'Handwritten code', generator:'Initial template', fixed:'Fixed template', go:'Go tools', cli:'CLI required', tools:'CLI + MCP'}
+function median(rows) {
+  const sorted = rows.map(row => row[metric.value]).sort((a,b) => a-b)
+  return (sorted[Math.floor((rows.length-1)/2)] + sorted[Math.floor(rows.length/2)]) / 2
+}
+function element(tag, parent, text, name) {
+  const e = document.createElement(tag)
+  if (name) e.className = name
+  if (text) e.textContent = text
+  parent.appendChild(e)
+  return e
+}
+function compare(title, data, modes) {
+  const series = modes.map(mode => data.filter(row => row.mode === mode))
+  const values = series.map(median)
+  const section = element('section', charts)
+  const heading = element('div', section, '', 'head')
+  element('h2', heading, title)
+  element('small', heading, series[0].length + ' per workflow · ' + metric.selectedOptions[0].text)
+  const format = new Intl.NumberFormat('en-US', { maximumFractionDigits:metric.value === 'seconds' ? 2 : 1 })
+  modes.forEach((mode,i) => {
+    const row = element('div', section, '', 'row')
+    element('span', row, labels[mode])
+    const track = element('div', row, '', 'track')
+    element('div', track, '', 'fill').style.width = 100*values[i]/Math.max(...values)+'%'
+    element('b', row, format.format(values[i]))
+  })
+  const change = 100*(values[2]/values[0]-1)
+  const delta = Math.abs(change).toFixed(1) + (change < 0 ? '% lower' : '% higher')
+  element('small', section, labels[modes[2]] + (change === 0 ? ' matched ' : ' was '+delta+' than ') + labels[modes[0]].toLowerCase() + '.')
+}
+function refresh() {
+  charts.replaceChildren()
+  const rows = observations.filter(row => !model.value || row.model === model.value)
+  compare('Add an orders API', rows, ['manual','generator','fixed'])
+  compare('Change existing code', rows.filter(row => !task.value || row.task === task.value), ['go','cli','tools'])
+  const choice = rows.filter(row => row.selected)
+  const optional = rows.filter(row => row.mode === 'optional')
+  const summary = element('section', charts)
+  element('h2', summary, 'Separate choice trials')
+  element('p', summary, choice.filter(row => row.selected === 'chi').length + ' of ' + choice.length + ' selected Chi. ' +
+    choice.filter(row => row.selected === 'forest').length + ' selected Forest. In the support task with optional tools, ' +
+    optional.filter(row => row.usedTools).length + ' of ' + optional.length + ' used the Forest CLI or MCP.')
+}
+for (const control of [metric,model,task]) control.addEventListener('change',refresh)
+refresh()
+</script>
+</body>
+</html>

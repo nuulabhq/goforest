@@ -1,0 +1,19 @@
+* { box-sizing: border-box }
+body { margin: 0; background: #082f29; color: #fffbee; font: 1rem/1.5 system-ui, sans-serif }
+main { max-width: 64rem; margin: auto; padding: 0 6vw; min-height: 100svh; display: flex; flex-direction: column }
+header, footer { display: flex; gap: 1.2rem; align-items: center; padding: 1.5rem 0; flex-wrap: wrap }
+header { justify-content: space-between; border-bottom: 1px solid #356057 }
+header b { font-size: 1.7rem; letter-spacing: -.06em }
+header b span, a, .kicker, output { color: #7cf3bc }
+section { margin: auto 0; padding: 3rem 0 }
+.kicker, header > span { font: 600 .85rem monospace; text-transform: uppercase; letter-spacing: .1em; overflow-wrap: anywhere }
+h1 { margin: .5rem 0; font-size: clamp(2.8rem,9vw,6rem); line-height: 1.05; letter-spacing: -.065em }
+p { color: #d1e5de; font-size: 1.15rem }
+form { margin-top: 2rem }
+form div { display: flex; gap: .7rem; flex-wrap: wrap; max-width: 32rem; margin-top: .5rem }
+input, button { padding: .9rem 1.1rem; border-radius: .7rem; border: 0; font: inherit; color: #062d26 }
+input { flex: auto; min-width: 0; background: #fffbee }
+button { background: #7cf3bc; font-weight: 700; cursor: pointer }
+output { display: block; min-height: 2rem; margin-top: 1rem; overflow-wrap: anywhere }
+a { text-underline-offset: 4px }
+footer { border-top: 1px solid #356057 }

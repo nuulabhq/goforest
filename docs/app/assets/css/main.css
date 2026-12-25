@@ -7,25 +7,25 @@
 
 :root {
   /* Sunlit Storybook Forest (Light Mode) */
-  --bg: #f6faf6;
-  --bg-elevated: #ffffff;
-  --bg-subtle: #eaf4ed;
+  --bg: #fbf9f0;
+  --bg-elevated: #fffef8;
+  --bg-subtle: #edf1e5;
   --bg-code: #0b1c15;
   --border: rgba(16, 120, 80, 0.18);
   --border-strong: rgba(16, 120, 80, 0.34);
   --text: #0b241b;
   --text-muted: #426356;
-  --accent: #059669;
-  --accent-bright: #10b981;
+  --accent: #13704d;
+  --accent-bright: #086949;
   --accent-soft: rgba(16, 185, 129, 0.13);
-  --gold: #d97706;
+  --gold: #976013;
   --gold-soft: rgba(217, 119, 6, 0.12);
   --water: #0284c7;
   --glow: rgba(16, 185, 129, 0.22);
 }
 
 html.dark {
-  /* Firefly Midnight Forest (Dark Mode - Default) */
+  /* Firefly Midnight Forest */
   --bg: #06130e;
   --bg-elevated: #0b1e16;
   --bg-subtle: #112a1f;
@@ -34,7 +34,7 @@ html.dark {
   --border-strong: rgba(52, 211, 153, 0.36);
   --text: #ecfdf5;
   --text-muted: #93bba9;
-  --accent: #10b981;
+  --accent: #0a7957;
   --accent-bright: #34d399;
   --accent-soft: rgba(16, 185, 129, 0.14);
   --gold: #fbbf24;
@@ -46,7 +46,12 @@ html.dark {
 html {
   background-color: var(--bg);
   color: var(--text);
-  scroll-behavior: smooth;
+}
+
+/* During hydration the router positions a bookmarked heading. A simultaneous
+   native smooth scroll can overshoot it on long pages. */
+@media (prefers-reduced-motion: no-preference) {
+  html:focus-within { scroll-behavior: smooth }
 }
 
 body {
@@ -73,6 +78,7 @@ body {
 
 /* Prose typography for Markdown documentation */
 .forest-prose {
+  overflow-wrap: anywhere;
   color: var(--text);
   line-height: 1.75;
   font-size: 0.975rem;
@@ -94,7 +100,6 @@ body {
   margin-bottom: 0.85rem;
   padding-bottom: 0.45rem;
   border-bottom: 1px solid var(--border);
-  scroll-margin-top: 5.5rem;
 }
 
 .forest-prose h3 {
@@ -102,7 +107,15 @@ body {
   font-weight: 700;
   margin-top: 1.75rem;
   margin-bottom: 0.6rem;
-  scroll-margin-top: 5.5rem;
+}
+
+.forest-prose .legacy-anchor { display: block }
+.forest-prose :is(h2, h3, .legacy-anchor), #guide-start {
+  scroll-margin-top: 8rem;
+}
+
+@media (min-width: 64rem) {
+  .forest-prose :is(h2, h3, .legacy-anchor), #guide-start { scroll-margin-top: 5.5rem }
 }
 
 .forest-prose p {
@@ -151,6 +164,7 @@ body {
 }
 
 .forest-prose :not(pre) > code {
+  overflow-wrap: anywhere;
   font-family: var(--font-mono);
   font-size: 0.84em;
   padding: 0.16rem 0.42rem;
@@ -191,28 +205,111 @@ body {
   background: transparent !important;
 }
 
-.forest-prose table {
-  width: 100%;
-  border-collapse: collapse;
+.forest-prose .table-frame {
+  container: docs-table / inline-size;
   margin: 1.25rem 0;
-  font-size: 0.88rem;
+}
+
+/* Keep native column sizing. Only the table viewport can scroll, so an
+   unusually long identifier can't push the page or the TOC off screen. */
+.table-scroll {
+  overflow-x: auto;
+  overscroll-behavior-x: contain;
+  scroll-margin-top: 8rem;
+  scrollbar-color: var(--border-strong) transparent;
+  background: var(--bg-elevated);
   border-radius: 0.75rem;
-  overflow: hidden;
   border: 1px solid var(--border);
 }
 
+.table-scroll:focus-visible {
+  outline: 2px solid var(--accent-bright);
+  outline-offset: 2px;
+}
+
+.forest-prose table {
+  width: 100%;
+  border-collapse: collapse;
+  overflow-wrap: normal;
+  word-break: normal;
+  font-size: 0.9rem;
+  line-height: 1.55;
+}
+
+.forest-prose :is(th, td) {
+  text-align: start;
+  padding: 0.8rem clamp(0.5rem, 1.4cqi, 0.9rem);
+  vertical-align: top;
+}
+
 .forest-prose th {
-  text-align: left;
-  padding: 0.65rem 0.85rem;
   background: var(--bg-subtle);
   font-weight: 700;
-  border-bottom: 1px solid var(--border);
+  vertical-align: middle;
+  text-wrap: balance;
 }
 
 .forest-prose td {
-  padding: 0.6rem 0.85rem;
-  border-bottom: 1px solid var(--border);
-  vertical-align: top;
+  border-top: 1px solid var(--border);
+}
+
+.forest-prose table code {
+  padding: 0;
+  border: 0;
+  background: none;
+  font-size: 0.92em;
+}
+.forest-prose th code { color: inherit }
+.forest-prose tbody tr:hover { background: var(--accent-soft) }
+.cell-label { display: none }
+
+/* Respond to the article width, which also changes when sidebars appear. */
+@container docs-table (width < 38rem) {
+  .table-scroll {
+    background: none;
+    border: 0;
+  }
+  .forest-prose table, .forest-prose tbody, .forest-prose tr, .forest-prose td {
+    display: block;
+  }
+  .forest-prose thead {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+  .forest-prose tbody tr, .forest-prose tbody tr:hover {
+    background: var(--bg-elevated);
+    border-radius: 0.9rem;
+    border: 1px solid var(--border);
+    overflow: hidden;
+  }
+  .forest-prose tr + tr { margin-top: 0.85rem }
+  .forest-prose td {
+    overflow-wrap: anywhere;
+    padding: 0.55rem 1rem 0.7rem;
+    font-size: 0.94rem;
+  }
+  .forest-prose td:first-child {
+    background: var(--bg-subtle);
+    border-top: 0;
+    font-weight: 700;
+  }
+  .forest-prose td code {
+    display: inline-block;
+    max-width: 100%;
+    vertical-align: top;
+    line-height: 1.68;
+  }
+  .cell-label {
+    display: block;
+    color: var(--text-muted);
+    font-size: 0.75rem;
+    font-weight: 650;
+    margin-bottom: 0.15rem;
+  }
 }
 
 .forest-prose hr {
@@ -227,4 +324,8 @@ mark.forest-mark {
   color: inherit;
   border-radius: 3px;
   padding: 0 2px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html { scroll-behavior: auto }
 }

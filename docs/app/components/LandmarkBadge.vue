@@ -1,9 +1,11 @@
 <script setup lang="ts">
+import type { GuideStop } from '~/lib/scenes'
 import type { LandmarkId } from '~/lib/three/park-map-scene'
 
 const props = withDefaults(
   defineProps<{
     landmark: LandmarkId | string
+    stop?: GuideStop
     size?: number
     showLabel?: boolean
   }>(),
@@ -22,6 +24,10 @@ const metaMap: Record<string, { label: string; code: string; ring: string; glow:
   bridge: { label: 'Timber Bridge', code: 'SAFE', ring: '#fbbf24', glow: 'rgba(251, 191, 36, 0.35)' },
   zipline: { label: 'Canopy Zipline', code: 'FAST', ring: '#4ade80', glow: 'rgba(74, 222, 128, 0.38)' },
   watchtower: { label: 'Watchtower', code: 'AI·OPS', ring: '#f59e0b', glow: 'rgba(245, 158, 11, 0.38)' },
+  'lab-orm': { label: 'Water wheel', code: 'ORM', ring: '#67e8f9', glow: 'rgba(34, 211, 238, 0.32)' },
+  'lab-resilience': { label: 'Railway signal', code: 'TRY', ring: '#6ee7b7', glow: 'rgba(52, 211, 153, 0.35)' },
+  'lab-ai': { label: 'Campfire', code: 'AI', ring: '#fdba74', glow: 'rgba(251, 146, 60, 0.4)' },
+  'lab-cli': { label: 'Woodworker’s bench', code: 'CLI', ring: '#fcd34d', glow: 'rgba(251, 191, 36, 0.35)' },
 }
 
 const defaultInfo = { label: 'Trailhead Cabin', code: 'CORE', ring: '#34d399', glow: 'rgba(16, 185, 129, 0.35)' }
@@ -39,7 +45,7 @@ const uid = useId()
       xmlns="http://www.w3.org/2000/svg"
       class="shrink-0 transition-transform duration-300"
       :style="{ filter: `drop-shadow(0 4px 10px ${info.glow})` }"
-      :aria-label="info.label"
+      :aria-label="stop?.label ?? info.label"
     >
       <defs>
         <!-- National Park Arrowhead / Ranger Shield Path -->
@@ -82,8 +88,9 @@ const uid = useId()
           <circle cx="46" cy="16" r="7.5" fill="#fde047" opacity="0.28" />
         </template>
 
+        <GuideMotif v-if="stop" :scene="stop.scene" />
         <!-- 1. TRAILHEAD CABIN (Core, DI, Modules) -->
-        <template v-if="landmark === 'cabin'">
+        <template v-else-if="landmark === 'cabin'">
           <path d="M8 46 Q32 37 56 46 L56 64 L8 64 Z" fill="#14532d" />
           <!-- Pine silhouettes -->
           <path d="M16 44 L21 26 L26 44 Z" fill="#0f766e" />
@@ -150,6 +157,57 @@ const uid = useId()
           <path d="M33.5 26.8 L31.2 30 H33.2 L32.2 32.8 L35 29.3 H33 Z" fill="#fef08a" />
         </template>
 
+        <!-- Playground badges share the park shield and its day/night sky. -->
+        <template v-else-if="landmark === 'lab-orm'">
+          <path d="M8 28 Q23 39 56 27 V48 H8Z" :fill="isNight ? '#115e59' : '#40a394'" />
+          <path d="M8 39 Q32 44 56 37 V48 H8Z" fill="#0284c7" />
+          <g stroke="#713513" stroke-width="3" stroke-linejoin="round">
+            <path d="M31 20 V44 M19 32 H43 M22 23 L40 41 M22 41 L40 23" stroke-width="3.5" />
+            <circle cx="31" cy="32" r="12" stroke-width="6" />
+            <circle cx="31" cy="32" r="12" stroke="#f59e42" />
+            <circle cx="31" cy="32" r="3.6" fill="#ffdc84" stroke-width="2" />
+          </g>
+          <path d="M13 43 H21 M23 46 H34 M40 42 H49" stroke="#a5f3fc" stroke-width="2.2" stroke-linecap="round" />
+        </template>
+
+        <template v-else-if="landmark === 'lab-resilience'">
+          <path d="M7 43 L15 24 L21 38 L26 31 L40 42 L48 28 L57 43 V48 H7Z" :fill="isNight ? '#115e59' : '#15803d'" />
+          <path d="M53 37 Q42 37 25 48 H45 Q46 43 53 39" fill="#655348" stroke="#d6d3c8" stroke-width="2" />
+          <rect x="20" y="22" width="6" height="26" rx="2" fill="#fef3c7" stroke="#3a3431" stroke-width="2" />
+          <path d="M20 32 H26 V37 H20Z M20 42 H26 V48 H20Z" fill="#e23d32" />
+          <g transform="rotate(-17 23 28)">
+            <rect x="23" y="24" width="19" height="8" rx="1" fill="#ef4444" stroke="#522321" stroke-width="1.7" />
+            <path d="M33 24 H37 V32 H33Z" fill="#fff7ed" />
+          </g>
+          <circle cx="23" cy="28" r="7" fill="#142b31" stroke="#fbbf24" stroke-width="1.5" />
+          <circle cx="23" cy="28" r="4.2" :fill="isNight ? '#86ffad' : '#34d399'" />
+          <circle cx="21.5" cy="26.5" r="1.4" fill="#ecfdf5" />
+        </template>
+
+        <template v-else-if="landmark === 'lab-ai'">
+          <path d="M8 36 L16 22 L23 39 H41 L48 20 L56 36 V48 H8Z" :fill="isNight ? '#114039' : '#176446'" />
+          <circle cx="32" cy="35" r="17" fill="#ff952b" :opacity="isNight ? 0.38 : 0.16" />
+          <path d="M17 46 L46 40 M18 40 L47 46" stroke="#532b13" stroke-width="6" stroke-linecap="round" />
+          <path d="M18 40 L47 46" stroke="#d98541" stroke-width="3" stroke-linecap="round" />
+          <path d="M32 14 C35 24 20 26 22 36 C19 35 19 31 19 31 C16 47 45 47 44 33 Q44 28 40 24 L39 30 Q38 19 32 14Z" fill="#ff6028" stroke="#b93413" stroke-width="1.2" />
+          <path d="M32 25 C31 31 23 34 27 40 Q32 45 37 40 Q40 36 36 31 L35 35Z" fill="#ffed80" />
+          <path d="M23 21 L24 18 M39 20 L39 19" stroke="#f59e0b" stroke-width="2.4" stroke-linecap="round" />
+        </template>
+
+        <template v-else-if="landmark === 'lab-cli'">
+          <path d="M8 41 L16 30 L22 42 L42 38 L49 25 L57 41 V48 H8Z" :fill="isNight ? '#115e59' : '#15803d'" />
+          <g transform="rotate(31 32 26)" stroke="#522c1f" stroke-width="1.6" stroke-linejoin="round">
+            <rect x="29.5" y="22" width="5" height="20" rx="2" fill="#ce7034" />
+            <path d="M20 18 H33 Q42 18 45 26 L37 23 L35 26 H28 L26 24 L20 26Z" :fill="isNight ? '#cbd5e1' : '#70869b'" />
+            <path d="M22 20 H33" stroke="#e0f2fe" />
+          </g>
+          <path d="M21 40 L20 49 M43 40 L44 49" stroke="#713817" stroke-width="5" />
+          <rect x="14" y="36" width="36" height="6" rx="1.4" fill="#f6af4d" stroke="#713817" stroke-width="1.8" />
+          <path d="M16 37 H48" stroke="#fde68a" stroke-width="1.5" />
+          <rect x="37" y="34" width="8" height="10" rx="1.5" fill="#0f5d67" />
+          <circle cx="41" cy="39" r="2" fill="#bfdbfe" />
+        </template>
+
         <!-- 6. FIRE-LOOKOUT WATCHTOWER (Observability, AI & MCP) -->
         <template v-else>
           <path d="M8 46 Q32 40 56 46 L56 64 L8 64 Z" fill="#14532d" />
@@ -176,7 +234,7 @@ const uid = useId()
           letter-spacing="0.9"
           :fill="info.ring"
         >
-          {{ info.code }}
+          {{ stop?.code ?? info.code }}
         </text>
       </g>
 
@@ -192,7 +250,7 @@ const uid = useId()
     </svg>
 
     <span v-if="showLabel" class="font-semibold text-sm tracking-tight text-[var(--text)]">
-      {{ info.label }}
+      {{ stop?.label ?? info.label }}
     </span>
   </span>
 </template>

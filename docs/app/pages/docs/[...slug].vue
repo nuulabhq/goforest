@@ -1,9 +1,11 @@
 <script setup lang="ts">
+import { guideStop } from '~/lib/scenes'
 import { ArrowLeft, ArrowRight } from 'lucide-vue-next'
 import type { TocHeading } from '~/components/DocsToc.vue'
 import type { SidebarDocMeta } from '~/components/DocsSidebar.vue'
 
 interface DocResponse extends SidebarDocMeta {
+  revision: string
   html: string
   markdown: string
   headings: TocHeading[]
@@ -14,6 +16,7 @@ interface DocResponse extends SidebarDocMeta {
 definePageMeta({ layout: 'docs' })
 
 const route = useRoute()
+const { prefix, version } = useRelease()
 const { isNight } = useForestTheme()
 
 const slug = computed(() => {
@@ -21,7 +24,9 @@ const slug = computed(() => {
   return Array.isArray(param) ? param.join('/') : String(param || 'getting-started')
 })
 
-const { data: doc, error } = await useFetch<DocResponse>(() => `/api/docs/${slug.value}`)
+// Let readers finish the two introductory tutorials before their extensions.
+const tutorial = computed(() => ['getting-started', 'learn'].includes(slug.value))
+const { data: doc, error } = await useFetch<DocResponse>(() => `/api/docs/${slug.value}`, { query: { version } })
 
 if (error.value) {
   throw createError({ statusCode: 404, statusMessage: `Trail "${slug.value}" not found` })
@@ -84,58 +89,61 @@ watch([() => doc.value?.slug, isNight], () => nextTick(renderMermaidBlocks))
 </script>
 
 <template>
-  <div v-if="doc" class="grid grid-cols-1 gap-10 xl:grid-cols-[minmax(0,1fr)_230px]">
-    <!-- Main Article -->
-    <article class="min-w-0">
-      <TrailSignpost
-        :trail="doc.trail"
-        :landmark="doc.landmark"
-        :landmark-id="doc.landmarkId"
-        :section="doc.section"
-        :title="doc.title"
-        :description="doc.description"
-        :reading-minutes="doc.readingMinutes"
-      />
+  <div v-if="doc" class="contents">
+    <TrailSignpost
+      :trail="doc.trail"
+      :landmark="doc.landmark"
+      :landmark-id="doc.landmarkId"
+      :stop="guideStop(doc)"
+      :section="doc.section"
+      :title="doc.title"
+      :description="doc.description"
+      :reading-minutes="doc.readingMinutes"
+    />
 
-      <div ref="proseRef" class="forest-prose" @click="handleProseClick" v-html="doc.html" />
+    <div class="grid min-w-0 grid-cols-1 lg:grid-cols-[minmax(0,1fr)_clamp(12rem,17vw,14rem)] lg:gap-x-5 xl:gap-x-8">
+      <!-- Main Article -->
+      <article id="guide-start" tabindex="-1" class="min-w-0">
+        <ArchiveNotice />
+        <GuideChapters v-if="!tutorial" :key="doc.slug" :page="doc" />
+        <div ref="proseRef" class="forest-prose" @click="handleProseClick" v-html="doc.html" />
+        <GuideChapters v-if="tutorial" :key="doc.slug" :page="doc" />
 
-      <!-- Prev / Next Trail Cards -->
-      <div class="mt-12 grid gap-4 border-t border-[var(--border)] pt-8 sm:grid-cols-2">
-        <NuxtLink
-          v-if="doc.prev"
-          :to="`/docs/${doc.prev.slug}`"
-          class="group flex items-center gap-3 rounded-2xl border border-[var(--border)] bg-[var(--bg-elevated)] p-4 transition hover:border-[var(--accent-bright)]"
-        >
-          <ArrowLeft class="h-4 w-4 shrink-0 text-[var(--text-muted)] transition-transform group-hover:-translate-x-0.5 group-hover:text-[var(--accent-bright)]" />
-          <div class="min-w-0">
-            <div class="font-mono text-[10px] uppercase tracking-wider text-[var(--text-muted)]">
-              Previous · {{ doc.prev.trail }}
+        <!-- Prev / Next Trail Cards -->
+        <div class="mt-12 grid grid-cols-1 gap-4 border-t border-[var(--border)] pt-8 sm:grid-cols-2">
+          <NuxtLink
+            v-if="doc.prev"
+            :to="`${prefix}/docs/${doc.prev.slug}`"
+            class="group flex items-center gap-3 rounded-2xl border border-[var(--border)] bg-[var(--bg-elevated)] p-4 transition hover:border-[var(--accent-bright)]"
+          >
+            <ArrowLeft class="h-4 w-4 shrink-0 text-[var(--text-muted)] transition-transform group-hover:-translate-x-0.5 group-hover:text-[var(--accent-bright)]" />
+            <div class="min-w-0">
+              <div class="font-mono text-[10px] uppercase tracking-wider text-[var(--text-muted)]">
+                Previous · {{ doc.prev.trail }}
+              </div>
+              <div class="text-sm font-bold text-[var(--text)]">{{ doc.prev.shortTitle }}</div>
             </div>
-            <div class="truncate text-sm font-bold text-[var(--text)]">{{ doc.prev.shortTitle }}</div>
-          </div>
-        </NuxtLink>
-        <div v-else />
+          </NuxtLink>
+          <div v-else />
 
-        <NuxtLink
-          v-if="doc.next"
-          :to="`/docs/${doc.next.slug}`"
-          class="group flex items-center justify-end gap-3 rounded-2xl border border-[var(--border)] bg-[var(--bg-elevated)] p-4 text-right transition hover:border-[var(--accent-bright)]"
-        >
-          <div class="min-w-0">
-            <div class="font-mono text-[10px] uppercase tracking-wider text-[var(--text-muted)]">
-              Next · {{ doc.next.trail }}
+          <NuxtLink
+            v-if="doc.next"
+            :to="`${prefix}/docs/${doc.next.slug}`"
+            class="group flex items-center justify-end gap-3 rounded-2xl border border-[var(--border)] bg-[var(--bg-elevated)] p-4 text-right transition hover:border-[var(--accent-bright)]"
+          >
+            <div class="min-w-0">
+              <div class="font-mono text-[10px] uppercase tracking-wider text-[var(--text-muted)]">
+                Next · {{ doc.next.trail }}
+              </div>
+              <div class="text-sm font-bold text-[var(--text)]">{{ doc.next.shortTitle }}</div>
             </div>
-            <div class="truncate text-sm font-bold text-[var(--text)]">{{ doc.next.shortTitle }}</div>
-          </div>
-          <ArrowRight class="h-4 w-4 shrink-0 text-[var(--text-muted)] transition-transform group-hover:translate-x-0.5 group-hover:text-[var(--accent-bright)]" />
-        </NuxtLink>
-      </div>
-    </article>
+            <ArrowRight class="h-4 w-4 shrink-0 text-[var(--text-muted)] transition-transform group-hover:translate-x-0.5 group-hover:text-[var(--accent-bright)]" />
+          </NuxtLink>
+        </div>
+      </article>
 
-    <!-- Right-side Scroll-Spy TOC -->
-    <div class="hidden xl:block">
-      <div class="sticky top-24 max-h-[calc(100vh-7rem)] overflow-y-auto">
-        <DocsToc :headings="doc.headings" :markdown="doc.markdown" />
+      <div class="sticky top-22 hidden min-w-0 self-start lg:block">
+        <DocsToc :headings="doc.headings" :markdown="doc.markdown" :revision="doc.revision" />
       </div>
     </div>
   </div>

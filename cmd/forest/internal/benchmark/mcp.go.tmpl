@@ -1,0 +1,85 @@
+package main
+
+import (
+	"flag"
+	"os"
+	"slices"
+	"testing"
+	"time"
+
+	"github.com/nuulabhq/goforest/mcp"
+)
+
+func TestForestAcceptance(t *testing.T) {
+	// Reuse the compiled app package in a child process. Exercise the actual
+	// stdio entry point, including discovery and framing, without opening a port.
+	if os.Getenv("FOREST_BENCH_STDIO") == "1" {
+		os.Args = os.Args[:1]
+		flag.CommandLine = flag.NewFlagSet("park", flag.ExitOnError)
+		main()
+		return
+	}
+	bin, err := os.Executable()
+	if err != nil {
+		t.Fatal(err)
+	}
+	ctx := t.Context()
+	client, err := mcp.Connect(ctx, mcp.ServerConfig{
+		Name: "park", Command: bin, Args: []string{"-test.run=^TestForestAcceptance$"},
+		Env: map[string]string{"FOREST_BENCH_STDIO": "1"}, Timeout: 5 * time.Second,
+	})
+	if err != nil {
+		t.Fatal("MCP stdio initialization failed")
+	}
+	defer client.Close()
+	tools, err := client.ListTools(ctx, false)
+	if err != nil {
+		t.Fatal("MCP tool discovery failed")
+	}
+	var status *mcp.Tool
+	var names []string
+	for _, tool := range tools {
+		names = append(names, tool.Name)
+		if tool.Name == "trail_status" {
+			status = tool
+		}
+	}
+	if status == nil || status.Annotations == nil || !status.Annotations.ReadOnlyHint {
+		t.Fatal("missing read-only trail_status tool")
+	}
+	if !slices.Contains(names, "greet") || !slices.Contains(names, "word_count") {
+		t.Fatal("keep the starter tools registered")
+	}
+	check := func(schema any, name string) {
+		t.Helper()
+		obj, _ := schema.(map[string]any)
+		props, _ := obj["properties"].(map[string]any)
+		field, _ := props[name].(map[string]any)
+		if obj["type"] != "object" || field["type"] != "string" {
+			t.Fatalf("expected string field %s in the tool schema", name)
+		}
+	}
+	check(status.InputSchema, "id")
+	check(status.OutputSchema, "status")
+	input, _ := status.InputSchema.(map[string]any)
+	required, _ := input["required"].([]any)
+	if !slices.Contains(required, any("id")) {
+		t.Fatal("tool input schema must require id")
+	}
+	for _, tc := range []struct{ id, want string }{{"cedar", "open"}, {"alder", "closed"}, {"missing", ""}} {
+		result, err := client.CallTool(ctx, "trail_status", map[string]any{"id": tc.id})
+		if err != nil {
+			t.Fatal("could not call trail_status over stdio")
+		}
+		if tc.want == "" {
+			if !result.IsError {
+				t.Fatal("unknown trail IDs must return a tool error")
+			}
+			continue
+		}
+		data, _ := result.Structured.(map[string]any)
+		if result.IsError || data["status"] != tc.want {
+			t.Fatalf("expected structured status %s for %s", tc.want, tc.id)
+		}
+	}
+}

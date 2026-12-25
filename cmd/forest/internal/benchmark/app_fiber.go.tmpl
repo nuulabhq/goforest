@@ -1,0 +1,24 @@
+package main
+
+import (
+	"log"
+	"net/http"
+
+	"github.com/gofiber/fiber/v3"
+	"github.com/gofiber/fiber/v3/middleware/adaptor"
+)
+
+func main() {
+	log.Fatal(http.ListenAndServe("127.0.0.1:8080", newRouter()))
+}
+
+func newRouter() http.Handler {
+	router := fiber.New()
+	router.Get("/health", wrap(func(w http.ResponseWriter, _ *http.Request) {
+		w.WriteHeader(http.StatusNoContent)
+	}))
+	// MOUNT
+	return adaptor.FiberApp(router)
+}
+
+func wrap(handler http.HandlerFunc) fiber.Handler { return adaptor.HTTPHandlerFunc(handler) }

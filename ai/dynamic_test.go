@@ -105,8 +105,8 @@ func TestDynamicContextAndDynamicTools(t *testing.T) {
 	if res.Text != "done" {
 		t.Fatalf("text = %q", res.Text)
 	}
-	if !strings.Contains(model.lastReq.System, "Use parameterized SQL queries.") {
-		t.Fatalf("dynamic context missing from system prompt: %q", model.lastReq.System)
+	if model.lastReq.System != "Base system prompt." || len(model.lastReq.Messages) != 2 || model.lastReq.Messages[0].Role != core.RoleUser || !strings.Contains(model.lastReq.Messages[0].Content, "Use parameterized SQL queries.") {
+		t.Fatalf("dynamic context must be untrusted evidence: %+v", model.lastReq)
 	}
 	names := map[string]bool{}
 	for _, td := range model.lastReq.Tools {
@@ -137,13 +137,13 @@ func TestCompactMessages(t *testing.T) {
 	if !changed {
 		t.Fatal("expected compaction to trigger")
 	}
-	if len(compacted) != 6 { // 1 leading system + 1 summary system + 4 recent
+	if len(compacted) != 6 { // 1 leading system + 1 untrusted summary + 4 recent
 		t.Fatalf("compacted len = %d, want 6", len(compacted))
 	}
 	if compacted[0].Content != "You are helpful." {
 		t.Fatalf("lost leading system prompt: %q", compacted[0].Content)
 	}
-	if !strings.Contains(compacted[1].Content, "agreed on plan X") {
+	if compacted[1].Role != core.RoleUser || !strings.Contains(compacted[1].Content, "agreed on plan X") {
 		t.Fatalf("missing summary message: %q", compacted[1].Content)
 	}
 }

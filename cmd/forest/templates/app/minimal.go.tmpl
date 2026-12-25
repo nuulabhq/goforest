@@ -1,0 +1,26 @@
+package main
+
+import (
+ "log"
+ "net/http"
+ "os"
+ "time"
+
+ "github.com/nuulabhq/goforest"
+)
+
+func newRouter() http.Handler {
+ app := forest.New(nil)
+ app.Router().GET("/hello", http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+    w.Header().Set("Content-Type", "text/plain; charset=utf-8")
+    _, _ = w.Write([]byte("Hello, Forest!"))
+ }))
+ return app
+}
+
+func main() {
+ port := os.Getenv("PORT")
+ if port == "" {port="{{.Port}}"}
+ server := &http.Server{Addr: ":"+port, Handler: newRouter(), ReadHeaderTimeout: 5*time.Second}
+ log.Fatal(server.ListenAndServe())
+}

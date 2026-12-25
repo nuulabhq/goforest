@@ -1,0 +1,48 @@
+package main
+
+import (
+	"context"
+	"errors"
+	"flag"
+	"fmt"
+	"io"
+	"time"
+
+	"github.com/nuulabhq/goforest/schedule"
+)
+
+// Example: schedule run --every 1m --command greet -- --name Timber
+func scheduleCommand(ctx context.Context, args []string, out io.Writer) error {
+	if len(args) == 0 || args[0] != "run" {
+		return errors.New("usage: schedule run [--once] [--every 1m] [--command greet] [-- command flags]")
+	}
+	flags := flag.NewFlagSet("schedule run", flag.ContinueOnError)
+	flags.SetOutput(out)
+	once := flags.Bool("once", false, "run immediately and exit")
+	every := flags.Duration("every", time.Minute, "interval between executions")
+	name := flags.String("command", "greet", "registered application command")
+	if err := flags.Parse(args[1:]); err != nil {
+		return err
+	}
+	cmd, ok := commands[*name]
+	if !ok {
+		return fmt.Errorf("unknown command %q, run commands list", *name)
+	}
+	s := schedule.New()
+	task := func(ctx context.Context) error {
+		return cmd.run(ctx, flags.Args(), out)
+	}
+	if err := s.Every(*name, *every, task, schedule.WithoutOverlapping()); err != nil {
+		return err
+	}
+	if *once {
+		return s.RunNow(ctx, *name)
+	}
+
+	fmt.Fprintf(out, "Scheduling %s every %s\n", *name, *every)
+	s.Start(ctx)
+	<-ctx.Done()
+	drain, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	return s.Stop(drain)
+}

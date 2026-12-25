@@ -1,0 +1,23 @@
+package main
+
+import (
+	"encoding/json"
+	"net/http"
+
+	"example.org/park/internal/booking"
+)
+
+func handleTask(w http.ResponseWriter, r *http.Request) {
+	var input struct{ Cents, Quantity int }
+	if json.NewDecoder(r.Body).Decode(&input) != nil {
+		w.WriteHeader(400)
+		return
+	}
+	total, err := booking.Total(input.Cents, input.Quantity)
+	if err != nil {
+		w.WriteHeader(400)
+		return
+	}
+	w.Header().Set("Content-Type", "application/json")
+	json.NewEncoder(w).Encode(map[string]int{"total": total})
+}

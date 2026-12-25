@@ -1,9 +1,26 @@
-// Package forest is a modular, pure-Go application framework inspired by NestJS,
-// Fastify, and Laravel. It combines a type-safe DI container, composable Modules
-// and Controllers, a full request lifecycle pipeline (Middleware -> Guards ->
-// Interceptors -> Pipes -> Handler -> Exception Filters), typed generic handlers
-// with automatic validation and OpenAPI 3.1 generation, and built-in production
-// batteries for queues, durable workflows, webhooks, tracing, metrics, and AI.
+// Package forest builds Go HTTP applications, from one route to a set of
+// features that share services in a single executable.
+//
+// Start with [New] and no modules. An [App] implements [net/http.Handler],
+// so it works with an existing server or [net/http/httptest.NewRecorder].
+//
+//	app := forest.New(nil)
+//	app.Router().GET("/hello", func(c *forest.Ctx) error {
+//		return c.OK("Hello, Forest!")
+//	})
+//
+// Call [App.Listen] to run the server. When a feature needs its own routes,
+// services or startup hooks, group them in a [Module]. Use [Module.Imports]
+// and [Module.Exports] to share providers and [WithStrictModules] to check
+// those boundaries.
+//
+// For a JSON endpoint register [HandleJSON] on [Router.POST]. It validates
+// one complete body before invoking the callback. Attach [HeaderGuard] with
+// [RouteBuilder.Guards] to verify credentials before decoding the body.
+// Use [TenantSession] to check tenant membership in net/http handlers.
+//
+// Standard net/http handlers can read named route segments with
+// r.PathValue("id"). Forest handlers can also use [Ctx.Param].
 package forest
 
 import (
@@ -127,21 +144,22 @@ type App struct {
 	readTimeout     time.Duration
 	shutdownTimeout time.Duration
 
-	rootModules []*Module
-	orderedMods []*Module
-	moduleRefs  map[string]*ModuleRef
-	lazyLoader  *LazyModuleLoader
-	container   *Container
-	tree        *routeTree
-	pipeline    pipelineConfig
-	server      *http.Server
-	startedAt   time.Time
+	rootModules   []*Module
+	strictModules bool
+	orderedMods   []*Module
+	moduleRefs    map[string]*ModuleRef
+	lazyLoader    *LazyModuleLoader
+	container     *Container
+	tree          *routeTree
+	pipeline      pipelineConfig
+	server        *http.Server
+	startedAt     time.Time
 
-	mu           sync.Mutex
-	initialized  bool
-	bootstrapped bool
-	closed       bool
-	shuttingDown atomic.Bool
+	mu             sync.Mutex
+	initPhase      startupPhase
+	bootstrapPhase startupPhase
+	closed         bool
+	shuttingDown   atomic.Bool
 }
 
 // New creates a new Forest App with the given root modules and options.
@@ -220,20 +238,35 @@ func (a *App) Routes() []RouteInfo {
 	return out
 }
 
+// Each phase mutates the app in place. Retrying after partial setup could
+// register duplicate routes or run a hook twice. Callbacks can use App.Select,
+// so the phase barrier must be independent of App.mu.
+type startupPhase struct {
+	once sync.Once
+	err  error
+}
+
+func (p *startupPhase) run(ctx context.Context, start func(context.Context) error) error {
+	p.once.Do(func() {
+		if ctx == nil {
+			ctx = context.Background()
+		}
+		// Once also completes on panic. Let the panic propagate to the
+		// initiating caller, but never report success to subsequent callers.
+		p.err = errors.New("forest: startup interrupted")
+		p.err = start(ctx)
+	})
+	return p.err
+}
+
 // Init wires all modules, resolves DI dependencies, registers controller routes,
-// compiles request pipelines, and runs OnModuleInit hooks. Safe to call multiple times.
+// compiles request pipelines, and runs OnModuleInit hooks. Concurrent callers
+// wait for the first attempt and share its result. Build a new App after failure.
 func (a *App) Init(ctx context.Context) error {
-	a.mu.Lock()
-	if a.initialized {
-		a.mu.Unlock()
-		return nil
-	}
-	a.mu.Unlock()
+	return a.initPhase.run(ctx, a.initialize)
+}
 
-	if ctx == nil {
-		ctx = context.Background()
-	}
-
+func (a *App) initialize(ctx context.Context) error {
 	// Register built-in framework values into DI container (only if not already overridden).
 	if !Has[*App](a.container) {
 		a.container.Register(Value(a))
@@ -256,27 +289,20 @@ func (a *App) Init(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
-	a.orderedMods = ordered
-
 	// 2. Register all module providers (skipping any types overridden prior to Init)
 	// and record per-module provider ownership for App.Select(name) strict lookups.
-	for _, mod := range ordered {
-		owned := make(map[reflect.Type]bool, len(mod.providers))
-		for _, p := range mod.providers {
-			if p.provides != nil {
-				owned[p.provides] = true
-				if !a.container.hasType(p.provides) {
-					a.container.Register(p)
-				}
-			}
-		}
-		a.moduleRefs[mod.name] = &ModuleRef{
-			app:        a,
-			moduleName: mod.name,
-			container:  a.container,
-			owned:      owned,
+	a.mu.Lock()
+	if a.strictModules {
+		if err := validateModules(ordered); err != nil {
+			a.mu.Unlock()
+			return err
 		}
 	}
+	a.orderedMods = ordered
+	for _, mod := range ordered {
+		a.registerModule(mod)
+	}
+	a.mu.Unlock()
 
 	// 3. Eagerly validate & construct all singleton providers
 	if err := a.container.ResolveAll(); err != nil {
@@ -291,7 +317,7 @@ func (a *App) Init(ctx context.Context) error {
 				modPrefix = joinPath(a.globalPrefix, mod.prefix)
 			}
 			for _, rawCtrl := range mod.controllers {
-				ctrl, err := a.instantiateController(rawCtrl)
+				ctrl, err := instantiateController(a.moduleContainer(mod), rawCtrl)
 				if err != nil {
 					return fmt.Errorf("forest: module %q controller init failed: %w", mod.name, err)
 				}
@@ -376,6 +402,15 @@ func (a *App) Init(ctx context.Context) error {
 			entry.info.GuardCount = len(merged.guards)
 			entry.pipes = merged.pipes
 			entry.compiled = composePipeline(merged, entry.handler)
+			if a.strictModules {
+				if ref, err := a.Select(entry.info.Module); err == nil {
+					next := entry.compiled
+					entry.compiled = func(ctx *Ctx) error {
+						ctx.container = ctx.container.forModule(ref)
+						return next(ctx)
+					}
+				}
+			}
 		}
 	}
 
@@ -389,32 +424,31 @@ func (a *App) Init(ctx context.Context) error {
 	}
 	for _, mod := range ordered {
 		for _, fn := range mod.onInit {
-			if err := fn(ctx, a.container); err != nil {
+			if err := fn(ctx, a.moduleContainer(mod)); err != nil {
 				return fmt.Errorf("forest: module %q OnInit failed: %w", mod.name, err)
 			}
 		}
 	}
 
 	a.mu.Lock()
-	a.initialized = true
 	a.startedAt = time.Now()
 	a.mu.Unlock()
 	return nil
 }
 
-// Bootstrap runs OnAppBootstrap hooks (called automatically by Listen/Run).
+// Bootstrap runs OnAppBootstrap hooks once after Init and shares their result
+// with concurrent callers. It is called automatically by Listen/Run.
 func (a *App) Bootstrap(ctx context.Context) error {
 	if err := a.Init(ctx); err != nil {
 		return err
 	}
-	a.mu.Lock()
-	if a.bootstrapped {
-		a.mu.Unlock()
-		return nil
-	}
-	a.bootstrapped = true
-	a.mu.Unlock()
+	return a.bootstrapPhase.run(ctx, a.bootstrap)
+}
 
+func (a *App) bootstrap(ctx context.Context) error {
+	a.mu.Lock()
+	ordered := append([]*Module(nil), a.orderedMods...)
+	a.mu.Unlock()
 	for _, inst := range a.container.Instances() {
 		if hook, ok := inst.(OnAppBootstrap); ok {
 			if err := hook.OnAppBootstrap(ctx); err != nil {
@@ -422,9 +456,9 @@ func (a *App) Bootstrap(ctx context.Context) error {
 			}
 		}
 	}
-	for _, mod := range a.orderedMods {
+	for _, mod := range ordered {
 		for _, fn := range mod.onBootstrap {
-			if err := fn(ctx, a.container); err != nil {
+			if err := fn(ctx, a.moduleContainer(mod)); err != nil {
 				return fmt.Errorf("forest: module %q OnBootstrap failed: %w", mod.name, err)
 			}
 		}
@@ -468,7 +502,7 @@ func (a *App) CloseWithSignal(ctx context.Context, sig string) error {
 	// 1. BeforeShutdown hooks
 	for i := len(ordered) - 1; i >= 0; i-- {
 		for _, fn := range ordered[i].onShutdown {
-			recordErr(fn(ctx, a.container))
+			recordErr(fn(ctx, a.moduleContainer(ordered[i])))
 		}
 	}
 	instances := a.container.Instances()
@@ -488,7 +522,7 @@ func (a *App) CloseWithSignal(ctx context.Context, sig string) error {
 	// 3. OnModuleDestroy hooks in reverse initialization order
 	for i := len(ordered) - 1; i >= 0; i-- {
 		for _, fn := range ordered[i].onDestroy {
-			recordErr(fn(ctx, a.container))
+			recordErr(fn(ctx, a.moduleContainer(ordered[i])))
 		}
 	}
 	for i := len(instances) - 1; i >= 0; i-- {
@@ -500,7 +534,7 @@ func (a *App) CloseWithSignal(ctx context.Context, sig string) error {
 	// 4. Final OnAppShutdown hooks after all connections are closed
 	for i := len(ordered) - 1; i >= 0; i-- {
 		for _, fn := range ordered[i].onAppShutdown {
-			recordErr(fn(ctx, a.container, sig))
+			recordErr(fn(ctx, a.moduleContainer(ordered[i]), sig))
 		}
 	}
 	for i := len(instances) - 1; i >= 0; i-- {
@@ -570,11 +604,15 @@ func (a *App) ListenContext(ctx context.Context, addr string) error {
 
 // ServeHTTP implements http.Handler.
 func (a *App) ServeHTTP(w http.ResponseWriter, r *http.Request) {
-	if !a.initialized {
-		if err := a.Init(r.Context()); err != nil {
-			http.Error(w, "forest initialization error: "+err.Error(), http.StatusInternalServerError)
-			return
+	// Initialization belongs to the app. A disconnected first client must
+	// not cancel startup for every subsequent request.
+	if err := a.Init(context.Background()); err != nil {
+		message := "forest initialization error"
+		if a.debugErrors {
+			message += ": " + err.Error()
 		}
+		http.Error(w, message, http.StatusInternalServerError)
+		return
 	}
 
 	ctx := newCtx(w, r, a.container)
@@ -582,6 +620,9 @@ func (a *App) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	entry, params, allowed := a.tree.match(r.Method, r.URL.Path, reqVersion)
 	if entry != nil {
 		ctx.params = params
+		for name, value := range params {
+			r.SetPathValue(name, value)
+		}
 		ctx.pipes = entry.pipes
 		ctx.routePath = entry.info.Path
 		_ = entry.compiled(ctx)
@@ -601,11 +642,11 @@ func (a *App) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	_ = composePipeline(basePipeline, notFoundHandler)(ctx)
 }
 
-func (a *App) instantiateController(raw any) (Controller, error) {
+func instantiateController(container *Container, raw any) (Controller, error) {
 	if ctrl, ok := raw.(Controller); ok {
 		// Allow optional `inject:""` struct tag injection on pre-constructed controllers.
 		if rv := reflect.ValueOf(raw); rv.Kind() == reflect.Pointer && !rv.IsNil() && rv.Elem().Kind() == reflect.Struct {
-			if err := a.container.Populate(raw); err != nil {
+			if err := container.Populate(raw); err != nil {
 				return nil, err
 			}
 		}
@@ -616,7 +657,7 @@ func (a *App) instantiateController(raw any) (Controller, error) {
 		return nil, fmt.Errorf("controller %T must implement forest.Controller or be a constructor function", raw)
 	}
 	def := Provider(raw)
-	inst, err := def.build(a.container, nil)
+	inst, err := def.build(container, nil)
 	if err != nil {
 		return nil, err
 	}

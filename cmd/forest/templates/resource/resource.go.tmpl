@@ -1,0 +1,175 @@
+package {{.Package}}
+
+import (
+	"maps"
+	"slices"
+	"sync"
+
+	"github.com/nuulabhq/goforest"
+)
+
+type {{.Name}} struct {
+	ID int `json:"id"`
+	Name string `json:"name"`
+}
+
+// Keep server-owned fields out of write requests.
+type {{.Name}}Input struct {
+	Name string `json:"name"{{if .Validation}} validate:"required,max=120"{{end}}`
+}
+
+// The demo data lasts for one process. Replace this store before deployment.
+type {{.Name}}Store struct {
+	nextID int
+	items map[int]{{.Name}}
+}
+
+type {{.Name}}Controller struct {
+	mu sync.RWMutex
+	{{- if .Tenant}}
+	stores map[string]*{{.Name}}Store
+	verifiedTenant func(*forest.Ctx) (string, error)
+	{{- else}}
+	store {{.Name}}Store
+	{{- end}}
+}
+
+{{- if .Tenant}}
+// Module denies all requests. Register WithTenant with a trusted resolver to enable access.
+func Module() *forest.Module {
+	return WithTenant(nil)
+}
+
+// WithTenant expects a tenant derived from an authenticated principal.
+// Never trust the URL or an unverified tenant header as proof of membership.
+func WithTenant(verifiedTenant func(*forest.Ctx) (string, error)) *forest.Module {
+	if verifiedTenant == nil {
+		verifiedTenant = func(*forest.Ctx) (string, error) {
+			return "", forest.Unauthorized("tenant authentication required")
+		}
+	}
+	return forest.NewModule("{{.Package}}").Controllers(&{{.Name}}Controller{
+		stores: make(map[string]*{{.Name}}Store),
+		verifiedTenant: verifiedTenant,
+	})
+}
+{{- else}}
+// Module exposes public routes. Add guards to match your access policy.
+func Module() *forest.Module {
+	return forest.NewModule("{{.Package}}").Controllers(&{{.Name}}Controller{
+		store: {{.Name}}Store{items: make(map[int]{{.Name}})},
+	})
+}
+{{- end}}
+
+func (h *{{.Name}}Controller) Routes(r *forest.Router) {
+	// Normalize before validation, including the length check.
+	r = r.Group("").Pipes(forest.TrimStringsPipe())
+	{{- if .Tenant}}
+	forest.TenantResource(r, "/tenants/:tenant{{.Collection}}", "tenant", h.verifiedTenant, forest.ResourceHandlers{
+	{{- else}}
+	forest.Resource(r, "{{.Collection}}", forest.ResourceHandlers{
+	{{- end}}
+		List: h.list,
+		Get: h.get,
+		Create: forest.StrictJSON(h.save),
+		Update: forest.StrictJSON(h.save),
+		Delete: h.remove,
+	})
+}
+
+// Caller holds h.mu. Reads never allocate a new store.
+func (h *{{.Name}}Controller) records(c *forest.Ctx) map[int]{{.Name}} {
+	{{- if .Tenant}}
+	if store := h.stores[c.Param("tenant")]; store != nil {
+		return store.items
+	}
+	return nil
+	{{- else}}
+	return h.store.items
+	{{- end}}
+}
+
+func (h *{{.Name}}Controller) list(c *forest.Ctx) error {
+	h.mu.RLock()
+	records := h.records(c)
+	items := make([]{{.Name}}, 0, len(records))
+	for _, id := range slices.Sorted(maps.Keys(records)) {
+		items = append(items, records[id])
+	}
+	h.mu.RUnlock()
+	{{- if .Pagination}}
+	page, err := forest.Paginate(c, items)
+	if err != nil {
+		return err
+	}
+	return c.OK(page)
+	{{- else}}
+	return c.OK(items)
+	{{- end}}
+}
+
+func (h *{{.Name}}Controller) get(c *forest.Ctx) error {
+	id, err := c.ParamInt("id")
+	if err != nil {
+		return forest.NotFound("record not found")
+	}
+	h.mu.RLock()
+	item, ok := h.records(c)[id]
+	h.mu.RUnlock()
+	if !ok {
+		return forest.NotFound("record not found")
+	}
+	return c.OK(item)
+}
+
+func (h *{{.Name}}Controller) save(c *forest.Ctx, in {{.Name}}Input) ({{.Name}}, error) {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+
+	{{- if .Tenant}}
+	tenant := c.Param("tenant")
+	store := h.stores[tenant]
+	{{- else}}
+	store := &h.store
+	{{- end}}
+	var id int
+	if c.Method() == "POST" {
+		{{- if .Tenant}}
+		if store == nil {
+			store = &{{.Name}}Store{items: make(map[int]{{.Name}})}
+			h.stores[tenant] = store
+		}
+		{{- end}}
+		store.nextID++
+		id = store.nextID
+	} else {
+		var err error
+		id, err = c.ParamInt("id")
+		if err != nil {{if .Tenant}}|| store == nil{{end}} {
+			return {{.Name}}{}, forest.NotFound("record not found")
+		}
+		if _, ok := store.items[id]; !ok {
+			return {{.Name}}{}, forest.NotFound("record not found")
+		}
+	}
+	item := {{.Name}}{ID: id, Name: in.Name}
+	store.items[id] = item
+	return item, nil
+}
+
+func (h *{{.Name}}Controller) remove(c *forest.Ctx) error {
+	id, err := c.ParamInt("id")
+	if err != nil {
+		return forest.NotFound("record not found")
+	}
+	h.mu.Lock()
+	records := h.records(c)
+	_, ok := records[id]
+	delete(records, id)
+	h.mu.Unlock()
+	if !ok {
+		return forest.NotFound("record not found")
+	}
+	return c.NoContent()
+}

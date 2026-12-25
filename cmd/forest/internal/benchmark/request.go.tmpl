@@ -1,0 +1,25 @@
+package main
+
+import (
+	"bytes"
+	"net/http/httptest"
+	"testing"
+)
+
+func request(method, path string, body []byte, headers map[string]string) (int, []byte, error) {
+	req := httptest.NewRequest(method, path, bytes.NewReader(body))
+	req.Header.Set("Content-Type", "application/json")
+	for k, v := range headers {
+		req.Header.Set(k, v)
+	}
+	rr := httptest.NewRecorder()
+	newRouter().ServeHTTP(rr, req)
+	return rr.Code, rr.Body.Bytes(), nil
+}
+
+func TestParkHealth(t *testing.T) {
+	code, _, err := request("GET", "/health", nil, nil)
+	if err != nil || code != 204 {
+		t.Fatalf("health status %d, error %v", code, err)
+	}
+}

@@ -7,9 +7,11 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"maps"
 	"os"
 	"path/filepath"
 	"sort"
+	"strings"
 	"sync"
 	"time"
 
@@ -27,15 +29,18 @@ var (
 type ApprovalStatus string
 
 const (
-	ApprovalPending  ApprovalStatus = "pending"
-	ApprovalExecuted ApprovalStatus = "executed"
-	ApprovalRejected ApprovalStatus = "rejected"
-	ApprovalExpired  ApprovalStatus = "expired"
+	ApprovalExecuting ApprovalStatus = "executing"
+	ApprovalPending   ApprovalStatus = "pending"
+	ApprovalExecuted  ApprovalStatus = "executed"
+	ApprovalRejected  ApprovalStatus = "rejected"
+	ApprovalExpired   ApprovalStatus = "expired"
 )
 
 // ApprovalRecord persists a paused agent run awaiting human review so it can
 // survive server restarts, process crashes, or multi-day approval waits.
 type ApprovalRecord struct {
+	Version          uint64            `json:"version"`
+	Receipts         []ApprovalReceipt `json:"receipts,omitempty"`
 	ID               string            `json:"id"`
 	Status           ApprovalStatus    `json:"status"`
 	AgentName        string            `json:"agent_name,omitempty"`
@@ -147,7 +152,7 @@ type FileApprovalStore struct {
 
 // NewFileApprovalStore creates a disk-backed ApprovalStore rooted at dir.
 func NewFileApprovalStore(dir string) (*FileApprovalStore, error) {
-	if err := os.MkdirAll(dir, 0o755); err != nil {
+	if err := os.MkdirAll(dir, 0o700); err != nil {
 		return nil, fmt.Errorf("ai: create approval store dir: %w", err)
 	}
 	return &FileApprovalStore{dir: dir}, nil
@@ -168,11 +173,21 @@ func (s *FileApprovalStore) Save(_ context.Context, rec *ApprovalRecord) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	target := s.pathFor(rec.ID)
-	tmp := target + ".tmp"
-	if err := os.WriteFile(tmp, b, 0o600); err != nil {
+	tmp, err := os.CreateTemp(s.dir, ".approval-")
+	if err != nil {
 		return err
 	}
-	return os.Rename(tmp, target)
+	defer os.Remove(tmp.Name())
+	if _, err = tmp.Write(b); err == nil {
+		err = tmp.Sync()
+	}
+	if closeErr := tmp.Close(); err == nil {
+		err = closeErr
+	}
+	if err != nil {
+		return err
+	}
+	return os.Rename(tmp.Name(), target)
 }
 
 func (s *FileApprovalStore) Get(_ context.Context, id string) (*ApprovalRecord, error) {
@@ -237,8 +252,9 @@ func (s *FileApprovalStore) Delete(_ context.Context, id string) error {
 // ApprovalRecord (with an actionId) and later resumes the exact conversation
 // when an authorized reviewer calls Decide / DecideMany.
 type ApprovalLedger struct {
-	store ApprovalStore
-	now   func() time.Time
+	store     ApprovalStore
+	now       func() time.Time
+	authorize ApprovalAuthorizer
 }
 
 // NewApprovalLedger constructs an ApprovalLedger backed by store (defaults to MemoryApprovalStore).
@@ -286,6 +302,7 @@ func (l *ApprovalLedger) RunMessagesOrPropose(
 	now := l.now().UTC()
 	rec := &ApprovalRecord{
 		ID:               newActionID(),
+		Version:          1,
 		Status:           ApprovalPending,
 		AgentName:        m.AgentName,
 		RequestedBy:      m.RequestedBy,
@@ -326,7 +343,7 @@ func (l *ApprovalLedger) Decide(
 	if len(reason) > 0 {
 		r = reason[0]
 	}
-	return l.DecideMany(ctx, actionID, agent, decisions, decidedBy, r)
+	return l.DecideVersion(ctx, actionID, rec.Version, agent, decisions, decidedBy, r)
 }
 
 // DecideMany applies granular per-tool-call approval decisions to a persisted
@@ -339,40 +356,91 @@ func (l *ApprovalLedger) DecideMany(
 	decidedBy string,
 	reason string,
 ) (*ApprovalRecord, error) {
-	if agent == nil {
-		return nil, errors.New("ai: agent is required")
-	}
 	rec, err := l.store.Get(ctx, actionID)
 	if err != nil {
 		return nil, err
 	}
-	if rec.Status != ApprovalPending {
-		return rec, fmt.Errorf("%w (status=%s)", ErrApprovalResolved, rec.Status)
-	}
-	now := l.now().UTC()
-	if rec.ExpiresAt != nil && now.After(*rec.ExpiresAt) {
-		rec.Status = ApprovalExpired
-		_ = l.store.Save(ctx, rec)
-		return rec, ErrApprovalExpired
-	}
+	return l.DecideVersion(ctx, actionID, rec.Version, agent, decisions, decidedBy, reason)
+}
 
-	resumed, err := agent.ApproveAndResume(ctx, rec.Snapshot, decisions)
+// DecideVersion binds the decision to the specific revision shown to the reviewer.
+// The store must support atomic transitions. Uncertain effects stay executing.
+func (l *ApprovalLedger) DecideVersion(ctx context.Context, actionID string, version uint64, agent *ToolLoopAgent, decisions map[string]bool, decidedBy, reason string) (*ApprovalRecord, error) {
+	if agent == nil || agent.cfg.Model == nil {
+		return nil, errors.New("ai: agent with a model is required")
+	}
+	if strings.TrimSpace(decidedBy) == "" {
+		return nil, errors.New("ai: reviewer is required")
+	}
+	store, ok := l.store.(AtomicApprovalStore)
+	if !ok {
+		return nil, errors.New("ai: approval decisions require an AtomicApprovalStore")
+	}
+	rec, err := store.Get(ctx, actionID)
 	if err != nil {
 		return nil, err
 	}
-
-	anyApproved := false
-	for _, v := range decisions {
-		if v {
-			anyApproved = true
-			break
+	if rec.Status != ApprovalPending || rec.Version != version {
+		return rec, ErrApprovalResolved
+	}
+	chosen := maps.Clone(decisions)
+	seen := map[string]bool{}
+	for _, pa := range rec.PendingApprovals {
+		id := pa.ToolCall.ID
+		if _, ok := chosen[id]; !ok || id == "" || seen[id] {
+			return rec, errors.New("ai: require one decision per unique pending tool call ID")
+		}
+		seen[id] = true
+	}
+	if len(seen) == 0 || len(seen) != len(chosen) {
+		return rec, errors.New("ai: invalid approval decision set")
+	}
+	if l.authorize != nil {
+		if err = l.authorize(ctx, rec, decidedBy, maps.Clone(chosen)); err != nil {
+			return rec, err
 		}
 	}
-
-	rec.DecidedBy = decidedBy
-	rec.DecisionReason = reason
-	rec.Decisions = decisions
-	rec.DecidedAt = &now
+	if err = ctx.Err(); err != nil {
+		return rec, err
+	}
+	now := l.now().UTC()
+	rec.Version++
+	if rec.ExpiresAt != nil && !now.Before(*rec.ExpiresAt) {
+		rec.Status = ApprovalExpired
+		if err = store.CompareAndSwap(ctx, version, rec); err != nil {
+			return nil, err
+		}
+		return rec, ErrApprovalExpired
+	}
+	rec.DecidedBy, rec.DecisionReason, rec.Decisions, rec.DecidedAt = decidedBy, reason, chosen, &now
+	rec.Status = ApprovalExecuting
+	if err = store.CompareAndSwap(ctx, version, rec); err != nil {
+		return nil, err
+	}
+	if err = ctx.Err(); err != nil {
+		return rec, err
+	}
+	prefix := fmt.Sprintf("%s/%d/", rec.ID, version)
+	effectCtx := context.WithValue(ctx, approvalPrefix{}, prefix)
+	prepared, err := agent.prepareResume(effectCtx, rec.Snapshot, chosen, nil)
+	if err != nil {
+		return rec, err
+	}
+	anyApproved := false
+	for _, pa := range rec.PendingApprovals {
+		id := pa.ToolCall.ID
+		anyApproved = anyApproved || chosen[id]
+		rec.Receipts = append(rec.Receipts, ApprovalReceipt{Key: prefix + id, Tool: pa.ToolCall.Name, Approved: chosen[id], Reviewer: decidedBy, At: now})
+	}
+	// Persist tool responses before a further model call can fail.
+	rec.FinalResult = prepared
+	if err = saveDecision(ctx, store, rec); err != nil {
+		return rec, err
+	}
+	resumed, err := agent.runLoop(ctx, prepared.Messages, prepared, nil)
+	if err != nil {
+		return rec, err
+	}
 	rec.FinalResult = resumed
 	if resumed.StoppedBy == "approval" && len(resumed.PendingApprovals) > 0 {
 		// Another gated tool call was requested in a subsequent step.
@@ -385,7 +453,7 @@ func (l *ApprovalLedger) DecideMany(
 		rec.Status = ApprovalRejected
 	}
 
-	if err := l.store.Save(ctx, rec); err != nil {
+	if err := saveDecision(ctx, store, rec); err != nil {
 		return rec, fmt.Errorf("ai: update approval record: %w", err)
 	}
 	return rec, nil

@@ -1,10 +1,50 @@
 # Microservices (Memory / TCP / Redis / gRPC)
 
-Forest's `github.com/nuulabhq/goforest/microservice` package provides a pure-Go equivalent of `@nestjs/microservices`: **type-safe Request–Response RPC** (`Handle`/`Send`) and **wildcard Event-Based Pub/Sub** (`OnEvent`/`Emit`) running identically over four pluggable transports, with automatic DTO validation, structured error translation, guards, interceptors, and W3C distributed tracing.
+Use a typed request when checkout needs an answer from inventory. Use an event when a dashboard can update independently after the transaction. Both styles share Forest's message router, but each transport has its own connection and delivery behavior.
 
----
+For a first service, keep the server and client in one application. This feature exposes a lookup backed by an ordinary Go function. The server and client share the same memory transport.
+
+```go
+package example
+
+import (
+	"context"
+
+	"github.com/nuulabhq/goforest"
+	ms "github.com/nuulabhq/goforest/microservice"
+)
+
+type Request struct {
+	SKU string `json:"sku" validate:"required"`
+}
+type Reply struct {
+	Count int `json:"count"`
+}
+type Inventory struct {
+	Count func(context.Context, string) (int, error)
+}
+
+func (i Inventory) Register(s *ms.Server) {
+	ms.Handle(s, "stock.count", func(c *ms.MessageContext, q Request) (Reply, error) {
+		n, err := i.Count(c.Context(), q.SKU)
+		return Reply{Count: n}, err
+	})
+}
+
+func Modules(inventory Inventory) []*forest.Module {
+	bus := ms.NewMemoryTransport()
+	return []*forest.Module{
+		ms.Module(ms.ModuleOptions{Transport: bus, Handlers: []any{inventory}}),
+		ms.ClientModule(ms.NewClient(bus.Client())),
+	}
+}
+```
+
+Pass `Modules(Inventory{Count: repo.Count})` to `forest.New`. Inject `*ms.Client` into the checkout controller. After bootstrap, `ms.Send[Request, Reply](ctx, client, "stock.count", Request{SKU:"pack"})` returns the count or a structured error. The client and server still exchange JSON in memory, which makes the message shape easy to verify before moving a service to another process.
 
 ## Core Communication Patterns
+
+Compare [request and reply](/docs/microservices/request-reply) with [one-way events](/docs/microservices/events).
 
 ### Request–Response RPC (`Handle[Req, Res]` & `Send[Req, Res]`)
 
@@ -41,6 +81,8 @@ res, err := microservice.Send[ChargeReq, ChargeRes](
 )
 ```
 
+The three-second timeout applies to each attempt. Two retries permit up to three attempts, subject to the parent deadline. The header gives the billing service an operation identifier. That service must persist its decision before repeating a charge. See [idempotency](/docs/reliability-standalone/idempotency).
+
 ### Event-Based Wildcard Pub/Sub (`OnEvent[Evt]` & `Emit`)
 
 Publish fire-and-forget asynchronous domain events with `client.Emit` and subscribe to exact topics (`"order.paid"`), prefix wildcards (`"order.*"`), or all events (`"*"`):
@@ -62,15 +104,16 @@ microservice.OnEvent(srv, "order.*", func(ctx *microservice.MessageContext, evt 
 	return nil
 })
 
-// Emit from any service:
-err := client.Emit(ctx, "order.paid", OrderPaidEvt{OrderID: "ord_123", UserID: "usr_42"})
+// For the memory transport, keep the context alive through subscriber processing.
+err := client.Emit(serviceCtx, "order.paid", OrderPaidEvt{OrderID: "ord_123", UserID: "usr_42"},
+	microservice.WithTimeout(0))
 ```
 
 ---
 
 ## The 4 Pluggable Transports
 
-Swap transports without changing a single handler or call site:
+Use the same message contract with different transports. Configure both ends together. Redis Pub/Sub can fan a message out to several subscribers, so a side-effecting request needs an explicit strategy for ownership and duplicate delivery. Use a [durable queue](/docs/ai-workflows-mcp/postgres-queues) for work that must survive a disconnected consumer.
 
 | Transport | Server Constructor | Client Constructor | Wire Protocol & Best Fit |
 | --- | --- | --- | --- |
@@ -99,6 +142,7 @@ redisClient := microservice.NewClient(microservice.NewRedisClient(redisCfg))
 // 4. Zero-Codegen HTTP/2 gRPC (accepts standard grpc.ServerOption / grpc.DialOption for TLS/mTLS)
 grpcSrv := microservice.NewGRPCServer(":9090")
 grpcTr, err := microservice.NewGRPCClient("127.0.0.1:9090")
+if err != nil { return err }
 grpcClient := microservice.NewClient(grpcTr, microservice.WithDefaultTimeout(5*time.Second))
 ```
 
@@ -132,7 +176,7 @@ app := forest.New([]*forest.Module{
 })
 ```
 
-The microservice server automatically starts on `OnAppBootstrap` and drains gracefully on `OnModuleDestroy`.
+The module starts the transport on bootstrap and closes it during destruction. Check the transport’s shutdown behavior and the lifetime of jobs launched by your handlers.
 
 ### Injecting Clients (`ClientModule` & `ClientsModule`)
 
@@ -159,7 +203,7 @@ app := forest.New([]*forest.Module{
 
 ## `RPCError` ↔ `HTTPError` Translation
 
-When a microservice handler returns a `*forest.HTTPError` (such as `forest.NotFound(...)`, `forest.Conflict(...)`, or `forest.ValidationErrors`), Forest automatically serializes it into a structured `*microservice.RPCError{Status, Code, Message, Details}` over the wire.
+When a microservice handler returns a structured HTTP error or a validation failure, Forest translates it into an `RPCError` carrying a status, code, message and optional details. Transport failures can arrive separately as ordinary Go errors.
 
 On an HTTP or GraphQL gateway, convert any `*microservice.RPCError` back into a `*forest.HTTPError` with `.ToHTTPError()` so exact `404`/`409`/`422` semantics propagate end-to-end:
 
@@ -178,12 +222,14 @@ if err != nil {
 
 ## Microservice Guards & Interceptors
 
+[Follow a message through the service pipeline](/docs/microservices/service-pipeline).
+
 Microservices mirror Forest's HTTP pipeline with `microservice.Guard` and `microservice.Interceptor` operating on `*microservice.MessageContext` (which provides `Context()`, `Pattern()`, `Kind()`, `MessageID()`, `Header(key)`, and a per-message child `Container()`):
 
 ```go
 // Service-to-service shared-token guard:
 internalAuthGuard := microservice.GuardFunc(func(ctx *microservice.MessageContext) (bool, error) {
-	if !auth.ConstantTimeEqual(ctx.Header("X-Service-Token"), expectedToken) {
+	if expectedToken == "" || !auth.ConstantTimeEqual(ctx.Header("X-Service-Token"), expectedToken) {
 		return false, forest.Unauthorized("invalid service token")
 	}
 	return true, nil
@@ -216,8 +262,8 @@ microservice.Handle(srv, "billing.refund", h.Refund,
 
 ## Cross-Service W3C `traceparent` Tracing
 
-Distributed tracing works automatically across HTTP gateways and downstream microservices with zero manual header wiring:
+Install the HTTP tracing interceptor on the gateway and pass the active Go context through every call.
 
 1. `microservice.Send` and `client.Emit` start an `rpc.client <pattern>` / `rpc.emit <pattern>` span and inject the W3C `traceparent` header into `Envelope.Headers` via `trace.Inject(ctx, headers)`.
 2. `Server.Dispatch` reads `Envelope.Headers[trace.TraceParentKey]`, parses the parent trace/span IDs via `trace.ParseTraceParent`, and starts a linked child span (`rpc.server <pattern>` or `rpc.event <pattern>`) with `rpc.system`, `rpc.pattern`, `rpc.kind`, and `rpc.message_id` attributes.
-3. Because `ctx.Context()` on `MessageContext` carries the linked span context, downstream ORM queries, outbound HTTP calls, and chained RPC calls appear under the same distributed trace waterfall in `/observe` and OTLP exporters.
+3. Reuse `ctx.Context()` from `MessageContext` when starting downstream queries or HTTP calls. Instrument those operations and configure a collector or exporter to see the resulting spans.

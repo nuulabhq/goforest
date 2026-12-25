@@ -2,6 +2,22 @@
 
 All notable changes to **Forest** (`github.com/nuulabhq/goforest`) are documented in this file.
 
+## [v0.6.0] — 2026-12-25
+
+Install the CLI with `go install github.com/nuulabhq/goforest/cmd/forest@v0.6.0`. Update an existing Go module with `go get github.com/nuulabhq/goforest@v0.6.0`. Both require Go 1.26.0 or later.
+
+- Run `forest new` for guided setup. Keep a project name in scripts for noninteractive setup. Preview deployments to Railway, Render and Better Stack Cloud before granting permission to deploy.
+- Inspect routes and providers with `forest doctor`, look up versioned APIs and run coding benchmarks across five Go frameworks.
+- Trace model and tool usage, grade trajectories and connect to TrajectDB. Configure AI budgets, approval storage and retrieval permissions.
+- Use ORM pagination and migration locks. Explore versioned guides, searchable Go APIs, runnable examples and interactive playgrounds.
+
+- Start with an ordinary HTTP handler or a small `forest new --starter minimal` app. Learn when to add optional modules with [TrailShop](docs/content/architecture-di/00-first-module.md).
+- Validate strict JSON requests, mount selected resource operations, paginate slices and test HTTP sequences. Register tenant checks before decoding. See [resource handlers](docs/content/http-controllers/10-resource-handlers.md).
+- Generate [public or tenant-scoped CRUD](docs/content/cli-deployment/12-resource-generation.md) with deterministic previews and regression tests. Generated stores are in memory. Tenant access requires a verified principal.
+- Use [task context, recipes, compact verification and output budgets](docs/content/cli-deployment/13-task-context.md) in the CLI and MCP. Keep the server session open for incremental source inventories.
+- Record final gateway usage before notifying streaming callers. Share token accounting between traces and provider statistics.
+- Release binaries select the matching library version for starters. The development CLI supports an explicit checkout with `forest new shop --forest-dir /path/to/goforest`.
+
 ## [v0.5.0] — 2026-12-23
 
 Interactive **Nuxt 4 Documentation Website** (`docs/`) featuring the **Forest National Park** theme, Lumberjack Gopher Three.js 3D experiences, custom Ranger Trail Badges, Day/Night celestial mode, BM25F fuzzy search, and 4 interactive browser playgrounds.

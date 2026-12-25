@@ -1,0 +1,82 @@
+package main
+
+import (
+    "context"
+    "fmt"
+    "log"
+    "os"
+    "os/signal"
+    "syscall"
+
+    "github.com/nuulabhq/goforest"
+    "github.com/nuulabhq/goforest/cache"
+    "github.com/nuulabhq/goforest/events"
+    "github.com/nuulabhq/goforest/metrics"
+    "github.com/nuulabhq/goforest/queue"
+    "github.com/nuulabhq/goforest/trace"
+    "github.com/nuulabhq/goforest/workflow"
+
+    "{{.Module}}/modules/greeting"
+)
+
+func main() {
+    ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+    defer stop()
+    if err := run(ctx, os.Args[1:]); err != nil {
+        log.Fatal(err)
+    }
+}
+
+func run(ctx context.Context, args []string) error {
+    if len(args) != 0 {
+        switch args[0] {
+        case "migrate", "rollback", "seed":
+            {{if ne .Database "none"}}return databaseCommand(ctx, args){{else}}return fmt.Errorf("this project has no database. Choose --database sqlite, postgres or mysql when creating your project"){{end}}
+        case "commands", "queue", "schedule":
+            return runConsole(ctx, args)
+        default:
+            return fmt.Errorf("unknown command %q, run commands to list application commands", args[0])
+        }
+    }
+    {{if ne .Database "none"}}
+    db, closeDB, err := openDatabase(ctx)
+    if err != nil { return err }
+    defer closeDB()
+    {{end}}
+    jobs, err := openJobQueue()
+    if err != nil { return err }
+    app := forest.New([]*forest.Module{
+        events.Module(),
+        cache.Module(nil),
+        trace.Module(),
+        metrics.Module(nil),
+        queue.Module(jobs),
+        workflow.Module(nil),
+        greeting.Module(),
+        {{if ne .Frontend "none"}}websiteModule(),{{end}}
+    },
+        forest.WithName({{printf "%q" .Name}}),
+        forest.WithGlobalPrefix("/api"),
+        forest.WithOpenAPI(forest.OpenAPIConfig{
+            Title: {{printf "%q" .Title}} + " API",
+            Description: "Built with Forest — the modular pure-Go framework.",
+        }),
+    )
+    app.Use(
+        forest.Recover(app.Logger()),
+        forest.RequestID(),
+        forest.SecurityHeaders(),
+        forest.CORS(forest.DefaultCORSConfig()),
+        forest.Logger(app.Logger()),
+    )
+    app.UseInterceptors(trace.Interceptor())
+    {{if ne .Database "none"}}mountDatabase(app, db){{end}}
+    {{if ne .Auth "none"}}
+    if err := mountAuth(app); err != nil { jobs.Close(); return err }
+    {{end}}
+    addr := ":{{.Port}}"
+    if p := os.Getenv("PORT"); p != "" {
+        addr = ":" + p
+    }
+    return app.ListenContext(ctx, addr)
+}

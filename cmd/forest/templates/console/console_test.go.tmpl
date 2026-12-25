@@ -1,0 +1,56 @@
+package main
+
+import (
+	"bytes"
+	"strings"
+	"testing"
+
+	"github.com/nuulabhq/goforest/queue"
+)
+
+func TestConsole(t *testing.T) {
+	t.Setenv("FOREST_REDIS_ADDR", "")
+	for _, tc := range []struct {
+		args string
+		want string
+	}{
+		{"commands list", "greet"},
+		{"commands greet --name Cedar --times 2", "Hello, Cedar!\nHello, Cedar!"},
+		{"schedule run --once --command greet -- --name Birch", "Hello, Birch!"},
+		{"queue work --once", "Hello, Timber!"},
+	} {
+		var out bytes.Buffer
+		if err := dispatchConsole(t.Context(), strings.Fields(tc.args), &out); err != nil {
+			t.Fatalf("%s: %v", tc.args, err)
+		}
+		if !strings.Contains(out.String(), tc.want) {
+			t.Errorf("%s output %q, want %q", tc.args, out.String(), tc.want)
+		}
+	}
+	for _, args := range []string{
+		"commands greet --times 0", "commands greet --times xyz",
+		"queue push", "queue work", "schedule run --once --every 0s",
+	} {
+		var out bytes.Buffer
+		if err := dispatchConsole(t.Context(), strings.Fields(args), &out); err == nil {
+			t.Errorf("%s should fail", args)
+		}
+	}
+}
+
+func TestWorkerOnce(t *testing.T) {
+	q := queue.NewMemoryQueue(queue.DefaultConfig())
+	defer q.Close()
+	for _, name := range []string{"Oak", "Pine"} {
+		if err := enqueueGreeting(t.Context(), q, name); err != nil {
+			t.Fatal(err)
+		}
+	}
+	var out bytes.Buffer
+	if err := workJobs(t.Context(), q, true, &out); err != nil {
+		t.Fatal(err)
+	}
+	if remaining, err := q.Len(t.Context()); err != nil || remaining != 1 || out.String() != "Hello, Oak!\n" {
+		t.Fatalf("remaining=%d, err=%v, output=%q", remaining, err, out.String())
+	}
+}

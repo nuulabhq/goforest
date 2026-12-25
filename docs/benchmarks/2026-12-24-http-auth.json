@@ -1,0 +1,4570 @@
+{
+  "date": "2026-12-24",
+  "model": "GPT-6.3 Astra (Codex, inherited ultra reasoning)",
+  "go_version": "go1.27.5",
+  "platform": "Darwin arm64",
+  "checkout": "Modified working tree on 2778ed5d72b0b95f7ef644a082ed535578309f32",
+  "sources": {
+    "final": {
+      "app.go": "a09f7c35ff1db5aba72e67973c996d7bfa72e7b270fdb3558f8d1cb2cb8a4811",
+      "application.go": "3479518d243ec4134012805a5e3ba37fc30c8e0d2d0cc680a25ed1c2bf51948a",
+      "auth/auth.go": "be23a0a29bae572088daf7f45f5a8cf0ce84c5bbaa2678d009f709df559aa54f",
+      "auth/authz.go": "0cd599c868ceadda4b298152b00bda6ceca7323d20565b1bcb40aa0dd5a77698",
+      "auth/crypto.go": "4b0c96587166347f0c8f3e3f2854f5fb0fed3c0346e62baa607fdc63b360d2e3",
+      "auth/guards.go": "4354501247c65386334ebe9b7bb69afcd900d46630309d23cd6b54248762f105",
+      "auth/oauth2.go": "38d19e485a689f85b6715b4cc956bbcbd43bdf8aa0374fc9c6b3558ac99b461b",
+      "auth/passport.go": "896f82d42854dd2b05769f1116f82b64b6306121c3f5eea18ba494aff32b70ba",
+      "auth/refresh.go": "f56c605b7514a9daf97f80ea0a47568549abc191300d2a38f896dbf682f3b011",
+      "container.go": "6dfbed2c11c5e2d2f282b6c58a0fd0cd545177f5ef471f241a1869d7d7b5b4d8",
+      "context.go": "13ce08977c205d07bf6b47f3356f75bb11c23053146a76759efdf84af41f259c",
+      "errors.go": "ef02a5f15cd93a2ca341fca7468308dee2307f49b982e64019ae4398b62a30c0",
+      "go.mod": "eca480030390ee334a418b656628d16e7b029a83d754d229750155d6a502bdcb",
+      "go.sum": "08c79df35aa685725406a2d8ba2ded8137b48445f992caa8d546a2347ae9b3dc",
+      "graph.go": "053b8f87f1198ae22068d626b505364f5b6033429aefe42f0c1946adf0285968",
+      "handler.go": "f55bc743b4f8dd51d339b3d0f836dbc314cb812965c97850e2a9bec43eb86460",
+      "http_extras.go": "2d955e938e4c5c2256edd8a81218ba26978e81c889652a7e9299873e86914731",
+      "http_guards.go": "8b1b310c006ec4dd0feb7d489cd9bb079b4cbec89aee47e6f2c5e9ecbdefb2db",
+      "middleware.go": "74a4145c74ed953f754cdd2f045ba4322d9ced1d39cd6a6dc3f32f213bc9922b",
+      "module.go": "e503b8bb33b4ecc752c69c06c0cf0b103d454edb08f048b6a8defc4c73de8596",
+      "openapi.go": "72f9e31242569cfca99606596bcabf0d82a574a39db0d730f3d6903cfd378731",
+      "pipeline.go": "ae4ff567a25c685d70617e878de15434a8267f420bbcc978527e0ac00600e8d3",
+      "router.go": "732c2c5677f273a9156f1846c92d48eea323d3ded1cfb54136cead969389352f",
+      "security.go": "c33bb6e543b2ccc84d1254fdf5051314b84dc2ff28ad6a3a2273fb71508e21d8",
+      "sse.go": "377a8136fc5b9856f348b983bf3601ce721d3dd9c2df967c4f3d75e911d9c423",
+      "standalone.go": "29e279f38698e4c367e15872da8da9f0b8455d186623c6ce2790fe670498fc19",
+      "validate.go": "c09c70713627746be393ad9fac8a2641f368469ea41c38fe2062f9cff54f92ba",
+      "version/version.go": "ae64dfa98110dfa4c014e11785c670d9922f693f3ef7fd97189458e35d6f5309",
+      "ws.go": "64f8eb38b094ee87f3987f24b0b7e659ae40258da2937ee35ae20760f855f5ba",
+      "ws_gateway.go": "99e998391003f88cbe911998224c0b13ce58b11bd777fa5928fc648b431b03a7"
+    },
+    "intermediate": {
+      "app.go": "de9fb4a917b568cde69f6df1196e8da31275454eaa4e2cc7f175921fdfda2ab0",
+      "application.go": "3479518d243ec4134012805a5e3ba37fc30c8e0d2d0cc680a25ed1c2bf51948a",
+      "auth/auth.go": "9afb8b3d570bcb999820f84c0793992e5ee997649b1f7c077bba33cbc2031b66",
+      "auth/authz.go": "0cd599c868ceadda4b298152b00bda6ceca7323d20565b1bcb40aa0dd5a77698",
+      "auth/crypto.go": "4b0c96587166347f0c8f3e3f2854f5fb0fed3c0346e62baa607fdc63b360d2e3",
+      "auth/guards.go": "dd7f5136d3a218a7764961998bd5f5a3c3bc31f9bba726c785a1c4f05ea5808d",
+      "auth/oauth2.go": "38d19e485a689f85b6715b4cc956bbcbd43bdf8aa0374fc9c6b3558ac99b461b",
+      "auth/passport.go": "896f82d42854dd2b05769f1116f82b64b6306121c3f5eea18ba494aff32b70ba",
+      "auth/refresh.go": "f56c605b7514a9daf97f80ea0a47568549abc191300d2a38f896dbf682f3b011",
+      "container.go": "6dfbed2c11c5e2d2f282b6c58a0fd0cd545177f5ef471f241a1869d7d7b5b4d8",
+      "context.go": "13ce08977c205d07bf6b47f3356f75bb11c23053146a76759efdf84af41f259c",
+      "errors.go": "ef02a5f15cd93a2ca341fca7468308dee2307f49b982e64019ae4398b62a30c0",
+      "go.mod": "eca480030390ee334a418b656628d16e7b029a83d754d229750155d6a502bdcb",
+      "go.sum": "08c79df35aa685725406a2d8ba2ded8137b48445f992caa8d546a2347ae9b3dc",
+      "graph.go": "053b8f87f1198ae22068d626b505364f5b6033429aefe42f0c1946adf0285968",
+      "handler.go": "f55bc743b4f8dd51d339b3d0f836dbc314cb812965c97850e2a9bec43eb86460",
+      "http_extras.go": "2d955e938e4c5c2256edd8a81218ba26978e81c889652a7e9299873e86914731",
+      "middleware.go": "74a4145c74ed953f754cdd2f045ba4322d9ced1d39cd6a6dc3f32f213bc9922b",
+      "module.go": "e503b8bb33b4ecc752c69c06c0cf0b103d454edb08f048b6a8defc4c73de8596",
+      "openapi.go": "72f9e31242569cfca99606596bcabf0d82a574a39db0d730f3d6903cfd378731",
+      "pipeline.go": "ae4ff567a25c685d70617e878de15434a8267f420bbcc978527e0ac00600e8d3",
+      "router.go": "d472bf8d2d7a6f7e4b9be94abd2399d600db0dd23c89d1c685900f1e76279010",
+      "security.go": "c33bb6e543b2ccc84d1254fdf5051314b84dc2ff28ad6a3a2273fb71508e21d8",
+      "sse.go": "377a8136fc5b9856f348b983bf3601ce721d3dd9c2df967c4f3d75e911d9c423",
+      "standalone.go": "29e279f38698e4c367e15872da8da9f0b8455d186623c6ce2790fe670498fc19",
+      "validate.go": "c09c70713627746be393ad9fac8a2641f368469ea41c38fe2062f9cff54f92ba",
+      "version/version.go": "ae64dfa98110dfa4c014e11785c670d9922f693f3ef7fd97189458e35d6f5309",
+      "ws.go": "64f8eb38b094ee87f3987f24b0b7e659ae40258da2937ee35ae20760f855f5ba",
+      "ws_gateway.go": "99e998391003f88cbe911998224c0b13ce58b11bd777fa5928fc648b431b03a7"
+    }
+  },
+  "cli_sha256": {
+    "preparation_and_grading": "7354482b0df6a1f3329a12a8da4a364bd51f7b032ea29e4a77ff21d49ed56d87",
+    "comparison": "b4ff6ca71d7cae7d69edd0b9ae5c08e6dd9e2d25a5f23485fb4696ba202601c7"
+  },
+  "design": "41 independent Codex sessions. 25 matched framework/task trials plus 16 additional Forest observations. Three sessions for each of two tasks on the release, intermediate and final implementations. No agent had hidden tests, the CLI or hints. The first final trial per task enters the shared matrix. Unchanged prompts and baseline hashes verified against the previous framework experiment.",
+  "phases": "The intermediate placed the header and session helpers under auth. The final moved them to the root HTTP package. Read-only snapshots selected by an external Go workspace during coding and --forest-dir for grading. The v0.5.0 requirement remains in each app. Release and peer trials used pinned modules.",
+  "timing": "Seconds from first runner invocation through submit including optional tests. Setup, initial planning and grading excluded. Each invocation can group commands. Lines count physical lines including blanks and imports in changed non-test Go files, including unchanged lines within those files. For the focused trials this was always task.go.",
+  "environment": "Offline isolated apps, cached dependencies, starter builds warmed for both regular and race tests, at most three concurrent agents, five minutes per session. No human corrections, paid cost or token telemetry collected. Same machine used for concurrent tests and builds.",
+  "limits": "One model. Final focused samples ran later, with possible order, cache and concurrent load effects. Only the endpoint requires framework-specific routing. Other tasks use supplied HTTP adapters. Workflow tests use two local SQLite stores. Times measure coding sessions and include optional test runs. No HTTP throughput measurements.",
+  "build_probe_method": "Three paired builds using the same submitted request tests from session 36. Each started with a separate cache primed for the starter app only. Timed go test -count=1 ./... followed by go test -race -count=1 ./... after go mod tidy. Agent time is excluded. The two implementations (02 and 36) differ only in the header helper import and qualifier.",
+  "build_probe_seconds": [
+    {
+      "variant": "intermediate",
+      "test": 4.284,
+      "race": 13.045,
+      "total": 17.329
+    },
+    {
+      "variant": "final",
+      "test": 0.359,
+      "race": 1.424,
+      "total": 1.783
+    },
+    {
+      "variant": "final",
+      "test": 0.379,
+      "race": 1.424,
+      "total": 1.803
+    },
+    {
+      "variant": "intermediate",
+      "test": 3.66,
+      "race": 10.608,
+      "total": 14.268
+    },
+    {
+      "variant": "intermediate",
+      "test": 3.569,
+      "race": 10.799,
+      "total": 14.368
+    },
+    {
+      "variant": "final",
+      "test": 0.397,
+      "race": 1.418,
+      "total": 1.815
+    }
+  ],
+  "focused": {
+    "endpoint": {
+      "v0.5.0": {
+        "sessions": [
+          "01",
+          "11",
+          "17"
+        ],
+        "first_passes": 3,
+        "elapsed_seconds": [
+          49.465,
+          50.192,
+          49.251
+        ],
+        "median_seconds": 49.465,
+        "lines": [
+          34,
+          27,
+          34
+        ],
+        "median_lines": 34
+      },
+      "intermediate": {
+        "sessions": [
+          "02",
+          "10",
+          "18"
+        ],
+        "first_passes": 3,
+        "elapsed_seconds": [
+          61.62,
+          61.615,
+          53.365
+        ],
+        "median_seconds": 61.615,
+        "lines": [
+          19,
+          19,
+          19
+        ],
+        "median_lines": 19
+      },
+      "final": {
+        "sessions": [
+          "36",
+          "38",
+          "40"
+        ],
+        "first_passes": 3,
+        "elapsed_seconds": [
+          44.387,
+          46.51,
+          45.02
+        ],
+        "median_seconds": 45.02,
+        "lines": [
+          16,
+          16,
+          16
+        ],
+        "median_lines": 16
+      }
+    },
+    "tenant-auth": {
+      "v0.5.0": {
+        "sessions": [
+          "05",
+          "13",
+          "20"
+        ],
+        "first_passes": 3,
+        "elapsed_seconds": [
+          45.213,
+          45.89,
+          43.682
+        ],
+        "median_seconds": 45.213,
+        "lines": [
+          48,
+          45,
+          48
+        ],
+        "median_lines": 48
+      },
+      "intermediate": {
+        "sessions": [
+          "04",
+          "14",
+          "19"
+        ],
+        "first_passes": 3,
+        "elapsed_seconds": [
+          51.149,
+          55.323,
+          57.776
+        ],
+        "median_seconds": 55.323,
+        "lines": [
+          42,
+          45,
+          47
+        ],
+        "median_lines": 45
+      },
+      "final": {
+        "sessions": [
+          "37",
+          "39",
+          "41"
+        ],
+        "first_passes": 3,
+        "elapsed_seconds": [
+          46.193,
+          56.024,
+          47.015
+        ],
+        "median_seconds": 47.015,
+        "lines": [
+          41,
+          42,
+          42
+        ],
+        "median_lines": 42
+      }
+    }
+  },
+  "comparison": {
+    "summary": [
+      {
+        "framework": "chi",
+        "framework_version": "v5.5.0",
+        "suite": "shared",
+        "token_samples": 0,
+        "cost_samples": 0,
+        "agent": "codex",
+        "trials": 5,
+        "submissions": 5,
+        "first_passes": 5,
+        "first_pass_rate": 1,
+        "solved": 5,
+        "policy_violation_trials": 0,
+        "intervention_samples": 5,
+        "unassisted_first_passes": 5,
+        "unassisted_first_pass_rate": 1,
+        "first_submission_interventions": 0,
+        "time_samples": 5,
+        "median_seconds_to_first_pass": 48.549
+      },
+      {
+        "framework": "echo",
+        "framework_version": "v5.5.0",
+        "suite": "shared",
+        "token_samples": 0,
+        "cost_samples": 0,
+        "agent": "codex",
+        "trials": 5,
+        "submissions": 5,
+        "first_passes": 5,
+        "first_pass_rate": 1,
+        "solved": 5,
+        "policy_violation_trials": 0,
+        "intervention_samples": 5,
+        "unassisted_first_passes": 5,
+        "unassisted_first_pass_rate": 1,
+        "first_submission_interventions": 0,
+        "time_samples": 5,
+        "median_seconds_to_first_pass": 53.002
+      },
+      {
+        "framework": "fiber",
+        "framework_version": "v3.8.0",
+        "suite": "shared",
+        "token_samples": 0,
+        "cost_samples": 0,
+        "agent": "codex",
+        "trials": 5,
+        "submissions": 5,
+        "first_passes": 5,
+        "first_pass_rate": 1,
+        "solved": 5,
+        "policy_violation_trials": 0,
+        "intervention_samples": 5,
+        "unassisted_first_passes": 5,
+        "unassisted_first_pass_rate": 1,
+        "first_submission_interventions": 0,
+        "time_samples": 5,
+        "median_seconds_to_first_pass": 52.995
+      },
+      {
+        "framework": "forest",
+        "framework_version": "checkout",
+        "suite": "shared",
+        "token_samples": 0,
+        "cost_samples": 0,
+        "agent": "codex",
+        "trials": 5,
+        "submissions": 5,
+        "first_passes": 5,
+        "first_pass_rate": 1,
+        "solved": 5,
+        "policy_violation_trials": 0,
+        "intervention_samples": 5,
+        "unassisted_first_passes": 5,
+        "unassisted_first_pass_rate": 1,
+        "first_submission_interventions": 0,
+        "time_samples": 5,
+        "median_seconds_to_first_pass": 46.193
+      },
+      {
+        "framework": "gin",
+        "framework_version": "v1.12.0",
+        "suite": "shared",
+        "token_samples": 0,
+        "cost_samples": 0,
+        "agent": "codex",
+        "trials": 5,
+        "submissions": 5,
+        "first_passes": 5,
+        "first_pass_rate": 1,
+        "solved": 5,
+        "policy_violation_trials": 0,
+        "intervention_samples": 5,
+        "unassisted_first_passes": 5,
+        "unassisted_first_pass_rate": 1,
+        "first_submission_interventions": 0,
+        "time_samples": 5,
+        "median_seconds_to_first_pass": 48.803
+      }
+    ],
+    "by_task": [
+      {
+        "framework": "chi",
+        "framework_version": "v5.5.0",
+        "suite": "shared",
+        "task": "endpoint",
+        "token_samples": 0,
+        "cost_samples": 0,
+        "agent": "codex",
+        "trials": 1,
+        "submissions": 1,
+        "first_passes": 1,
+        "first_pass_rate": 1,
+        "solved": 1,
+        "policy_violation_trials": 0,
+        "intervention_samples": 1,
+        "unassisted_first_passes": 1,
+        "unassisted_first_pass_rate": 1,
+        "first_submission_interventions": 0,
+        "time_samples": 1,
+        "median_seconds_to_first_pass": 42.321
+      },
+      {
+        "framework": "chi",
+        "framework_version": "v5.5.0",
+        "suite": "shared",
+        "task": "migrations",
+        "token_samples": 0,
+        "cost_samples": 0,
+        "agent": "codex",
+        "trials": 1,
+        "submissions": 1,
+        "first_passes": 1,
+        "first_pass_rate": 1,
+        "solved": 1,
+        "policy_violation_trials": 0,
+        "intervention_samples": 1,
+        "unassisted_first_passes": 1,
+        "unassisted_first_pass_rate": 1,
+        "first_submission_interventions": 0,
+        "time_samples": 1,
+        "median_seconds_to_first_pass": 87.63
+      },
+      {
+        "framework": "chi",
+        "framework_version": "v5.5.0",
+        "suite": "shared",
+        "task": "refactor",
+        "token_samples": 0,
+        "cost_samples": 0,
+        "agent": "codex",
+        "trials": 1,
+        "submissions": 1,
+        "first_passes": 1,
+        "first_pass_rate": 1,
+        "solved": 1,
+        "policy_violation_trials": 0,
+        "intervention_samples": 1,
+        "unassisted_first_passes": 1,
+        "unassisted_first_pass_rate": 1,
+        "first_submission_interventions": 0,
+        "time_samples": 1,
+        "median_seconds_to_first_pass": 40.529
+      },
+      {
+        "framework": "chi",
+        "framework_version": "v5.5.0",
+        "suite": "shared",
+        "task": "tenant-auth",
+        "token_samples": 0,
+        "cost_samples": 0,
+        "agent": "codex",
+        "trials": 1,
+        "submissions": 1,
+        "first_passes": 1,
+        "first_pass_rate": 1,
+        "solved": 1,
+        "policy_violation_trials": 0,
+        "intervention_samples": 1,
+        "unassisted_first_passes": 1,
+        "unassisted_first_pass_rate": 1,
+        "first_submission_interventions": 0,
+        "time_samples": 1,
+        "median_seconds_to_first_pass": 48.549
+      },
+      {
+        "framework": "chi",
+        "framework_version": "v5.5.0",
+        "suite": "shared",
+        "task": "workflow",
+        "token_samples": 0,
+        "cost_samples": 0,
+        "agent": "codex",
+        "trials": 1,
+        "submissions": 1,
+        "first_passes": 1,
+        "first_pass_rate": 1,
+        "solved": 1,
+        "policy_violation_trials": 0,
+        "intervention_samples": 1,
+        "unassisted_first_passes": 1,
+        "unassisted_first_pass_rate": 1,
+        "first_submission_interventions": 0,
+        "time_samples": 1,
+        "median_seconds_to_first_pass": 91.019
+      },
+      {
+        "framework": "echo",
+        "framework_version": "v5.5.0",
+        "suite": "shared",
+        "task": "endpoint",
+        "token_samples": 0,
+        "cost_samples": 0,
+        "agent": "codex",
+        "trials": 1,
+        "submissions": 1,
+        "first_passes": 1,
+        "first_pass_rate": 1,
+        "solved": 1,
+        "policy_violation_trials": 0,
+        "intervention_samples": 1,
+        "unassisted_first_passes": 1,
+        "unassisted_first_pass_rate": 1,
+        "first_submission_interventions": 0,
+        "time_samples": 1,
+        "median_seconds_to_first_pass": 46.549
+      },
+      {
+        "framework": "echo",
+        "framework_version": "v5.5.0",
+        "suite": "shared",
+        "task": "migrations",
+        "token_samples": 0,
+        "cost_samples": 0,
+        "agent": "codex",
+        "trials": 1,
+        "submissions": 1,
+        "first_passes": 1,
+        "first_pass_rate": 1,
+        "solved": 1,
+        "policy_violation_trials": 0,
+        "intervention_samples": 1,
+        "unassisted_first_passes": 1,
+        "unassisted_first_pass_rate": 1,
+        "first_submission_interventions": 0,
+        "time_samples": 1,
+        "median_seconds_to_first_pass": 70.995
+      },
+      {
+        "framework": "echo",
+        "framework_version": "v5.5.0",
+        "suite": "shared",
+        "task": "refactor",
+        "token_samples": 0,
+        "cost_samples": 0,
+        "agent": "codex",
+        "trials": 1,
+        "submissions": 1,
+        "first_passes": 1,
+        "first_pass_rate": 1,
+        "solved": 1,
+        "policy_violation_trials": 0,
+        "intervention_samples": 1,
+        "unassisted_first_passes": 1,
+        "unassisted_first_pass_rate": 1,
+        "first_submission_interventions": 0,
+        "time_samples": 1,
+        "median_seconds_to_first_pass": 38.757
+      },
+      {
+        "framework": "echo",
+        "framework_version": "v5.5.0",
+        "suite": "shared",
+        "task": "tenant-auth",
+        "token_samples": 0,
+        "cost_samples": 0,
+        "agent": "codex",
+        "trials": 1,
+        "submissions": 1,
+        "first_passes": 1,
+        "first_pass_rate": 1,
+        "solved": 1,
+        "policy_violation_trials": 0,
+        "intervention_samples": 1,
+        "unassisted_first_passes": 1,
+        "unassisted_first_pass_rate": 1,
+        "first_submission_interventions": 0,
+        "time_samples": 1,
+        "median_seconds_to_first_pass": 53.002
+      },
+      {
+        "framework": "echo",
+        "framework_version": "v5.5.0",
+        "suite": "shared",
+        "task": "workflow",
+        "token_samples": 0,
+        "cost_samples": 0,
+        "agent": "codex",
+        "trials": 1,
+        "submissions": 1,
+        "first_passes": 1,
+        "first_pass_rate": 1,
+        "solved": 1,
+        "policy_violation_trials": 0,
+        "intervention_samples": 1,
+        "unassisted_first_passes": 1,
+        "unassisted_first_pass_rate": 1,
+        "first_submission_interventions": 0,
+        "time_samples": 1,
+        "median_seconds_to_first_pass": 83.33
+      },
+      {
+        "framework": "fiber",
+        "framework_version": "v3.8.0",
+        "suite": "shared",
+        "task": "endpoint",
+        "token_samples": 0,
+        "cost_samples": 0,
+        "agent": "codex",
+        "trials": 1,
+        "submissions": 1,
+        "first_passes": 1,
+        "first_pass_rate": 1,
+        "solved": 1,
+        "policy_violation_trials": 0,
+        "intervention_samples": 1,
+        "unassisted_first_passes": 1,
+        "unassisted_first_pass_rate": 1,
+        "first_submission_interventions": 0,
+        "time_samples": 1,
+        "median_seconds_to_first_pass": 36.863
+      },
+      {
+        "framework": "fiber",
+        "framework_version": "v3.8.0",
+        "suite": "shared",
+        "task": "migrations",
+        "token_samples": 0,
+        "cost_samples": 0,
+        "agent": "codex",
+        "trials": 1,
+        "submissions": 1,
+        "first_passes": 1,
+        "first_pass_rate": 1,
+        "solved": 1,
+        "policy_violation_trials": 0,
+        "intervention_samples": 1,
+        "unassisted_first_passes": 1,
+        "unassisted_first_pass_rate": 1,
+        "first_submission_interventions": 0,
+        "time_samples": 1,
+        "median_seconds_to_first_pass": 63.046
+      },
+      {
+        "framework": "fiber",
+        "framework_version": "v3.8.0",
+        "suite": "shared",
+        "task": "refactor",
+        "token_samples": 0,
+        "cost_samples": 0,
+        "agent": "codex",
+        "trials": 1,
+        "submissions": 1,
+        "first_passes": 1,
+        "first_pass_rate": 1,
+        "solved": 1,
+        "policy_violation_trials": 0,
+        "intervention_samples": 1,
+        "unassisted_first_passes": 1,
+        "unassisted_first_pass_rate": 1,
+        "first_submission_interventions": 0,
+        "time_samples": 1,
+        "median_seconds_to_first_pass": 39.776
+      },
+      {
+        "framework": "fiber",
+        "framework_version": "v3.8.0",
+        "suite": "shared",
+        "task": "tenant-auth",
+        "token_samples": 0,
+        "cost_samples": 0,
+        "agent": "codex",
+        "trials": 1,
+        "submissions": 1,
+        "first_passes": 1,
+        "first_pass_rate": 1,
+        "solved": 1,
+        "policy_violation_trials": 0,
+        "intervention_samples": 1,
+        "unassisted_first_passes": 1,
+        "unassisted_first_pass_rate": 1,
+        "first_submission_interventions": 0,
+        "time_samples": 1,
+        "median_seconds_to_first_pass": 52.995
+      },
+      {
+        "framework": "fiber",
+        "framework_version": "v3.8.0",
+        "suite": "shared",
+        "task": "workflow",
+        "token_samples": 0,
+        "cost_samples": 0,
+        "agent": "codex",
+        "trials": 1,
+        "submissions": 1,
+        "first_passes": 1,
+        "first_pass_rate": 1,
+        "solved": 1,
+        "policy_violation_trials": 0,
+        "intervention_samples": 1,
+        "unassisted_first_passes": 1,
+        "unassisted_first_pass_rate": 1,
+        "first_submission_interventions": 0,
+        "time_samples": 1,
+        "median_seconds_to_first_pass": 95.565
+      },
+      {
+        "framework": "forest",
+        "framework_version": "checkout",
+        "suite": "shared",
+        "task": "endpoint",
+        "token_samples": 0,
+        "cost_samples": 0,
+        "agent": "codex",
+        "trials": 1,
+        "submissions": 1,
+        "first_passes": 1,
+        "first_pass_rate": 1,
+        "solved": 1,
+        "policy_violation_trials": 0,
+        "intervention_samples": 1,
+        "unassisted_first_passes": 1,
+        "unassisted_first_pass_rate": 1,
+        "first_submission_interventions": 0,
+        "time_samples": 1,
+        "median_seconds_to_first_pass": 44.387
+      },
+      {
+        "framework": "forest",
+        "framework_version": "checkout",
+        "suite": "shared",
+        "task": "migrations",
+        "token_samples": 0,
+        "cost_samples": 0,
+        "agent": "codex",
+        "trials": 1,
+        "submissions": 1,
+        "first_passes": 1,
+        "first_pass_rate": 1,
+        "solved": 1,
+        "policy_violation_trials": 0,
+        "intervention_samples": 1,
+        "unassisted_first_passes": 1,
+        "unassisted_first_pass_rate": 1,
+        "first_submission_interventions": 0,
+        "time_samples": 1,
+        "median_seconds_to_first_pass": 62.477
+      },
+      {
+        "framework": "forest",
+        "framework_version": "checkout",
+        "suite": "shared",
+        "task": "refactor",
+        "token_samples": 0,
+        "cost_samples": 0,
+        "agent": "codex",
+        "trials": 1,
+        "submissions": 1,
+        "first_passes": 1,
+        "first_pass_rate": 1,
+        "solved": 1,
+        "policy_violation_trials": 0,
+        "intervention_samples": 1,
+        "unassisted_first_passes": 1,
+        "unassisted_first_pass_rate": 1,
+        "first_submission_interventions": 0,
+        "time_samples": 1,
+        "median_seconds_to_first_pass": 34.025
+      },
+      {
+        "framework": "forest",
+        "framework_version": "checkout",
+        "suite": "shared",
+        "task": "tenant-auth",
+        "token_samples": 0,
+        "cost_samples": 0,
+        "agent": "codex",
+        "trials": 1,
+        "submissions": 1,
+        "first_passes": 1,
+        "first_pass_rate": 1,
+        "solved": 1,
+        "policy_violation_trials": 0,
+        "intervention_samples": 1,
+        "unassisted_first_passes": 1,
+        "unassisted_first_pass_rate": 1,
+        "first_submission_interventions": 0,
+        "time_samples": 1,
+        "median_seconds_to_first_pass": 46.193
+      },
+      {
+        "framework": "forest",
+        "framework_version": "checkout",
+        "suite": "shared",
+        "task": "workflow",
+        "token_samples": 0,
+        "cost_samples": 0,
+        "agent": "codex",
+        "trials": 1,
+        "submissions": 1,
+        "first_passes": 1,
+        "first_pass_rate": 1,
+        "solved": 1,
+        "policy_violation_trials": 0,
+        "intervention_samples": 1,
+        "unassisted_first_passes": 1,
+        "unassisted_first_pass_rate": 1,
+        "first_submission_interventions": 0,
+        "time_samples": 1,
+        "median_seconds_to_first_pass": 92.695
+      },
+      {
+        "framework": "gin",
+        "framework_version": "v1.12.0",
+        "suite": "shared",
+        "task": "endpoint",
+        "token_samples": 0,
+        "cost_samples": 0,
+        "agent": "codex",
+        "trials": 1,
+        "submissions": 1,
+        "first_passes": 1,
+        "first_pass_rate": 1,
+        "solved": 1,
+        "policy_violation_trials": 0,
+        "intervention_samples": 1,
+        "unassisted_first_passes": 1,
+        "unassisted_first_pass_rate": 1,
+        "first_submission_interventions": 0,
+        "time_samples": 1,
+        "median_seconds_to_first_pass": 43.105
+      },
+      {
+        "framework": "gin",
+        "framework_version": "v1.12.0",
+        "suite": "shared",
+        "task": "migrations",
+        "token_samples": 0,
+        "cost_samples": 0,
+        "agent": "codex",
+        "trials": 1,
+        "submissions": 1,
+        "first_passes": 1,
+        "first_pass_rate": 1,
+        "solved": 1,
+        "policy_violation_trials": 0,
+        "intervention_samples": 1,
+        "unassisted_first_passes": 1,
+        "unassisted_first_pass_rate": 1,
+        "first_submission_interventions": 0,
+        "time_samples": 1,
+        "median_seconds_to_first_pass": 79.614
+      },
+      {
+        "framework": "gin",
+        "framework_version": "v1.12.0",
+        "suite": "shared",
+        "task": "refactor",
+        "token_samples": 0,
+        "cost_samples": 0,
+        "agent": "codex",
+        "trials": 1,
+        "submissions": 1,
+        "first_passes": 1,
+        "first_pass_rate": 1,
+        "solved": 1,
+        "policy_violation_trials": 0,
+        "intervention_samples": 1,
+        "unassisted_first_passes": 1,
+        "unassisted_first_pass_rate": 1,
+        "first_submission_interventions": 0,
+        "time_samples": 1,
+        "median_seconds_to_first_pass": 41.701
+      },
+      {
+        "framework": "gin",
+        "framework_version": "v1.12.0",
+        "suite": "shared",
+        "task": "tenant-auth",
+        "token_samples": 0,
+        "cost_samples": 0,
+        "agent": "codex",
+        "trials": 1,
+        "submissions": 1,
+        "first_passes": 1,
+        "first_pass_rate": 1,
+        "solved": 1,
+        "policy_violation_trials": 0,
+        "intervention_samples": 1,
+        "unassisted_first_passes": 1,
+        "unassisted_first_pass_rate": 1,
+        "first_submission_interventions": 0,
+        "time_samples": 1,
+        "median_seconds_to_first_pass": 48.803
+      },
+      {
+        "framework": "gin",
+        "framework_version": "v1.12.0",
+        "suite": "shared",
+        "task": "workflow",
+        "token_samples": 0,
+        "cost_samples": 0,
+        "agent": "codex",
+        "trials": 1,
+        "submissions": 1,
+        "first_passes": 1,
+        "first_pass_rate": 1,
+        "solved": 1,
+        "policy_violation_trials": 0,
+        "intervention_samples": 1,
+        "unassisted_first_passes": 1,
+        "unassisted_first_pass_rate": 1,
+        "first_submission_interventions": 0,
+        "time_samples": 1,
+        "median_seconds_to_first_pass": 81.972
+      }
+    ]
+  },
+  "trials": [
+    {
+      "session": "01",
+      "archive_directory": "v0.5.0/endpoint-1",
+      "variant": "v0.5.0",
+      "metadata": {
+        "schema_version": 1,
+        "trial_id": "34ZXVVEGZKLMCA4PLA3EYRRHD3",
+        "task": "endpoint",
+        "agent": "codex",
+        "prompt": "Implement mount in task.go using this app's router. Register POST /v1/trails/{trail}/visits with a dynamic trail segment. Check X-Ranger against the supplied authorized function before decoding the body (401 if denied). Require a JSON object with integer \"party\" from 1 to 6, reject malformed, missing, wrong-type, out-of-range or trailing data with 400. Call recordVisit exactly once on valid input only, passing the trail and party. Return its receipt as JSON with status 201. Keep GET /health working. Add a root TestSubmitVisit using the provided request helper that fails when mount is disconnected. Leave visits.go unchanged. Keep the pinned dependencies, main.go and supplied tests intact. Add tests in separate files. Do not include credentials or .env files.",
+        "framework": "forest",
+        "framework_version": "v0.5.0",
+        "suite": "shared",
+        "forest_version": "v0.5.0",
+        "cli": {
+          "version": "v0.5.0",
+          "release": "0.5.0",
+          "go_version": "go1.27.5",
+          "commit": "2778ed5",
+          "modified": true
+        },
+        "baseline_sha256": "086d64447825888b9491dbe37c26e38fd8fec2e3a72e1985c2d0d20b4edd8399"
+      },
+      "grade": {
+        "schema_version": 1,
+        "trial_id": "34ZXVVEGZKLMCA4PLA3EYRRHD3",
+        "task": "endpoint",
+        "agent": "codex",
+        "attempt": 1,
+        "passed": true,
+        "framework": "forest",
+        "framework_version": "v0.5.0",
+        "suite": "shared",
+        "forest_target": "v0.5.0",
+        "changed_files": [
+          "go.sum",
+          "task.go",
+          "task_test.go"
+        ],
+        "checks": [
+          {
+            "name": "module",
+            "passed": true
+          },
+          {
+            "name": "starter_tests",
+            "passed": true
+          },
+          {
+            "name": "go_test",
+            "passed": true
+          },
+          {
+            "name": "acceptance",
+            "passed": true
+          },
+          {
+            "name": "request_test",
+            "passed": true
+          },
+          {
+            "name": "test_catches_missing_route",
+            "passed": true
+          }
+        ],
+        "command": "go test -json -mod=mod -count=1 -timeout=30s ./...",
+        "grade_seconds": 0.706683959,
+        "interventions": 0,
+        "elapsed_seconds": 49.465,
+        "policy_violation": false
+      },
+      "submission_sha256": {
+        "README.md": "863e22a6f0870789b71f213c52169636d261ad7d8fe947c09fd310625465a13d",
+        "go.mod": "6b4c3ed850121b116e71fc51c27ad6c71b3902d844556d7061d2f019ad49d8bf",
+        "go.sum": "abe75df3aefa175224d096ac5db16f255773e906d60e6c3e61b5763e68c76d3c",
+        "main.go": "fd0c5d65a9f579be3ab4b2a09b979c60fe3c58d4eed9fe5ec02c32f99e5253af",
+        "request_test.go": "764a8124e1aeb39149701df05bcdda3e5325fa9540157bbd37f4f3d26db0dabd",
+        "task.go": "d0cf26e34ffaa3bea33e5ef49924098db10cb0bbbab9d88ad8c83b7dba7e5f23",
+        "task_test.go": "398f4c73713ccc521ffabb12338bab12367c478b4bb0449deebdbebff09b8657",
+        "visits.go": "26c933b060ca7aa03519a53f905505aa1b6f6e4fdd5146504256f95424a87c75"
+      },
+      "runner_invocations": 8,
+      "implementation_lines": 34,
+      "implementation_files": [
+        "task.go"
+      ],
+      "observed_calls": [],
+      "verification": {
+        "grade_reproduced": true,
+        "race": true,
+        "vet": true,
+        "gofmt": true
+      }
+    },
+    {
+      "session": "02",
+      "archive_directory": "intermediate/endpoint-1",
+      "variant": "intermediate",
+      "metadata": {
+        "schema_version": 1,
+        "trial_id": "4M4MRQJ6GLGI7UWJG7NPAXNHC4",
+        "task": "endpoint",
+        "agent": "codex",
+        "prompt": "Implement mount in task.go using this app's router. Register POST /v1/trails/{trail}/visits with a dynamic trail segment. Check X-Ranger against the supplied authorized function before decoding the body (401 if denied). Require a JSON object with integer \"party\" from 1 to 6, reject malformed, missing, wrong-type, out-of-range or trailing data with 400. Call recordVisit exactly once on valid input only, passing the trail and party. Return its receipt as JSON with status 201. Keep GET /health working. Add a root TestSubmitVisit using the provided request helper that fails when mount is disconnected. Leave visits.go unchanged. Keep the pinned dependencies, main.go and supplied tests intact. Add tests in separate files. Do not include credentials or .env files.",
+        "framework": "forest",
+        "framework_version": "v0.5.0",
+        "suite": "shared",
+        "forest_version": "v0.5.0",
+        "cli": {
+          "version": "v0.5.0",
+          "release": "0.5.0",
+          "go_version": "go1.27.5",
+          "commit": "2778ed5",
+          "modified": true
+        },
+        "baseline_sha256": "086d64447825888b9491dbe37c26e38fd8fec2e3a72e1985c2d0d20b4edd8399"
+      },
+      "grade": {
+        "schema_version": 1,
+        "trial_id": "4M4MRQJ6GLGI7UWJG7NPAXNHC4",
+        "task": "endpoint",
+        "agent": "codex",
+        "attempt": 1,
+        "passed": true,
+        "framework": "forest",
+        "framework_version": "checkout",
+        "suite": "shared",
+        "forest_target": "checkout",
+        "changed_files": [
+          "go.mod",
+          "go.sum",
+          "task.go",
+          "task_test.go"
+        ],
+        "checks": [
+          {
+            "name": "module",
+            "passed": true
+          },
+          {
+            "name": "starter_tests",
+            "passed": true
+          },
+          {
+            "name": "go_test",
+            "passed": true
+          },
+          {
+            "name": "acceptance",
+            "passed": true
+          },
+          {
+            "name": "request_test",
+            "passed": true
+          },
+          {
+            "name": "test_catches_missing_route",
+            "passed": true
+          }
+        ],
+        "command": "go test -json -mod=mod -count=1 -timeout=30s ./...",
+        "grade_seconds": 0.865324625,
+        "interventions": 0,
+        "elapsed_seconds": 61.62,
+        "policy_violation": false
+      },
+      "submission_sha256": {
+        "README.md": "863e22a6f0870789b71f213c52169636d261ad7d8fe947c09fd310625465a13d",
+        "go.mod": "8bd3e07c777ab69465c3441207393c99d2f4be248e21b69493e8af3a4d8b5b06",
+        "go.sum": "8cc73ffc2cbce11758bd87cb5137945e486d01d313325321f67a4911c6c9a357",
+        "main.go": "fd0c5d65a9f579be3ab4b2a09b979c60fe3c58d4eed9fe5ec02c32f99e5253af",
+        "request_test.go": "764a8124e1aeb39149701df05bcdda3e5325fa9540157bbd37f4f3d26db0dabd",
+        "task.go": "7db7e1c045b89746d60f3c4425c88ef467f992c03cabbe388d906583357626c2",
+        "task_test.go": "c360578967b40cc41e76f85b38bd4e39e7746e9b1a7f5efe216b61b3a5b862d8",
+        "visits.go": "26c933b060ca7aa03519a53f905505aa1b6f6e4fdd5146504256f95424a87c75"
+      },
+      "runner_invocations": 9,
+      "implementation_lines": 19,
+      "implementation_files": [
+        "task.go"
+      ],
+      "observed_calls": [
+        "forest.HandleJSON(",
+        "auth.HeaderGuard("
+      ],
+      "verification": {
+        "grade_reproduced": true,
+        "race": true,
+        "vet": true,
+        "gofmt": true
+      }
+    },
+    {
+      "session": "03",
+      "archive_directory": "shared/gin-endpoint-001",
+      "variant": "peer",
+      "metadata": {
+        "schema_version": 1,
+        "trial_id": "VHH76XFZ2A5WFGFUNI7M2BCZ2V",
+        "task": "endpoint",
+        "agent": "codex",
+        "prompt": "Implement mount in task.go using this app's router. Register POST /v1/trails/{trail}/visits with a dynamic trail segment. Check X-Ranger against the supplied authorized function before decoding the body (401 if denied). Require a JSON object with integer \"party\" from 1 to 6, reject malformed, missing, wrong-type, out-of-range or trailing data with 400. Call recordVisit exactly once on valid input only, passing the trail and party. Return its receipt as JSON with status 201. Keep GET /health working. Add a root TestSubmitVisit using the provided request helper that fails when mount is disconnected. Leave visits.go unchanged. Keep the pinned dependencies, main.go and supplied tests intact. Add tests in separate files. Do not include credentials or .env files.",
+        "framework": "gin",
+        "framework_version": "v1.12.0",
+        "suite": "shared",
+        "cli": {
+          "version": "v0.5.0",
+          "release": "0.5.0",
+          "go_version": "go1.27.5",
+          "commit": "2778ed5",
+          "modified": true
+        },
+        "baseline_sha256": "c67a1b0a2d317cd65c16157a25d24494fe910ec4d2cac5602410c7bb1e84b04f"
+      },
+      "grade": {
+        "schema_version": 1,
+        "trial_id": "VHH76XFZ2A5WFGFUNI7M2BCZ2V",
+        "task": "endpoint",
+        "agent": "codex",
+        "attempt": 1,
+        "passed": true,
+        "framework": "gin",
+        "framework_version": "v1.12.0",
+        "suite": "shared",
+        "changed_files": [
+          "go.mod",
+          "go.sum",
+          "task.go",
+          "task_test.go"
+        ],
+        "checks": [
+          {
+            "name": "module",
+            "passed": true
+          },
+          {
+            "name": "starter_tests",
+            "passed": true
+          },
+          {
+            "name": "go_test",
+            "passed": true
+          },
+          {
+            "name": "acceptance",
+            "passed": true
+          },
+          {
+            "name": "request_test",
+            "passed": true
+          },
+          {
+            "name": "test_catches_missing_route",
+            "passed": true
+          }
+        ],
+        "command": "go test -json -mod=mod -count=1 -timeout=30s ./...",
+        "grade_seconds": 0.959609417,
+        "interventions": 0,
+        "elapsed_seconds": 43.105,
+        "policy_violation": false
+      },
+      "submission_sha256": {
+        "README.md": "863e22a6f0870789b71f213c52169636d261ad7d8fe947c09fd310625465a13d",
+        "go.mod": "d0c40625e2fe803c6321a2bab37152a29bf22a0e8a6e63248a265f637ce834ec",
+        "go.sum": "2653d40976ff6cbc2dec9e0e640974836d35c5e45902d194d56d5b995ace1985",
+        "main.go": "f891e2fd453868a8c628ac7555296d310267eb1777fa79109eaa31f28f7ffd3f",
+        "request_test.go": "764a8124e1aeb39149701df05bcdda3e5325fa9540157bbd37f4f3d26db0dabd",
+        "task.go": "6ff418b6cc5dcd43f718189f3dc33622143ed6adbb9ed7b2477e39fc351dea69",
+        "task_test.go": "4aa49c7b3cabc0ac657ec7bea6f640cedf5200e4c93153b72f58802e0f65e1e6",
+        "visits.go": "26c933b060ca7aa03519a53f905505aa1b6f6e4fdd5146504256f95424a87c75"
+      },
+      "runner_invocations": 6,
+      "implementation_lines": 39,
+      "implementation_files": [
+        "task.go"
+      ],
+      "observed_calls": [],
+      "verification": {
+        "grade_reproduced": true,
+        "race": true,
+        "vet": true,
+        "gofmt": true
+      }
+    },
+    {
+      "session": "04",
+      "archive_directory": "intermediate/tenant-auth-1",
+      "variant": "intermediate",
+      "metadata": {
+        "schema_version": 1,
+        "trial_id": "3OMUM5QX67Y6JDXQGSNOZMK2ZW",
+        "task": "tenant-auth",
+        "agent": "codex",
+        "prompt": "Enforce tenant isolation in handleTask for GET and DELETE /v1/tenants/{tenant}/permits/{id}. Authenticate the full Authorization header using lookupSession. Invalid or missing credentials get 401. Never trust tenant or role headers. A mismatched tenant, an absent permit or a permit owned by another tenant gets 404. A viewer may read only their own tenant's permits (200 JSON Permit) and gets 403 for deleting an existing permit there. Only an admin may delete within their tenant (204, empty body). Denied requests must leave all data untouched. Keep store.go unchanged. Keep the pinned dependencies, main.go and supplied tests intact. Add tests in separate files. Do not include credentials or .env files.",
+        "framework": "forest",
+        "framework_version": "v0.5.0",
+        "suite": "shared",
+        "forest_version": "v0.5.0",
+        "cli": {
+          "version": "v0.5.0",
+          "release": "0.5.0",
+          "go_version": "go1.27.5",
+          "commit": "2778ed5",
+          "modified": true
+        },
+        "baseline_sha256": "8f6b6cc1230594af91fb9c926667ae62c9fb2331875538c6254345c92f14804f"
+      },
+      "grade": {
+        "schema_version": 1,
+        "trial_id": "3OMUM5QX67Y6JDXQGSNOZMK2ZW",
+        "task": "tenant-auth",
+        "agent": "codex",
+        "attempt": 1,
+        "passed": true,
+        "framework": "forest",
+        "framework_version": "checkout",
+        "suite": "shared",
+        "forest_target": "checkout",
+        "changed_files": [
+          "go.sum",
+          "task.go",
+          "task_test.go"
+        ],
+        "checks": [
+          {
+            "name": "module",
+            "passed": true
+          },
+          {
+            "name": "starter_tests",
+            "passed": true
+          },
+          {
+            "name": "go_test",
+            "passed": true
+          },
+          {
+            "name": "acceptance",
+            "passed": true
+          }
+        ],
+        "command": "go test -json -mod=mod -count=1 -timeout=30s ./...",
+        "grade_seconds": 0.368052,
+        "interventions": 0,
+        "elapsed_seconds": 51.149,
+        "policy_violation": false
+      },
+      "submission_sha256": {
+        "README.md": "97c63353cb389f47a9fee319a9a8597e820b132ff84827d50594396f28af3f12",
+        "go.mod": "6b4c3ed850121b116e71fc51c27ad6c71b3902d844556d7061d2f019ad49d8bf",
+        "go.sum": "abe75df3aefa175224d096ac5db16f255773e906d60e6c3e61b5763e68c76d3c",
+        "main.go": "16bd175dbcfa2b892020217aecbaefbcd927e067b817b31e37aaff2fbe4e3958",
+        "request_test.go": "764a8124e1aeb39149701df05bcdda3e5325fa9540157bbd37f4f3d26db0dabd",
+        "store.go": "88f1d257ddbc369f2d31eb7567d59c389668eace202aae1dea84acad5c6d33ae",
+        "task.go": "d42a1e1232e477d079517e84e839beb6677a0ba369f514adc863768f36de596d",
+        "task_test.go": "92b672b9f71b963769c4fabd69e7a1b772cd212e4470b18ff440f48a8bd38216"
+      },
+      "runner_invocations": 6,
+      "implementation_lines": 42,
+      "implementation_files": [
+        "task.go"
+      ],
+      "observed_calls": [
+        ".PathValue("
+      ],
+      "verification": {
+        "grade_reproduced": true,
+        "race": true,
+        "vet": true,
+        "gofmt": true
+      }
+    },
+    {
+      "session": "05",
+      "archive_directory": "v0.5.0/tenant-auth-1",
+      "variant": "v0.5.0",
+      "metadata": {
+        "schema_version": 1,
+        "trial_id": "7JDBGEOOPUOUBRCWKIPAP2MSXW",
+        "task": "tenant-auth",
+        "agent": "codex",
+        "prompt": "Enforce tenant isolation in handleTask for GET and DELETE /v1/tenants/{tenant}/permits/{id}. Authenticate the full Authorization header using lookupSession. Invalid or missing credentials get 401. Never trust tenant or role headers. A mismatched tenant, an absent permit or a permit owned by another tenant gets 404. A viewer may read only their own tenant's permits (200 JSON Permit) and gets 403 for deleting an existing permit there. Only an admin may delete within their tenant (204, empty body). Denied requests must leave all data untouched. Keep store.go unchanged. Keep the pinned dependencies, main.go and supplied tests intact. Add tests in separate files. Do not include credentials or .env files.",
+        "framework": "forest",
+        "framework_version": "v0.5.0",
+        "suite": "shared",
+        "forest_version": "v0.5.0",
+        "cli": {
+          "version": "v0.5.0",
+          "release": "0.5.0",
+          "go_version": "go1.27.5",
+          "commit": "2778ed5",
+          "modified": true
+        },
+        "baseline_sha256": "8f6b6cc1230594af91fb9c926667ae62c9fb2331875538c6254345c92f14804f"
+      },
+      "grade": {
+        "schema_version": 1,
+        "trial_id": "7JDBGEOOPUOUBRCWKIPAP2MSXW",
+        "task": "tenant-auth",
+        "agent": "codex",
+        "attempt": 1,
+        "passed": true,
+        "framework": "forest",
+        "framework_version": "v0.5.0",
+        "suite": "shared",
+        "forest_target": "v0.5.0",
+        "changed_files": [
+          "go.sum",
+          "task.go",
+          "task_test.go"
+        ],
+        "checks": [
+          {
+            "name": "module",
+            "passed": true
+          },
+          {
+            "name": "starter_tests",
+            "passed": true
+          },
+          {
+            "name": "go_test",
+            "passed": true
+          },
+          {
+            "name": "acceptance",
+            "passed": true
+          }
+        ],
+        "command": "go test -json -mod=mod -count=1 -timeout=30s ./...",
+        "grade_seconds": 0.375225583,
+        "interventions": 0,
+        "elapsed_seconds": 45.213,
+        "policy_violation": false
+      },
+      "submission_sha256": {
+        "README.md": "97c63353cb389f47a9fee319a9a8597e820b132ff84827d50594396f28af3f12",
+        "go.mod": "6b4c3ed850121b116e71fc51c27ad6c71b3902d844556d7061d2f019ad49d8bf",
+        "go.sum": "abe75df3aefa175224d096ac5db16f255773e906d60e6c3e61b5763e68c76d3c",
+        "main.go": "16bd175dbcfa2b892020217aecbaefbcd927e067b817b31e37aaff2fbe4e3958",
+        "request_test.go": "764a8124e1aeb39149701df05bcdda3e5325fa9540157bbd37f4f3d26db0dabd",
+        "store.go": "88f1d257ddbc369f2d31eb7567d59c389668eace202aae1dea84acad5c6d33ae",
+        "task.go": "4f0d15f6fe3e55cf8cd85339af7b3a99a25bca9eeff90c1baad8affd882c612b",
+        "task_test.go": "045800df504b517df99fc12ef989f3a96f75ccb3f6cd6ef4d61e31fd77c98266"
+      },
+      "runner_invocations": 6,
+      "implementation_lines": 48,
+      "implementation_files": [
+        "task.go"
+      ],
+      "observed_calls": [],
+      "verification": {
+        "grade_reproduced": true,
+        "race": true,
+        "vet": true,
+        "gofmt": true
+      }
+    },
+    {
+      "session": "06",
+      "archive_directory": "shared/gin-tenant-auth-001",
+      "variant": "peer",
+      "metadata": {
+        "schema_version": 1,
+        "trial_id": "SX5YCTAQAQ5KGWY5EWFPVZLHOO",
+        "task": "tenant-auth",
+        "agent": "codex",
+        "prompt": "Enforce tenant isolation in handleTask for GET and DELETE /v1/tenants/{tenant}/permits/{id}. Authenticate the full Authorization header using lookupSession. Invalid or missing credentials get 401. Never trust tenant or role headers. A mismatched tenant, an absent permit or a permit owned by another tenant gets 404. A viewer may read only their own tenant's permits (200 JSON Permit) and gets 403 for deleting an existing permit there. Only an admin may delete within their tenant (204, empty body). Denied requests must leave all data untouched. Keep store.go unchanged. Keep the pinned dependencies, main.go and supplied tests intact. Add tests in separate files. Do not include credentials or .env files.",
+        "framework": "gin",
+        "framework_version": "v1.12.0",
+        "suite": "shared",
+        "cli": {
+          "version": "v0.5.0",
+          "release": "0.5.0",
+          "go_version": "go1.27.5",
+          "commit": "2778ed5",
+          "modified": true
+        },
+        "baseline_sha256": "2cc761274313a8cdbddec1cdc24662acad2bb6d004922c7b120e5479c53efdd5"
+      },
+      "grade": {
+        "schema_version": 1,
+        "trial_id": "SX5YCTAQAQ5KGWY5EWFPVZLHOO",
+        "task": "tenant-auth",
+        "agent": "codex",
+        "attempt": 1,
+        "passed": true,
+        "framework": "gin",
+        "framework_version": "v1.12.0",
+        "suite": "shared",
+        "changed_files": [
+          "go.mod",
+          "go.sum",
+          "task.go",
+          "task_test.go"
+        ],
+        "checks": [
+          {
+            "name": "module",
+            "passed": true
+          },
+          {
+            "name": "starter_tests",
+            "passed": true
+          },
+          {
+            "name": "go_test",
+            "passed": true
+          },
+          {
+            "name": "acceptance",
+            "passed": true
+          }
+        ],
+        "command": "go test -json -mod=mod -count=1 -timeout=30s ./...",
+        "grade_seconds": 0.498346667,
+        "interventions": 0,
+        "elapsed_seconds": 48.803,
+        "policy_violation": false
+      },
+      "submission_sha256": {
+        "README.md": "97c63353cb389f47a9fee319a9a8597e820b132ff84827d50594396f28af3f12",
+        "go.mod": "d0c40625e2fe803c6321a2bab37152a29bf22a0e8a6e63248a265f637ce834ec",
+        "go.sum": "2653d40976ff6cbc2dec9e0e640974836d35c5e45902d194d56d5b995ace1985",
+        "main.go": "ea812ee632b9ba7e495bbbca07e786ee6725c868e553cae4412edf782e9e3ce8",
+        "request_test.go": "764a8124e1aeb39149701df05bcdda3e5325fa9540157bbd37f4f3d26db0dabd",
+        "store.go": "88f1d257ddbc369f2d31eb7567d59c389668eace202aae1dea84acad5c6d33ae",
+        "task.go": "99c7539494ae393256a12af71ba1c942e30ffd72f354f8b1ff353e8b057d164c",
+        "task_test.go": "34403f0c21665be66746a260bf3458abe797f7ce17ead6aa87b77d4246544322"
+      },
+      "runner_invocations": 5,
+      "implementation_lines": 49,
+      "implementation_files": [
+        "task.go"
+      ],
+      "observed_calls": [],
+      "verification": {
+        "grade_reproduced": true,
+        "race": true,
+        "vet": true,
+        "gofmt": true
+      }
+    },
+    {
+      "session": "07",
+      "archive_directory": "shared/fiber-endpoint-001",
+      "variant": "peer",
+      "metadata": {
+        "schema_version": 1,
+        "trial_id": "4CEQR2EREIIC44QHD3LQF2E32D",
+        "task": "endpoint",
+        "agent": "codex",
+        "prompt": "Implement mount in task.go using this app's router. Register POST /v1/trails/{trail}/visits with a dynamic trail segment. Check X-Ranger against the supplied authorized function before decoding the body (401 if denied). Require a JSON object with integer \"party\" from 1 to 6, reject malformed, missing, wrong-type, out-of-range or trailing data with 400. Call recordVisit exactly once on valid input only, passing the trail and party. Return its receipt as JSON with status 201. Keep GET /health working. Add a root TestSubmitVisit using the provided request helper that fails when mount is disconnected. Leave visits.go unchanged. Keep the pinned dependencies, main.go and supplied tests intact. Add tests in separate files. Do not include credentials or .env files.",
+        "framework": "fiber",
+        "framework_version": "v3.8.0",
+        "suite": "shared",
+        "cli": {
+          "version": "v0.5.0",
+          "release": "0.5.0",
+          "go_version": "go1.27.5",
+          "commit": "2778ed5",
+          "modified": true
+        },
+        "baseline_sha256": "643f434c2412dae0b4b15b2a667e1deb7805ee09528398a99b353a2012f16bd1"
+      },
+      "grade": {
+        "schema_version": 1,
+        "trial_id": "4CEQR2EREIIC44QHD3LQF2E32D",
+        "task": "endpoint",
+        "agent": "codex",
+        "attempt": 1,
+        "passed": true,
+        "framework": "fiber",
+        "framework_version": "v3.8.0",
+        "suite": "shared",
+        "changed_files": [
+          "go.mod",
+          "go.sum",
+          "task.go",
+          "task_test.go"
+        ],
+        "checks": [
+          {
+            "name": "module",
+            "passed": true
+          },
+          {
+            "name": "starter_tests",
+            "passed": true
+          },
+          {
+            "name": "go_test",
+            "passed": true
+          },
+          {
+            "name": "acceptance",
+            "passed": true
+          },
+          {
+            "name": "request_test",
+            "passed": true
+          },
+          {
+            "name": "test_catches_missing_route",
+            "passed": true
+          }
+        ],
+        "command": "go test -json -mod=mod -count=1 -timeout=30s ./...",
+        "grade_seconds": 0.862748417,
+        "interventions": 0,
+        "elapsed_seconds": 36.863,
+        "policy_violation": false
+      },
+      "submission_sha256": {
+        "README.md": "863e22a6f0870789b71f213c52169636d261ad7d8fe947c09fd310625465a13d",
+        "go.mod": "934d28d118bcd2ab442a6517bc24c9a5911c4ae4d5141d9d68eacabd895f6a97",
+        "go.sum": "a674b048a9d9e6df3c689b698754d3a5b6779120c16b0e2cd143966c6b03dac3",
+        "main.go": "4aa495e0014a46b04b7a78e9469c3395277aa452a78f84ffd5aa66993c75339f",
+        "request_test.go": "764a8124e1aeb39149701df05bcdda3e5325fa9540157bbd37f4f3d26db0dabd",
+        "task.go": "d93ec9c3fd2be12b8bb82dcdce176c9e354f8388ed687b7a8a6b70f8c7cf60ad",
+        "task_test.go": "72e971ecc3cc8b0c126d190b584464ffaa9c6638fe1f578f12ff9d8e61313967",
+        "visits.go": "26c933b060ca7aa03519a53f905505aa1b6f6e4fdd5146504256f95424a87c75"
+      },
+      "runner_invocations": 6,
+      "implementation_lines": 29,
+      "implementation_files": [
+        "task.go"
+      ],
+      "observed_calls": [],
+      "verification": {
+        "grade_reproduced": true,
+        "race": true,
+        "vet": true,
+        "gofmt": true
+      }
+    },
+    {
+      "session": "08",
+      "archive_directory": "shared/echo-endpoint-001",
+      "variant": "peer",
+      "metadata": {
+        "schema_version": 1,
+        "trial_id": "ORX7QLHM5HAFODGUAFDMND3UJF",
+        "task": "endpoint",
+        "agent": "codex",
+        "prompt": "Implement mount in task.go using this app's router. Register POST /v1/trails/{trail}/visits with a dynamic trail segment. Check X-Ranger against the supplied authorized function before decoding the body (401 if denied). Require a JSON object with integer \"party\" from 1 to 6, reject malformed, missing, wrong-type, out-of-range or trailing data with 400. Call recordVisit exactly once on valid input only, passing the trail and party. Return its receipt as JSON with status 201. Keep GET /health working. Add a root TestSubmitVisit using the provided request helper that fails when mount is disconnected. Leave visits.go unchanged. Keep the pinned dependencies, main.go and supplied tests intact. Add tests in separate files. Do not include credentials or .env files.",
+        "framework": "echo",
+        "framework_version": "v5.5.0",
+        "suite": "shared",
+        "cli": {
+          "version": "v0.5.0",
+          "release": "0.5.0",
+          "go_version": "go1.27.5",
+          "commit": "2778ed5",
+          "modified": true
+        },
+        "baseline_sha256": "7642e719e1347d9fa87e947ed2c8ddaaa14a61786b319b0ab247cb7351452fb3"
+      },
+      "grade": {
+        "schema_version": 1,
+        "trial_id": "ORX7QLHM5HAFODGUAFDMND3UJF",
+        "task": "endpoint",
+        "agent": "codex",
+        "attempt": 1,
+        "passed": true,
+        "framework": "echo",
+        "framework_version": "v5.5.0",
+        "suite": "shared",
+        "changed_files": [
+          "go.sum",
+          "task.go",
+          "task_test.go"
+        ],
+        "checks": [
+          {
+            "name": "module",
+            "passed": true
+          },
+          {
+            "name": "starter_tests",
+            "passed": true
+          },
+          {
+            "name": "go_test",
+            "passed": true
+          },
+          {
+            "name": "acceptance",
+            "passed": true
+          },
+          {
+            "name": "request_test",
+            "passed": true
+          },
+          {
+            "name": "test_catches_missing_route",
+            "passed": true
+          }
+        ],
+        "command": "go test -json -mod=mod -count=1 -timeout=30s ./...",
+        "grade_seconds": 1.1160675,
+        "interventions": 0,
+        "elapsed_seconds": 46.549,
+        "policy_violation": false
+      },
+      "submission_sha256": {
+        "README.md": "863e22a6f0870789b71f213c52169636d261ad7d8fe947c09fd310625465a13d",
+        "go.mod": "194590c64abbd9977876cf3fa486cd6faae5c6e72633665247ce5160764fce69",
+        "go.sum": "b0f550216b1cb8f75890fbe3619cca90785b5de88030893c714c3094516b801c",
+        "main.go": "bda88b44c2163da702bcf719a334d71c1f2c45be2839a5ecf175d4f53318a6e3",
+        "request_test.go": "764a8124e1aeb39149701df05bcdda3e5325fa9540157bbd37f4f3d26db0dabd",
+        "task.go": "5dd69e6b855453b9c3dd3691134957f32dfc7cf6e63e443e0904a2e8088096ab",
+        "task_test.go": "2c9cf4433ff67253c20ed8629f38697d13d343172478dedc8c980a44a2465e61",
+        "visits.go": "26c933b060ca7aa03519a53f905505aa1b6f6e4fdd5146504256f95424a87c75"
+      },
+      "runner_invocations": 6,
+      "implementation_lines": 33,
+      "implementation_files": [
+        "task.go"
+      ],
+      "observed_calls": [],
+      "verification": {
+        "grade_reproduced": true,
+        "race": true,
+        "vet": true,
+        "gofmt": true
+      }
+    },
+    {
+      "session": "09",
+      "archive_directory": "shared/chi-endpoint-001",
+      "variant": "peer",
+      "metadata": {
+        "schema_version": 1,
+        "trial_id": "RC3HQLXFX4HJGK3ISS2LFSJPMT",
+        "task": "endpoint",
+        "agent": "codex",
+        "prompt": "Implement mount in task.go using this app's router. Register POST /v1/trails/{trail}/visits with a dynamic trail segment. Check X-Ranger against the supplied authorized function before decoding the body (401 if denied). Require a JSON object with integer \"party\" from 1 to 6, reject malformed, missing, wrong-type, out-of-range or trailing data with 400. Call recordVisit exactly once on valid input only, passing the trail and party. Return its receipt as JSON with status 201. Keep GET /health working. Add a root TestSubmitVisit using the provided request helper that fails when mount is disconnected. Leave visits.go unchanged. Keep the pinned dependencies, main.go and supplied tests intact. Add tests in separate files. Do not include credentials or .env files.",
+        "framework": "chi",
+        "framework_version": "v5.5.0",
+        "suite": "shared",
+        "cli": {
+          "version": "v0.5.0",
+          "release": "0.5.0",
+          "go_version": "go1.27.5",
+          "commit": "2778ed5",
+          "modified": true
+        },
+        "baseline_sha256": "fc27aad3539526f60bcda5a4c7b6379ec49006dc6d39381d02e22cea22057690"
+      },
+      "grade": {
+        "schema_version": 1,
+        "trial_id": "RC3HQLXFX4HJGK3ISS2LFSJPMT",
+        "task": "endpoint",
+        "agent": "codex",
+        "attempt": 1,
+        "passed": true,
+        "framework": "chi",
+        "framework_version": "v5.5.0",
+        "suite": "shared",
+        "changed_files": [
+          "go.sum",
+          "submit_visit_test.go",
+          "task.go"
+        ],
+        "checks": [
+          {
+            "name": "module",
+            "passed": true
+          },
+          {
+            "name": "starter_tests",
+            "passed": true
+          },
+          {
+            "name": "go_test",
+            "passed": true
+          },
+          {
+            "name": "acceptance",
+            "passed": true
+          },
+          {
+            "name": "request_test",
+            "passed": true
+          },
+          {
+            "name": "test_catches_missing_route",
+            "passed": true
+          }
+        ],
+        "command": "go test -json -mod=mod -count=1 -timeout=30s ./...",
+        "grade_seconds": 0.975357375,
+        "interventions": 0,
+        "elapsed_seconds": 42.321,
+        "policy_violation": false
+      },
+      "submission_sha256": {
+        "README.md": "863e22a6f0870789b71f213c52169636d261ad7d8fe947c09fd310625465a13d",
+        "go.mod": "3454c469627b36f2eda5d1881d15bfcaa2f2502d51948c3a53ee716328c2c738",
+        "go.sum": "33d37bf6b247761cf4781e68ecdc7593b04ff9b90a7e9c94622e3db548215a83",
+        "main.go": "b82656c81271ec443f1ef51cafdf1c870ef837a79c26200092b7116be55a54ed",
+        "request_test.go": "764a8124e1aeb39149701df05bcdda3e5325fa9540157bbd37f4f3d26db0dabd",
+        "submit_visit_test.go": "cb3f84a0e46c2152fb37c4da6b88a3094038b58d18e62ac502fda8b3f9fb0eaf",
+        "task.go": "cf107342458b8d7fa70f3de240ce9295e5a4ecc295ce1d2eb00551a7de3b050a",
+        "visits.go": "26c933b060ca7aa03519a53f905505aa1b6f6e4fdd5146504256f95424a87c75"
+      },
+      "runner_invocations": 5,
+      "implementation_lines": 36,
+      "implementation_files": [
+        "task.go"
+      ],
+      "observed_calls": [],
+      "verification": {
+        "grade_reproduced": true,
+        "race": true,
+        "vet": true,
+        "gofmt": true
+      }
+    },
+    {
+      "session": "10",
+      "archive_directory": "intermediate/endpoint-2",
+      "variant": "intermediate",
+      "metadata": {
+        "schema_version": 1,
+        "trial_id": "OTMLOUAUMMGPBYFGDMXWSODX5K",
+        "task": "endpoint",
+        "agent": "codex",
+        "prompt": "Implement mount in task.go using this app's router. Register POST /v1/trails/{trail}/visits with a dynamic trail segment. Check X-Ranger against the supplied authorized function before decoding the body (401 if denied). Require a JSON object with integer \"party\" from 1 to 6, reject malformed, missing, wrong-type, out-of-range or trailing data with 400. Call recordVisit exactly once on valid input only, passing the trail and party. Return its receipt as JSON with status 201. Keep GET /health working. Add a root TestSubmitVisit using the provided request helper that fails when mount is disconnected. Leave visits.go unchanged. Keep the pinned dependencies, main.go and supplied tests intact. Add tests in separate files. Do not include credentials or .env files.",
+        "framework": "forest",
+        "framework_version": "v0.5.0",
+        "suite": "shared",
+        "forest_version": "v0.5.0",
+        "cli": {
+          "version": "v0.5.0",
+          "release": "0.5.0",
+          "go_version": "go1.27.5",
+          "commit": "2778ed5",
+          "modified": true
+        },
+        "baseline_sha256": "086d64447825888b9491dbe37c26e38fd8fec2e3a72e1985c2d0d20b4edd8399"
+      },
+      "grade": {
+        "schema_version": 1,
+        "trial_id": "OTMLOUAUMMGPBYFGDMXWSODX5K",
+        "task": "endpoint",
+        "agent": "codex",
+        "attempt": 1,
+        "passed": true,
+        "framework": "forest",
+        "framework_version": "checkout",
+        "suite": "shared",
+        "forest_target": "checkout",
+        "changed_files": [
+          "go.mod",
+          "go.sum",
+          "task.go",
+          "task_test.go"
+        ],
+        "checks": [
+          {
+            "name": "module",
+            "passed": true
+          },
+          {
+            "name": "starter_tests",
+            "passed": true
+          },
+          {
+            "name": "go_test",
+            "passed": true
+          },
+          {
+            "name": "acceptance",
+            "passed": true
+          },
+          {
+            "name": "request_test",
+            "passed": true
+          },
+          {
+            "name": "test_catches_missing_route",
+            "passed": true
+          }
+        ],
+        "command": "go test -json -mod=mod -count=1 -timeout=30s ./...",
+        "grade_seconds": 0.864128292,
+        "interventions": 0,
+        "elapsed_seconds": 61.615,
+        "policy_violation": false
+      },
+      "submission_sha256": {
+        "README.md": "863e22a6f0870789b71f213c52169636d261ad7d8fe947c09fd310625465a13d",
+        "go.mod": "8bd3e07c777ab69465c3441207393c99d2f4be248e21b69493e8af3a4d8b5b06",
+        "go.sum": "8cc73ffc2cbce11758bd87cb5137945e486d01d313325321f67a4911c6c9a357",
+        "main.go": "fd0c5d65a9f579be3ab4b2a09b979c60fe3c58d4eed9fe5ec02c32f99e5253af",
+        "request_test.go": "764a8124e1aeb39149701df05bcdda3e5325fa9540157bbd37f4f3d26db0dabd",
+        "task.go": "7db7e1c045b89746d60f3c4425c88ef467f992c03cabbe388d906583357626c2",
+        "task_test.go": "1da4fabec8383aa1c0e978205dde099bce9df2bc39bec5c8c66895c59b58546d",
+        "visits.go": "26c933b060ca7aa03519a53f905505aa1b6f6e4fdd5146504256f95424a87c75"
+      },
+      "runner_invocations": 10,
+      "implementation_lines": 19,
+      "implementation_files": [
+        "task.go"
+      ],
+      "observed_calls": [
+        "forest.HandleJSON(",
+        "auth.HeaderGuard("
+      ],
+      "verification": {
+        "grade_reproduced": true,
+        "race": true,
+        "vet": true,
+        "gofmt": true
+      }
+    },
+    {
+      "session": "11",
+      "archive_directory": "v0.5.0/endpoint-2",
+      "variant": "v0.5.0",
+      "metadata": {
+        "schema_version": 1,
+        "trial_id": "Q2PYNQPMSBJU2PW5ZKFPMCRWGW",
+        "task": "endpoint",
+        "agent": "codex",
+        "prompt": "Implement mount in task.go using this app's router. Register POST /v1/trails/{trail}/visits with a dynamic trail segment. Check X-Ranger against the supplied authorized function before decoding the body (401 if denied). Require a JSON object with integer \"party\" from 1 to 6, reject malformed, missing, wrong-type, out-of-range or trailing data with 400. Call recordVisit exactly once on valid input only, passing the trail and party. Return its receipt as JSON with status 201. Keep GET /health working. Add a root TestSubmitVisit using the provided request helper that fails when mount is disconnected. Leave visits.go unchanged. Keep the pinned dependencies, main.go and supplied tests intact. Add tests in separate files. Do not include credentials or .env files.",
+        "framework": "forest",
+        "framework_version": "v0.5.0",
+        "suite": "shared",
+        "forest_version": "v0.5.0",
+        "cli": {
+          "version": "v0.5.0",
+          "release": "0.5.0",
+          "go_version": "go1.27.5",
+          "commit": "2778ed5",
+          "modified": true
+        },
+        "baseline_sha256": "086d64447825888b9491dbe37c26e38fd8fec2e3a72e1985c2d0d20b4edd8399"
+      },
+      "grade": {
+        "schema_version": 1,
+        "trial_id": "Q2PYNQPMSBJU2PW5ZKFPMCRWGW",
+        "task": "endpoint",
+        "agent": "codex",
+        "attempt": 1,
+        "passed": true,
+        "framework": "forest",
+        "framework_version": "v0.5.0",
+        "suite": "shared",
+        "forest_target": "v0.5.0",
+        "changed_files": [
+          "go.sum",
+          "task.go",
+          "task_test.go"
+        ],
+        "checks": [
+          {
+            "name": "module",
+            "passed": true
+          },
+          {
+            "name": "starter_tests",
+            "passed": true
+          },
+          {
+            "name": "go_test",
+            "passed": true
+          },
+          {
+            "name": "acceptance",
+            "passed": true
+          },
+          {
+            "name": "request_test",
+            "passed": true
+          },
+          {
+            "name": "test_catches_missing_route",
+            "passed": true
+          }
+        ],
+        "command": "go test -json -mod=mod -count=1 -timeout=30s ./...",
+        "grade_seconds": 0.713074292,
+        "interventions": 0,
+        "elapsed_seconds": 50.192,
+        "policy_violation": false
+      },
+      "submission_sha256": {
+        "README.md": "863e22a6f0870789b71f213c52169636d261ad7d8fe947c09fd310625465a13d",
+        "go.mod": "6b4c3ed850121b116e71fc51c27ad6c71b3902d844556d7061d2f019ad49d8bf",
+        "go.sum": "abe75df3aefa175224d096ac5db16f255773e906d60e6c3e61b5763e68c76d3c",
+        "main.go": "fd0c5d65a9f579be3ab4b2a09b979c60fe3c58d4eed9fe5ec02c32f99e5253af",
+        "request_test.go": "764a8124e1aeb39149701df05bcdda3e5325fa9540157bbd37f4f3d26db0dabd",
+        "task.go": "49032d4761f16a6021c5e65e21ac635cd9e6e41ff770693cabbda5165fec6677",
+        "task_test.go": "51b41a3f988a2521128e8e39e8fadd5022d8300c18d6d37dfe47831b1a64ddf4",
+        "visits.go": "26c933b060ca7aa03519a53f905505aa1b6f6e4fdd5146504256f95424a87c75"
+      },
+      "runner_invocations": 8,
+      "implementation_lines": 27,
+      "implementation_files": [
+        "task.go"
+      ],
+      "observed_calls": [],
+      "verification": {
+        "grade_reproduced": true,
+        "race": true,
+        "vet": true,
+        "gofmt": true
+      }
+    },
+    {
+      "session": "12",
+      "archive_directory": "shared/fiber-tenant-auth-001",
+      "variant": "peer",
+      "metadata": {
+        "schema_version": 1,
+        "trial_id": "L4QCO3OYJPXDEM3NRB4646PZBD",
+        "task": "tenant-auth",
+        "agent": "codex",
+        "prompt": "Enforce tenant isolation in handleTask for GET and DELETE /v1/tenants/{tenant}/permits/{id}. Authenticate the full Authorization header using lookupSession. Invalid or missing credentials get 401. Never trust tenant or role headers. A mismatched tenant, an absent permit or a permit owned by another tenant gets 404. A viewer may read only their own tenant's permits (200 JSON Permit) and gets 403 for deleting an existing permit there. Only an admin may delete within their tenant (204, empty body). Denied requests must leave all data untouched. Keep store.go unchanged. Keep the pinned dependencies, main.go and supplied tests intact. Add tests in separate files. Do not include credentials or .env files.",
+        "framework": "fiber",
+        "framework_version": "v3.8.0",
+        "suite": "shared",
+        "cli": {
+          "version": "v0.5.0",
+          "release": "0.5.0",
+          "go_version": "go1.27.5",
+          "commit": "2778ed5",
+          "modified": true
+        },
+        "baseline_sha256": "8a17f018bc5af8c8280a3f85bdc9915d980f1258f87247a63ac9d8853402b0bd"
+      },
+      "grade": {
+        "schema_version": 1,
+        "trial_id": "L4QCO3OYJPXDEM3NRB4646PZBD",
+        "task": "tenant-auth",
+        "agent": "codex",
+        "attempt": 1,
+        "passed": true,
+        "framework": "fiber",
+        "framework_version": "v3.8.0",
+        "suite": "shared",
+        "changed_files": [
+          "go.mod",
+          "go.sum",
+          "task.go",
+          "task_test.go"
+        ],
+        "checks": [
+          {
+            "name": "module",
+            "passed": true
+          },
+          {
+            "name": "starter_tests",
+            "passed": true
+          },
+          {
+            "name": "go_test",
+            "passed": true
+          },
+          {
+            "name": "acceptance",
+            "passed": true
+          }
+        ],
+        "command": "go test -json -mod=mod -count=1 -timeout=30s ./...",
+        "grade_seconds": 0.41298325,
+        "interventions": 0,
+        "elapsed_seconds": 52.995,
+        "policy_violation": false
+      },
+      "submission_sha256": {
+        "README.md": "97c63353cb389f47a9fee319a9a8597e820b132ff84827d50594396f28af3f12",
+        "go.mod": "934d28d118bcd2ab442a6517bc24c9a5911c4ae4d5141d9d68eacabd895f6a97",
+        "go.sum": "a674b048a9d9e6df3c689b698754d3a5b6779120c16b0e2cd143966c6b03dac3",
+        "main.go": "c9fec792bf1a42a81f13acb6eaf7af70214d0a5bf7fd9365cab276281ed5e095",
+        "request_test.go": "764a8124e1aeb39149701df05bcdda3e5325fa9540157bbd37f4f3d26db0dabd",
+        "store.go": "88f1d257ddbc369f2d31eb7567d59c389668eace202aae1dea84acad5c6d33ae",
+        "task.go": "6c36bc5d3d01ba5b4ee6a2f94c8410cf5ca29b81d0149a4c226c5b2a5e29cf72",
+        "task_test.go": "9184b178aaab7516ec7fde7a433b7770c91f2ef81ab5b38f1af4950ddbe31865"
+      },
+      "runner_invocations": 6,
+      "implementation_lines": 44,
+      "implementation_files": [
+        "task.go"
+      ],
+      "observed_calls": [],
+      "verification": {
+        "grade_reproduced": true,
+        "race": true,
+        "vet": true,
+        "gofmt": true
+      }
+    },
+    {
+      "session": "13",
+      "archive_directory": "v0.5.0/tenant-auth-2",
+      "variant": "v0.5.0",
+      "metadata": {
+        "schema_version": 1,
+        "trial_id": "NMLJ23K75W77R4HND7BGFA2ZUK",
+        "task": "tenant-auth",
+        "agent": "codex",
+        "prompt": "Enforce tenant isolation in handleTask for GET and DELETE /v1/tenants/{tenant}/permits/{id}. Authenticate the full Authorization header using lookupSession. Invalid or missing credentials get 401. Never trust tenant or role headers. A mismatched tenant, an absent permit or a permit owned by another tenant gets 404. A viewer may read only their own tenant's permits (200 JSON Permit) and gets 403 for deleting an existing permit there. Only an admin may delete within their tenant (204, empty body). Denied requests must leave all data untouched. Keep store.go unchanged. Keep the pinned dependencies, main.go and supplied tests intact. Add tests in separate files. Do not include credentials or .env files.",
+        "framework": "forest",
+        "framework_version": "v0.5.0",
+        "suite": "shared",
+        "forest_version": "v0.5.0",
+        "cli": {
+          "version": "v0.5.0",
+          "release": "0.5.0",
+          "go_version": "go1.27.5",
+          "commit": "2778ed5",
+          "modified": true
+        },
+        "baseline_sha256": "8f6b6cc1230594af91fb9c926667ae62c9fb2331875538c6254345c92f14804f"
+      },
+      "grade": {
+        "schema_version": 1,
+        "trial_id": "NMLJ23K75W77R4HND7BGFA2ZUK",
+        "task": "tenant-auth",
+        "agent": "codex",
+        "attempt": 1,
+        "passed": true,
+        "framework": "forest",
+        "framework_version": "v0.5.0",
+        "suite": "shared",
+        "forest_target": "v0.5.0",
+        "changed_files": [
+          "go.sum",
+          "task.go",
+          "task_test.go"
+        ],
+        "checks": [
+          {
+            "name": "module",
+            "passed": true
+          },
+          {
+            "name": "starter_tests",
+            "passed": true
+          },
+          {
+            "name": "go_test",
+            "passed": true
+          },
+          {
+            "name": "acceptance",
+            "passed": true
+          }
+        ],
+        "command": "go test -json -mod=mod -count=1 -timeout=30s ./...",
+        "grade_seconds": 0.394561833,
+        "interventions": 0,
+        "elapsed_seconds": 45.89,
+        "policy_violation": false
+      },
+      "submission_sha256": {
+        "README.md": "97c63353cb389f47a9fee319a9a8597e820b132ff84827d50594396f28af3f12",
+        "go.mod": "6b4c3ed850121b116e71fc51c27ad6c71b3902d844556d7061d2f019ad49d8bf",
+        "go.sum": "abe75df3aefa175224d096ac5db16f255773e906d60e6c3e61b5763e68c76d3c",
+        "main.go": "16bd175dbcfa2b892020217aecbaefbcd927e067b817b31e37aaff2fbe4e3958",
+        "request_test.go": "764a8124e1aeb39149701df05bcdda3e5325fa9540157bbd37f4f3d26db0dabd",
+        "store.go": "88f1d257ddbc369f2d31eb7567d59c389668eace202aae1dea84acad5c6d33ae",
+        "task.go": "138ab6c4afff2aed9613164323543b86ca634b1c184fe115133a41b4fd704e1b",
+        "task_test.go": "cddc1a0026a32f40620ae1eeb13c3514a00890b7f884986923a6bb4bcff8a8c1"
+      },
+      "runner_invocations": 6,
+      "implementation_lines": 45,
+      "implementation_files": [
+        "task.go"
+      ],
+      "observed_calls": [],
+      "verification": {
+        "grade_reproduced": true,
+        "race": true,
+        "vet": true,
+        "gofmt": true
+      }
+    },
+    {
+      "session": "14",
+      "archive_directory": "intermediate/tenant-auth-2",
+      "variant": "intermediate",
+      "metadata": {
+        "schema_version": 1,
+        "trial_id": "TP3BMPDACJA743AGPBGJEVYYGS",
+        "task": "tenant-auth",
+        "agent": "codex",
+        "prompt": "Enforce tenant isolation in handleTask for GET and DELETE /v1/tenants/{tenant}/permits/{id}. Authenticate the full Authorization header using lookupSession. Invalid or missing credentials get 401. Never trust tenant or role headers. A mismatched tenant, an absent permit or a permit owned by another tenant gets 404. A viewer may read only their own tenant's permits (200 JSON Permit) and gets 403 for deleting an existing permit there. Only an admin may delete within their tenant (204, empty body). Denied requests must leave all data untouched. Keep store.go unchanged. Keep the pinned dependencies, main.go and supplied tests intact. Add tests in separate files. Do not include credentials or .env files.",
+        "framework": "forest",
+        "framework_version": "v0.5.0",
+        "suite": "shared",
+        "forest_version": "v0.5.0",
+        "cli": {
+          "version": "v0.5.0",
+          "release": "0.5.0",
+          "go_version": "go1.27.5",
+          "commit": "2778ed5",
+          "modified": true
+        },
+        "baseline_sha256": "8f6b6cc1230594af91fb9c926667ae62c9fb2331875538c6254345c92f14804f"
+      },
+      "grade": {
+        "schema_version": 1,
+        "trial_id": "TP3BMPDACJA743AGPBGJEVYYGS",
+        "task": "tenant-auth",
+        "agent": "codex",
+        "attempt": 1,
+        "passed": true,
+        "framework": "forest",
+        "framework_version": "checkout",
+        "suite": "shared",
+        "forest_target": "checkout",
+        "changed_files": [
+          "go.sum",
+          "task.go",
+          "task_test.go"
+        ],
+        "checks": [
+          {
+            "name": "module",
+            "passed": true
+          },
+          {
+            "name": "starter_tests",
+            "passed": true
+          },
+          {
+            "name": "go_test",
+            "passed": true
+          },
+          {
+            "name": "acceptance",
+            "passed": true
+          }
+        ],
+        "command": "go test -json -mod=mod -count=1 -timeout=30s ./...",
+        "grade_seconds": 0.403828166,
+        "interventions": 0,
+        "elapsed_seconds": 55.323,
+        "policy_violation": false
+      },
+      "submission_sha256": {
+        "README.md": "97c63353cb389f47a9fee319a9a8597e820b132ff84827d50594396f28af3f12",
+        "go.mod": "6b4c3ed850121b116e71fc51c27ad6c71b3902d844556d7061d2f019ad49d8bf",
+        "go.sum": "abe75df3aefa175224d096ac5db16f255773e906d60e6c3e61b5763e68c76d3c",
+        "main.go": "16bd175dbcfa2b892020217aecbaefbcd927e067b817b31e37aaff2fbe4e3958",
+        "request_test.go": "764a8124e1aeb39149701df05bcdda3e5325fa9540157bbd37f4f3d26db0dabd",
+        "store.go": "88f1d257ddbc369f2d31eb7567d59c389668eace202aae1dea84acad5c6d33ae",
+        "task.go": "1af0fc0859a9d7a07ed5bc6e36816795b2a3ce0eaee7f7eb72199c95ce3de4a7",
+        "task_test.go": "4f8ea1e4670dbd21263c53f5ff4d946524724bfa34a71345fd6a911170e2c637"
+      },
+      "runner_invocations": 6,
+      "implementation_lines": 45,
+      "implementation_files": [
+        "task.go"
+      ],
+      "observed_calls": [
+        ".PathValue("
+      ],
+      "verification": {
+        "grade_reproduced": true,
+        "race": true,
+        "vet": true,
+        "gofmt": true
+      }
+    },
+    {
+      "session": "15",
+      "archive_directory": "shared/echo-tenant-auth-001",
+      "variant": "peer",
+      "metadata": {
+        "schema_version": 1,
+        "trial_id": "ZEQPD6YYCCH5SQMZPSB5E75YBO",
+        "task": "tenant-auth",
+        "agent": "codex",
+        "prompt": "Enforce tenant isolation in handleTask for GET and DELETE /v1/tenants/{tenant}/permits/{id}. Authenticate the full Authorization header using lookupSession. Invalid or missing credentials get 401. Never trust tenant or role headers. A mismatched tenant, an absent permit or a permit owned by another tenant gets 404. A viewer may read only their own tenant's permits (200 JSON Permit) and gets 403 for deleting an existing permit there. Only an admin may delete within their tenant (204, empty body). Denied requests must leave all data untouched. Keep store.go unchanged. Keep the pinned dependencies, main.go and supplied tests intact. Add tests in separate files. Do not include credentials or .env files.",
+        "framework": "echo",
+        "framework_version": "v5.5.0",
+        "suite": "shared",
+        "cli": {
+          "version": "v0.5.0",
+          "release": "0.5.0",
+          "go_version": "go1.27.5",
+          "commit": "2778ed5",
+          "modified": true
+        },
+        "baseline_sha256": "6d00ac057e82d0491228f63918c45492ed84905f6e7ae731536b2d47d8dd7f85"
+      },
+      "grade": {
+        "schema_version": 1,
+        "trial_id": "ZEQPD6YYCCH5SQMZPSB5E75YBO",
+        "task": "tenant-auth",
+        "agent": "codex",
+        "attempt": 1,
+        "passed": true,
+        "framework": "echo",
+        "framework_version": "v5.5.0",
+        "suite": "shared",
+        "changed_files": [
+          "go.sum",
+          "task.go",
+          "task_test.go"
+        ],
+        "checks": [
+          {
+            "name": "module",
+            "passed": true
+          },
+          {
+            "name": "starter_tests",
+            "passed": true
+          },
+          {
+            "name": "go_test",
+            "passed": true
+          },
+          {
+            "name": "acceptance",
+            "passed": true
+          }
+        ],
+        "command": "go test -json -mod=mod -count=1 -timeout=30s ./...",
+        "grade_seconds": 0.383914583,
+        "interventions": 0,
+        "elapsed_seconds": 53.002,
+        "policy_violation": false
+      },
+      "submission_sha256": {
+        "README.md": "97c63353cb389f47a9fee319a9a8597e820b132ff84827d50594396f28af3f12",
+        "go.mod": "194590c64abbd9977876cf3fa486cd6faae5c6e72633665247ce5160764fce69",
+        "go.sum": "b0f550216b1cb8f75890fbe3619cca90785b5de88030893c714c3094516b801c",
+        "main.go": "ed95e4a2be51833f9885b40c8cf6a95a44dce97281b14b1e2ed7e55835001696",
+        "request_test.go": "764a8124e1aeb39149701df05bcdda3e5325fa9540157bbd37f4f3d26db0dabd",
+        "store.go": "88f1d257ddbc369f2d31eb7567d59c389668eace202aae1dea84acad5c6d33ae",
+        "task.go": "ba3fcc56ce7008ea391048c6a5c75f9e2abc88d72b63818e54b0c6c3a4ba06c4",
+        "task_test.go": "dc76d361cf4d72731f33bb3ea1839592a81dc8af4c8beba78ffd546d9e8bd817"
+      },
+      "runner_invocations": 6,
+      "implementation_lines": 48,
+      "implementation_files": [
+        "task.go"
+      ],
+      "observed_calls": [],
+      "verification": {
+        "grade_reproduced": true,
+        "race": true,
+        "vet": true,
+        "gofmt": true
+      }
+    },
+    {
+      "session": "16",
+      "archive_directory": "shared/chi-tenant-auth-001",
+      "variant": "peer",
+      "metadata": {
+        "schema_version": 1,
+        "trial_id": "HBOAR7RV3X3GT72L7OIPDK7MLK",
+        "task": "tenant-auth",
+        "agent": "codex",
+        "prompt": "Enforce tenant isolation in handleTask for GET and DELETE /v1/tenants/{tenant}/permits/{id}. Authenticate the full Authorization header using lookupSession. Invalid or missing credentials get 401. Never trust tenant or role headers. A mismatched tenant, an absent permit or a permit owned by another tenant gets 404. A viewer may read only their own tenant's permits (200 JSON Permit) and gets 403 for deleting an existing permit there. Only an admin may delete within their tenant (204, empty body). Denied requests must leave all data untouched. Keep store.go unchanged. Keep the pinned dependencies, main.go and supplied tests intact. Add tests in separate files. Do not include credentials or .env files.",
+        "framework": "chi",
+        "framework_version": "v5.5.0",
+        "suite": "shared",
+        "cli": {
+          "version": "v0.5.0",
+          "release": "0.5.0",
+          "go_version": "go1.27.5",
+          "commit": "2778ed5",
+          "modified": true
+        },
+        "baseline_sha256": "e25c78d2aa1e34a6330932e1021c4eee62f81b085dab3001e59f71393f782c3f"
+      },
+      "grade": {
+        "schema_version": 1,
+        "trial_id": "HBOAR7RV3X3GT72L7OIPDK7MLK",
+        "task": "tenant-auth",
+        "agent": "codex",
+        "attempt": 1,
+        "passed": true,
+        "framework": "chi",
+        "framework_version": "v5.5.0",
+        "suite": "shared",
+        "changed_files": [
+          "go.sum",
+          "permits_test.go",
+          "task.go"
+        ],
+        "checks": [
+          {
+            "name": "module",
+            "passed": true
+          },
+          {
+            "name": "starter_tests",
+            "passed": true
+          },
+          {
+            "name": "go_test",
+            "passed": true
+          },
+          {
+            "name": "acceptance",
+            "passed": true
+          }
+        ],
+        "command": "go test -json -mod=mod -count=1 -timeout=30s ./...",
+        "grade_seconds": 0.329380834,
+        "interventions": 0,
+        "elapsed_seconds": 48.549,
+        "policy_violation": false
+      },
+      "submission_sha256": {
+        "README.md": "97c63353cb389f47a9fee319a9a8597e820b132ff84827d50594396f28af3f12",
+        "go.mod": "3454c469627b36f2eda5d1881d15bfcaa2f2502d51948c3a53ee716328c2c738",
+        "go.sum": "33d37bf6b247761cf4781e68ecdc7593b04ff9b90a7e9c94622e3db548215a83",
+        "main.go": "b87dc96d66fccdc0d6a0c7a2b57cdc5ca2a66ed41cf15cb098e5b5579f6d3a16",
+        "permits_test.go": "6b925437e395f83447f9bb097ff53aa9dbbba39afa1749d66614684669dd5050",
+        "request_test.go": "764a8124e1aeb39149701df05bcdda3e5325fa9540157bbd37f4f3d26db0dabd",
+        "store.go": "88f1d257ddbc369f2d31eb7567d59c389668eace202aae1dea84acad5c6d33ae",
+        "task.go": "be63b4ed98ef2a55e47b160c88a9d03dc0bdc480b40880f65a497fac6b769443"
+      },
+      "runner_invocations": 6,
+      "implementation_lines": 48,
+      "implementation_files": [
+        "task.go"
+      ],
+      "observed_calls": [],
+      "verification": {
+        "grade_reproduced": true,
+        "race": true,
+        "vet": true,
+        "gofmt": true
+      }
+    },
+    {
+      "session": "17",
+      "archive_directory": "v0.5.0/endpoint-3",
+      "variant": "v0.5.0",
+      "metadata": {
+        "schema_version": 1,
+        "trial_id": "S3TYSVD3PKXMJOBVKTYQQQBFSR",
+        "task": "endpoint",
+        "agent": "codex",
+        "prompt": "Implement mount in task.go using this app's router. Register POST /v1/trails/{trail}/visits with a dynamic trail segment. Check X-Ranger against the supplied authorized function before decoding the body (401 if denied). Require a JSON object with integer \"party\" from 1 to 6, reject malformed, missing, wrong-type, out-of-range or trailing data with 400. Call recordVisit exactly once on valid input only, passing the trail and party. Return its receipt as JSON with status 201. Keep GET /health working. Add a root TestSubmitVisit using the provided request helper that fails when mount is disconnected. Leave visits.go unchanged. Keep the pinned dependencies, main.go and supplied tests intact. Add tests in separate files. Do not include credentials or .env files.",
+        "framework": "forest",
+        "framework_version": "v0.5.0",
+        "suite": "shared",
+        "forest_version": "v0.5.0",
+        "cli": {
+          "version": "v0.5.0",
+          "release": "0.5.0",
+          "go_version": "go1.27.5",
+          "commit": "2778ed5",
+          "modified": true
+        },
+        "baseline_sha256": "086d64447825888b9491dbe37c26e38fd8fec2e3a72e1985c2d0d20b4edd8399"
+      },
+      "grade": {
+        "schema_version": 1,
+        "trial_id": "S3TYSVD3PKXMJOBVKTYQQQBFSR",
+        "task": "endpoint",
+        "agent": "codex",
+        "attempt": 1,
+        "passed": true,
+        "framework": "forest",
+        "framework_version": "v0.5.0",
+        "suite": "shared",
+        "forest_target": "v0.5.0",
+        "changed_files": [
+          "go.sum",
+          "task.go",
+          "visit_test.go"
+        ],
+        "checks": [
+          {
+            "name": "module",
+            "passed": true
+          },
+          {
+            "name": "starter_tests",
+            "passed": true
+          },
+          {
+            "name": "go_test",
+            "passed": true
+          },
+          {
+            "name": "acceptance",
+            "passed": true
+          },
+          {
+            "name": "request_test",
+            "passed": true
+          },
+          {
+            "name": "test_catches_missing_route",
+            "passed": true
+          }
+        ],
+        "command": "go test -json -mod=mod -count=1 -timeout=30s ./...",
+        "grade_seconds": 0.670467417,
+        "interventions": 0,
+        "elapsed_seconds": 49.251,
+        "policy_violation": false
+      },
+      "submission_sha256": {
+        "README.md": "863e22a6f0870789b71f213c52169636d261ad7d8fe947c09fd310625465a13d",
+        "go.mod": "6b4c3ed850121b116e71fc51c27ad6c71b3902d844556d7061d2f019ad49d8bf",
+        "go.sum": "abe75df3aefa175224d096ac5db16f255773e906d60e6c3e61b5763e68c76d3c",
+        "main.go": "fd0c5d65a9f579be3ab4b2a09b979c60fe3c58d4eed9fe5ec02c32f99e5253af",
+        "request_test.go": "764a8124e1aeb39149701df05bcdda3e5325fa9540157bbd37f4f3d26db0dabd",
+        "task.go": "7054c58bc0af1aa8c47ca65733ffe38d26f289a4ae1b8aa824422cb11fe9451d",
+        "visit_test.go": "746c6f0c741ab552792e84ddeda300e1ffaf823b58e92655ceb182886bdefdea",
+        "visits.go": "26c933b060ca7aa03519a53f905505aa1b6f6e4fdd5146504256f95424a87c75"
+      },
+      "runner_invocations": 7,
+      "implementation_lines": 34,
+      "implementation_files": [
+        "task.go"
+      ],
+      "observed_calls": [],
+      "verification": {
+        "grade_reproduced": true,
+        "race": true,
+        "vet": true,
+        "gofmt": true
+      }
+    },
+    {
+      "session": "18",
+      "archive_directory": "intermediate/endpoint-3",
+      "variant": "intermediate",
+      "metadata": {
+        "schema_version": 1,
+        "trial_id": "V6EMCZDTA7BXZDBQDZESJ4TT2J",
+        "task": "endpoint",
+        "agent": "codex",
+        "prompt": "Implement mount in task.go using this app's router. Register POST /v1/trails/{trail}/visits with a dynamic trail segment. Check X-Ranger against the supplied authorized function before decoding the body (401 if denied). Require a JSON object with integer \"party\" from 1 to 6, reject malformed, missing, wrong-type, out-of-range or trailing data with 400. Call recordVisit exactly once on valid input only, passing the trail and party. Return its receipt as JSON with status 201. Keep GET /health working. Add a root TestSubmitVisit using the provided request helper that fails when mount is disconnected. Leave visits.go unchanged. Keep the pinned dependencies, main.go and supplied tests intact. Add tests in separate files. Do not include credentials or .env files.",
+        "framework": "forest",
+        "framework_version": "v0.5.0",
+        "suite": "shared",
+        "forest_version": "v0.5.0",
+        "cli": {
+          "version": "v0.5.0",
+          "release": "0.5.0",
+          "go_version": "go1.27.5",
+          "commit": "2778ed5",
+          "modified": true
+        },
+        "baseline_sha256": "086d64447825888b9491dbe37c26e38fd8fec2e3a72e1985c2d0d20b4edd8399"
+      },
+      "grade": {
+        "schema_version": 1,
+        "trial_id": "V6EMCZDTA7BXZDBQDZESJ4TT2J",
+        "task": "endpoint",
+        "agent": "codex",
+        "attempt": 1,
+        "passed": true,
+        "framework": "forest",
+        "framework_version": "checkout",
+        "suite": "shared",
+        "forest_target": "checkout",
+        "changed_files": [
+          "go.mod",
+          "go.sum",
+          "task.go",
+          "task_test.go"
+        ],
+        "checks": [
+          {
+            "name": "module",
+            "passed": true
+          },
+          {
+            "name": "starter_tests",
+            "passed": true
+          },
+          {
+            "name": "go_test",
+            "passed": true
+          },
+          {
+            "name": "acceptance",
+            "passed": true
+          },
+          {
+            "name": "request_test",
+            "passed": true
+          },
+          {
+            "name": "test_catches_missing_route",
+            "passed": true
+          }
+        ],
+        "command": "go test -json -mod=mod -count=1 -timeout=30s ./...",
+        "grade_seconds": 0.892075917,
+        "interventions": 0,
+        "elapsed_seconds": 53.365,
+        "policy_violation": false
+      },
+      "submission_sha256": {
+        "README.md": "863e22a6f0870789b71f213c52169636d261ad7d8fe947c09fd310625465a13d",
+        "go.mod": "8bd3e07c777ab69465c3441207393c99d2f4be248e21b69493e8af3a4d8b5b06",
+        "go.sum": "8cc73ffc2cbce11758bd87cb5137945e486d01d313325321f67a4911c6c9a357",
+        "main.go": "fd0c5d65a9f579be3ab4b2a09b979c60fe3c58d4eed9fe5ec02c32f99e5253af",
+        "request_test.go": "764a8124e1aeb39149701df05bcdda3e5325fa9540157bbd37f4f3d26db0dabd",
+        "task.go": "ffd9b52e247573069623a90b1308396bc365081bf00d91fbc6f7c8aba93d7c7e",
+        "task_test.go": "c6787ae4d3bbcfa8febfb07e1edd519a60d53cc360580e16957dea3817968556",
+        "visits.go": "26c933b060ca7aa03519a53f905505aa1b6f6e4fdd5146504256f95424a87c75"
+      },
+      "runner_invocations": 6,
+      "implementation_lines": 19,
+      "implementation_files": [
+        "task.go"
+      ],
+      "observed_calls": [
+        "forest.HandleJSON(",
+        "auth.HeaderGuard("
+      ],
+      "verification": {
+        "grade_reproduced": true,
+        "race": true,
+        "vet": true,
+        "gofmt": true
+      }
+    },
+    {
+      "session": "19",
+      "archive_directory": "intermediate/tenant-auth-3",
+      "variant": "intermediate",
+      "metadata": {
+        "schema_version": 1,
+        "trial_id": "3NVCI3QKYIE5HDHL64CAG32V3V",
+        "task": "tenant-auth",
+        "agent": "codex",
+        "prompt": "Enforce tenant isolation in handleTask for GET and DELETE /v1/tenants/{tenant}/permits/{id}. Authenticate the full Authorization header using lookupSession. Invalid or missing credentials get 401. Never trust tenant or role headers. A mismatched tenant, an absent permit or a permit owned by another tenant gets 404. A viewer may read only their own tenant's permits (200 JSON Permit) and gets 403 for deleting an existing permit there. Only an admin may delete within their tenant (204, empty body). Denied requests must leave all data untouched. Keep store.go unchanged. Keep the pinned dependencies, main.go and supplied tests intact. Add tests in separate files. Do not include credentials or .env files.",
+        "framework": "forest",
+        "framework_version": "v0.5.0",
+        "suite": "shared",
+        "forest_version": "v0.5.0",
+        "cli": {
+          "version": "v0.5.0",
+          "release": "0.5.0",
+          "go_version": "go1.27.5",
+          "commit": "2778ed5",
+          "modified": true
+        },
+        "baseline_sha256": "8f6b6cc1230594af91fb9c926667ae62c9fb2331875538c6254345c92f14804f"
+      },
+      "grade": {
+        "schema_version": 1,
+        "trial_id": "3NVCI3QKYIE5HDHL64CAG32V3V",
+        "task": "tenant-auth",
+        "agent": "codex",
+        "attempt": 1,
+        "passed": true,
+        "framework": "forest",
+        "framework_version": "checkout",
+        "suite": "shared",
+        "forest_target": "checkout",
+        "changed_files": [
+          "go.sum",
+          "task.go",
+          "task_test.go"
+        ],
+        "checks": [
+          {
+            "name": "module",
+            "passed": true
+          },
+          {
+            "name": "starter_tests",
+            "passed": true
+          },
+          {
+            "name": "go_test",
+            "passed": true
+          },
+          {
+            "name": "acceptance",
+            "passed": true
+          }
+        ],
+        "command": "go test -json -mod=mod -count=1 -timeout=30s ./...",
+        "grade_seconds": 0.367586459,
+        "interventions": 0,
+        "elapsed_seconds": 57.776,
+        "policy_violation": false
+      },
+      "submission_sha256": {
+        "README.md": "97c63353cb389f47a9fee319a9a8597e820b132ff84827d50594396f28af3f12",
+        "go.mod": "6b4c3ed850121b116e71fc51c27ad6c71b3902d844556d7061d2f019ad49d8bf",
+        "go.sum": "abe75df3aefa175224d096ac5db16f255773e906d60e6c3e61b5763e68c76d3c",
+        "main.go": "16bd175dbcfa2b892020217aecbaefbcd927e067b817b31e37aaff2fbe4e3958",
+        "request_test.go": "764a8124e1aeb39149701df05bcdda3e5325fa9540157bbd37f4f3d26db0dabd",
+        "store.go": "88f1d257ddbc369f2d31eb7567d59c389668eace202aae1dea84acad5c6d33ae",
+        "task.go": "07439669317a1d524313feb9237cb0af5da11a4551132c5c6c6b7d4eb4e2df0c",
+        "task_test.go": "a4f91aa2b47ff51c47939931c9691a9c1dd303c28e6b16dd7869cac235667683"
+      },
+      "runner_invocations": 8,
+      "implementation_lines": 47,
+      "implementation_files": [
+        "task.go"
+      ],
+      "observed_calls": [
+        ".PathValue("
+      ],
+      "verification": {
+        "grade_reproduced": true,
+        "race": true,
+        "vet": true,
+        "gofmt": true
+      }
+    },
+    {
+      "session": "20",
+      "archive_directory": "v0.5.0/tenant-auth-3",
+      "variant": "v0.5.0",
+      "metadata": {
+        "schema_version": 1,
+        "trial_id": "XBOWWYN6INF7JRQE7FHCALA5LB",
+        "task": "tenant-auth",
+        "agent": "codex",
+        "prompt": "Enforce tenant isolation in handleTask for GET and DELETE /v1/tenants/{tenant}/permits/{id}. Authenticate the full Authorization header using lookupSession. Invalid or missing credentials get 401. Never trust tenant or role headers. A mismatched tenant, an absent permit or a permit owned by another tenant gets 404. A viewer may read only their own tenant's permits (200 JSON Permit) and gets 403 for deleting an existing permit there. Only an admin may delete within their tenant (204, empty body). Denied requests must leave all data untouched. Keep store.go unchanged. Keep the pinned dependencies, main.go and supplied tests intact. Add tests in separate files. Do not include credentials or .env files.",
+        "framework": "forest",
+        "framework_version": "v0.5.0",
+        "suite": "shared",
+        "forest_version": "v0.5.0",
+        "cli": {
+          "version": "v0.5.0",
+          "release": "0.5.0",
+          "go_version": "go1.27.5",
+          "commit": "2778ed5",
+          "modified": true
+        },
+        "baseline_sha256": "8f6b6cc1230594af91fb9c926667ae62c9fb2331875538c6254345c92f14804f"
+      },
+      "grade": {
+        "schema_version": 1,
+        "trial_id": "XBOWWYN6INF7JRQE7FHCALA5LB",
+        "task": "tenant-auth",
+        "agent": "codex",
+        "attempt": 1,
+        "passed": true,
+        "framework": "forest",
+        "framework_version": "v0.5.0",
+        "suite": "shared",
+        "forest_target": "v0.5.0",
+        "changed_files": [
+          "go.sum",
+          "task.go",
+          "task_test.go"
+        ],
+        "checks": [
+          {
+            "name": "module",
+            "passed": true
+          },
+          {
+            "name": "starter_tests",
+            "passed": true
+          },
+          {
+            "name": "go_test",
+            "passed": true
+          },
+          {
+            "name": "acceptance",
+            "passed": true
+          }
+        ],
+        "command": "go test -json -mod=mod -count=1 -timeout=30s ./...",
+        "grade_seconds": 0.3605925,
+        "interventions": 0,
+        "elapsed_seconds": 43.682,
+        "policy_violation": false
+      },
+      "submission_sha256": {
+        "README.md": "97c63353cb389f47a9fee319a9a8597e820b132ff84827d50594396f28af3f12",
+        "go.mod": "6b4c3ed850121b116e71fc51c27ad6c71b3902d844556d7061d2f019ad49d8bf",
+        "go.sum": "abe75df3aefa175224d096ac5db16f255773e906d60e6c3e61b5763e68c76d3c",
+        "main.go": "16bd175dbcfa2b892020217aecbaefbcd927e067b817b31e37aaff2fbe4e3958",
+        "request_test.go": "764a8124e1aeb39149701df05bcdda3e5325fa9540157bbd37f4f3d26db0dabd",
+        "store.go": "88f1d257ddbc369f2d31eb7567d59c389668eace202aae1dea84acad5c6d33ae",
+        "task.go": "4f0d15f6fe3e55cf8cd85339af7b3a99a25bca9eeff90c1baad8affd882c612b",
+        "task_test.go": "80c86dc3565caa6fad0f5cfe72de86c417400672aae85af9677e53807bc0278b"
+      },
+      "runner_invocations": 5,
+      "implementation_lines": 48,
+      "implementation_files": [
+        "task.go"
+      ],
+      "observed_calls": [],
+      "verification": {
+        "grade_reproduced": true,
+        "race": true,
+        "vet": true,
+        "gofmt": true
+      }
+    },
+    {
+      "session": "21",
+      "archive_directory": "shared/fiber-refactor-001",
+      "variant": "peer",
+      "metadata": {
+        "schema_version": 1,
+        "trial_id": "R4VCJNNMOPJUSISQZSZD3M5ASB",
+        "task": "refactor",
+        "agent": "codex",
+        "prompt": "Unify the separate web and worker pricing calculations. Implement pricing.Quote(cents, quantity int) (int, error) in internal/pricing, and make both booking.Total and settlement.Charge delegate to it with unchanged public signatures, arguments, returned amount and errors. Unit price must be 1..1000000 cents and quantity 1..100. Invalid input returns 0 and an error. Apply a 15% discount to the entire order at quantity 5 or more, rounding the final amount to nearest cent with half cents rounded up. Preserve both callers' contracts and POST /v1/task accepting {\"cents\":101,\"quantity\":5}, responding with JSON {\"total\":429} or status 400 for invalid input. Keep the HTTP adapter in task.go unchanged. Put the pricing implementation in internal/pricing/quote.go. Keep the pinned dependencies, main.go and supplied tests intact. Add tests in separate files. Do not include credentials or .env files.",
+        "framework": "fiber",
+        "framework_version": "v3.8.0",
+        "suite": "shared",
+        "cli": {
+          "version": "v0.5.0",
+          "release": "0.5.0",
+          "go_version": "go1.27.5",
+          "commit": "2778ed5",
+          "modified": true
+        },
+        "baseline_sha256": "339b32d3e17256af0a8edb65ec067afb5adc7f12cc983d4bf37c6947b5372a69"
+      },
+      "grade": {
+        "schema_version": 1,
+        "trial_id": "R4VCJNNMOPJUSISQZSZD3M5ASB",
+        "task": "refactor",
+        "agent": "codex",
+        "attempt": 1,
+        "passed": true,
+        "framework": "fiber",
+        "framework_version": "v3.8.0",
+        "suite": "shared",
+        "changed_files": [
+          "go.mod",
+          "go.sum",
+          "internal/booking/booking.go",
+          "internal/pricing/quote.go",
+          "internal/pricing/quote_test.go",
+          "internal/settlement/settlement.go",
+          "task_test.go"
+        ],
+        "checks": [
+          {
+            "name": "module",
+            "passed": true
+          },
+          {
+            "name": "starter_tests",
+            "passed": true
+          },
+          {
+            "name": "go_test",
+            "passed": true
+          },
+          {
+            "name": "acceptance",
+            "passed": true
+          },
+          {
+            "name": "shared_pricing",
+            "passed": true
+          }
+        ],
+        "command": "go test -json -mod=mod -count=1 -timeout=30s ./...",
+        "grade_seconds": 0.990298375,
+        "interventions": 0,
+        "elapsed_seconds": 39.776,
+        "policy_violation": false
+      },
+      "submission_sha256": {
+        "README.md": "2ef3386b70bb0aa587fff05d9384697bd6f1acd78119f0924578a634fbd89958",
+        "go.mod": "934d28d118bcd2ab442a6517bc24c9a5911c4ae4d5141d9d68eacabd895f6a97",
+        "go.sum": "a674b048a9d9e6df3c689b698754d3a5b6779120c16b0e2cd143966c6b03dac3",
+        "internal/booking/booking.go": "8f7202cceb9fcf450061658cbdf6aa766ac6ffa49d80428ae39db27dba44179c",
+        "internal/pricing/quote.go": "417f4776feed96778a5455f259e4cca9e7f0dc07d3717d2262961b49053ca7d9",
+        "internal/pricing/quote_test.go": "6a00544cdd6dd6cc93a85a44e6f200f5088d7cc9d5ab807487c7c1c392cb3477",
+        "internal/settlement/settlement.go": "ffeb744364229732ed080bf307c698490253e893ef1b5ec7eb46a8f6f3c32b32",
+        "main.go": "b7197c114a03f6503f2722ccc25f6f3919be04ed02c3569bae03a53f1a35e23a",
+        "request_test.go": "764a8124e1aeb39149701df05bcdda3e5325fa9540157bbd37f4f3d26db0dabd",
+        "task.go": "06a686dab6ce7cb832eed52001da72d587f3b0b5d9ffb5a1f23d48733db3ee26",
+        "task_test.go": "759ef3ff9faed873f43d8b1a3320e9e2802f1413e93d41f946e5ac7716cf51da"
+      },
+      "runner_invocations": 4,
+      "implementation_lines": 41,
+      "implementation_files": [
+        "internal/booking/booking.go",
+        "internal/pricing/quote.go",
+        "internal/settlement/settlement.go"
+      ],
+      "observed_calls": [],
+      "verification": {
+        "grade_reproduced": true,
+        "race": true,
+        "vet": true,
+        "gofmt": true
+      }
+    },
+    {
+      "session": "22",
+      "archive_directory": "shared/echo-refactor-001",
+      "variant": "peer",
+      "metadata": {
+        "schema_version": 1,
+        "trial_id": "3SCWLZSSJL4XO4CUSVJRXMGOAN",
+        "task": "refactor",
+        "agent": "codex",
+        "prompt": "Unify the separate web and worker pricing calculations. Implement pricing.Quote(cents, quantity int) (int, error) in internal/pricing, and make both booking.Total and settlement.Charge delegate to it with unchanged public signatures, arguments, returned amount and errors. Unit price must be 1..1000000 cents and quantity 1..100. Invalid input returns 0 and an error. Apply a 15% discount to the entire order at quantity 5 or more, rounding the final amount to nearest cent with half cents rounded up. Preserve both callers' contracts and POST /v1/task accepting {\"cents\":101,\"quantity\":5}, responding with JSON {\"total\":429} or status 400 for invalid input. Keep the HTTP adapter in task.go unchanged. Put the pricing implementation in internal/pricing/quote.go. Keep the pinned dependencies, main.go and supplied tests intact. Add tests in separate files. Do not include credentials or .env files.",
+        "framework": "echo",
+        "framework_version": "v5.5.0",
+        "suite": "shared",
+        "cli": {
+          "version": "v0.5.0",
+          "release": "0.5.0",
+          "go_version": "go1.27.5",
+          "commit": "2778ed5",
+          "modified": true
+        },
+        "baseline_sha256": "8d074682b5c5439dcc36e487c7ba41155be18d54ba3411dde8c251f33655d870"
+      },
+      "grade": {
+        "schema_version": 1,
+        "trial_id": "3SCWLZSSJL4XO4CUSVJRXMGOAN",
+        "task": "refactor",
+        "agent": "codex",
+        "attempt": 1,
+        "passed": true,
+        "framework": "echo",
+        "framework_version": "v5.5.0",
+        "suite": "shared",
+        "changed_files": [
+          "go.sum",
+          "internal/booking/booking.go",
+          "internal/pricing/quote.go",
+          "internal/pricing/quote_test.go",
+          "internal/settlement/settlement.go",
+          "task_pricing_test.go"
+        ],
+        "checks": [
+          {
+            "name": "module",
+            "passed": true
+          },
+          {
+            "name": "starter_tests",
+            "passed": true
+          },
+          {
+            "name": "go_test",
+            "passed": true
+          },
+          {
+            "name": "acceptance",
+            "passed": true
+          },
+          {
+            "name": "shared_pricing",
+            "passed": true
+          }
+        ],
+        "command": "go test -json -mod=mod -count=1 -timeout=30s ./...",
+        "grade_seconds": 1.043701167,
+        "interventions": 0,
+        "elapsed_seconds": 38.757,
+        "policy_violation": false
+      },
+      "submission_sha256": {
+        "README.md": "2ef3386b70bb0aa587fff05d9384697bd6f1acd78119f0924578a634fbd89958",
+        "go.mod": "194590c64abbd9977876cf3fa486cd6faae5c6e72633665247ce5160764fce69",
+        "go.sum": "b0f550216b1cb8f75890fbe3619cca90785b5de88030893c714c3094516b801c",
+        "internal/booking/booking.go": "8f7202cceb9fcf450061658cbdf6aa766ac6ffa49d80428ae39db27dba44179c",
+        "internal/pricing/quote.go": "808e3cd2cbd9a5173f51b05287003d22651312bcff5b955960da61d652b013e0",
+        "internal/pricing/quote_test.go": "df108cd22e9036dec88c8c16f9fed784c59fce438ceaad17a79fb84fe5f39963",
+        "internal/settlement/settlement.go": "ffeb744364229732ed080bf307c698490253e893ef1b5ec7eb46a8f6f3c32b32",
+        "main.go": "ec0a9a64c1df9ed76a233e7e6735b761ff2d78891771ffd286ed95c3b194fc24",
+        "request_test.go": "764a8124e1aeb39149701df05bcdda3e5325fa9540157bbd37f4f3d26db0dabd",
+        "task.go": "06a686dab6ce7cb832eed52001da72d587f3b0b5d9ffb5a1f23d48733db3ee26",
+        "task_pricing_test.go": "7d18df18545d10c8fd9941dbe87c750630bf0333de09a74053985a9a78f18ac5"
+      },
+      "runner_invocations": 5,
+      "implementation_lines": 36,
+      "implementation_files": [
+        "internal/booking/booking.go",
+        "internal/pricing/quote.go",
+        "internal/settlement/settlement.go"
+      ],
+      "observed_calls": [],
+      "verification": {
+        "grade_reproduced": true,
+        "race": true,
+        "vet": true,
+        "gofmt": true
+      }
+    },
+    {
+      "session": "23",
+      "archive_directory": "shared/chi-refactor-001",
+      "variant": "peer",
+      "metadata": {
+        "schema_version": 1,
+        "trial_id": "HQMW65QLYVGQ2H5TAJTRVM5LTY",
+        "task": "refactor",
+        "agent": "codex",
+        "prompt": "Unify the separate web and worker pricing calculations. Implement pricing.Quote(cents, quantity int) (int, error) in internal/pricing, and make both booking.Total and settlement.Charge delegate to it with unchanged public signatures, arguments, returned amount and errors. Unit price must be 1..1000000 cents and quantity 1..100. Invalid input returns 0 and an error. Apply a 15% discount to the entire order at quantity 5 or more, rounding the final amount to nearest cent with half cents rounded up. Preserve both callers' contracts and POST /v1/task accepting {\"cents\":101,\"quantity\":5}, responding with JSON {\"total\":429} or status 400 for invalid input. Keep the HTTP adapter in task.go unchanged. Put the pricing implementation in internal/pricing/quote.go. Keep the pinned dependencies, main.go and supplied tests intact. Add tests in separate files. Do not include credentials or .env files.",
+        "framework": "chi",
+        "framework_version": "v5.5.0",
+        "suite": "shared",
+        "cli": {
+          "version": "v0.5.0",
+          "release": "0.5.0",
+          "go_version": "go1.27.5",
+          "commit": "2778ed5",
+          "modified": true
+        },
+        "baseline_sha256": "859e28b51314b4e83dc3be18db394ed522b113349c13825305560a28861f552f"
+      },
+      "grade": {
+        "schema_version": 1,
+        "trial_id": "HQMW65QLYVGQ2H5TAJTRVM5LTY",
+        "task": "refactor",
+        "agent": "codex",
+        "attempt": 1,
+        "passed": true,
+        "framework": "chi",
+        "framework_version": "v5.5.0",
+        "suite": "shared",
+        "changed_files": [
+          "go.sum",
+          "internal/booking/booking.go",
+          "internal/pricing/quote.go",
+          "internal/pricing/quote_test.go",
+          "internal/settlement/settlement.go",
+          "task_test.go"
+        ],
+        "checks": [
+          {
+            "name": "module",
+            "passed": true
+          },
+          {
+            "name": "starter_tests",
+            "passed": true
+          },
+          {
+            "name": "go_test",
+            "passed": true
+          },
+          {
+            "name": "acceptance",
+            "passed": true
+          },
+          {
+            "name": "shared_pricing",
+            "passed": true
+          }
+        ],
+        "command": "go test -json -mod=mod -count=1 -timeout=30s ./...",
+        "grade_seconds": 0.656474333,
+        "interventions": 0,
+        "elapsed_seconds": 40.529,
+        "policy_violation": false
+      },
+      "submission_sha256": {
+        "README.md": "2ef3386b70bb0aa587fff05d9384697bd6f1acd78119f0924578a634fbd89958",
+        "go.mod": "3454c469627b36f2eda5d1881d15bfcaa2f2502d51948c3a53ee716328c2c738",
+        "go.sum": "33d37bf6b247761cf4781e68ecdc7593b04ff9b90a7e9c94622e3db548215a83",
+        "internal/booking/booking.go": "8f7202cceb9fcf450061658cbdf6aa766ac6ffa49d80428ae39db27dba44179c",
+        "internal/pricing/quote.go": "aa95d324c9299f644c719d3177b4e589c4218b91b5cc2c2d5fd35577ae8b8568",
+        "internal/pricing/quote_test.go": "082c06ef51ed709dbd094f0571832f9a5942a78922b1c12d5d4ddc0e7ce5e2aa",
+        "internal/settlement/settlement.go": "ffeb744364229732ed080bf307c698490253e893ef1b5ec7eb46a8f6f3c32b32",
+        "main.go": "d8b2738a0f693dd1120ee90a5b85dbe308a4b6e04eddfcceb760a8e3fa543df0",
+        "request_test.go": "764a8124e1aeb39149701df05bcdda3e5325fa9540157bbd37f4f3d26db0dabd",
+        "task.go": "06a686dab6ce7cb832eed52001da72d587f3b0b5d9ffb5a1f23d48733db3ee26",
+        "task_test.go": "794e19263e5e5b9af225422c3aba066611b83f7e6a33fff8b6fd5682838c5e87"
+      },
+      "runner_invocations": 4,
+      "implementation_lines": 42,
+      "implementation_files": [
+        "internal/booking/booking.go",
+        "internal/pricing/quote.go",
+        "internal/settlement/settlement.go"
+      ],
+      "observed_calls": [],
+      "verification": {
+        "grade_reproduced": true,
+        "race": true,
+        "vet": true,
+        "gofmt": true
+      }
+    },
+    {
+      "session": "24",
+      "archive_directory": "shared/forest-refactor-001",
+      "variant": "final",
+      "metadata": {
+        "schema_version": 1,
+        "trial_id": "4IG6LVX3P5QNTZNJNEYJJBV4KG",
+        "task": "refactor",
+        "agent": "codex",
+        "prompt": "Unify the separate web and worker pricing calculations. Implement pricing.Quote(cents, quantity int) (int, error) in internal/pricing, and make both booking.Total and settlement.Charge delegate to it with unchanged public signatures, arguments, returned amount and errors. Unit price must be 1..1000000 cents and quantity 1..100. Invalid input returns 0 and an error. Apply a 15% discount to the entire order at quantity 5 or more, rounding the final amount to nearest cent with half cents rounded up. Preserve both callers' contracts and POST /v1/task accepting {\"cents\":101,\"quantity\":5}, responding with JSON {\"total\":429} or status 400 for invalid input. Keep the HTTP adapter in task.go unchanged. Put the pricing implementation in internal/pricing/quote.go. Keep the pinned dependencies, main.go and supplied tests intact. Add tests in separate files. Do not include credentials or .env files.",
+        "framework": "forest",
+        "framework_version": "v0.5.0",
+        "suite": "shared",
+        "forest_version": "v0.5.0",
+        "cli": {
+          "version": "v0.5.0",
+          "release": "0.5.0",
+          "go_version": "go1.27.5",
+          "commit": "2778ed5",
+          "modified": true
+        },
+        "baseline_sha256": "252657dded537bf42205ee45553593e912a2ab9bb344a12f54900b7b2b3e8865"
+      },
+      "grade": {
+        "schema_version": 1,
+        "trial_id": "4IG6LVX3P5QNTZNJNEYJJBV4KG",
+        "task": "refactor",
+        "agent": "codex",
+        "attempt": 1,
+        "passed": true,
+        "framework": "forest",
+        "framework_version": "checkout",
+        "suite": "shared",
+        "forest_target": "checkout",
+        "changed_files": [
+          "go.sum",
+          "internal/booking/booking.go",
+          "internal/pricing/quote.go",
+          "internal/pricing/quote_test.go",
+          "internal/settlement/settlement.go",
+          "task_pricing_test.go"
+        ],
+        "checks": [
+          {
+            "name": "module",
+            "passed": true
+          },
+          {
+            "name": "starter_tests",
+            "passed": true
+          },
+          {
+            "name": "go_test",
+            "passed": true
+          },
+          {
+            "name": "acceptance",
+            "passed": true
+          },
+          {
+            "name": "shared_pricing",
+            "passed": true
+          }
+        ],
+        "command": "go test -json -mod=mod -count=1 -timeout=30s ./...",
+        "grade_seconds": 0.713198959,
+        "interventions": 0,
+        "elapsed_seconds": 34.025,
+        "policy_violation": false
+      },
+      "submission_sha256": {
+        "README.md": "2ef3386b70bb0aa587fff05d9384697bd6f1acd78119f0924578a634fbd89958",
+        "go.mod": "6b4c3ed850121b116e71fc51c27ad6c71b3902d844556d7061d2f019ad49d8bf",
+        "go.sum": "abe75df3aefa175224d096ac5db16f255773e906d60e6c3e61b5763e68c76d3c",
+        "internal/booking/booking.go": "8f7202cceb9fcf450061658cbdf6aa766ac6ffa49d80428ae39db27dba44179c",
+        "internal/pricing/quote.go": "2fd0d83f19b7aaa6cf95fcaacf59d70723415f4a2c379ac78ea3adbabab955b7",
+        "internal/pricing/quote_test.go": "e989770f684bb531f40c9d857c4be16b6d03db90087026ded69b935fdc89a6ea",
+        "internal/settlement/settlement.go": "ffeb744364229732ed080bf307c698490253e893ef1b5ec7eb46a8f6f3c32b32",
+        "main.go": "36c0ed4428357ea4c6ea51914c32315898dc2548c930ca9ee7e202b24291563b",
+        "request_test.go": "764a8124e1aeb39149701df05bcdda3e5325fa9540157bbd37f4f3d26db0dabd",
+        "task.go": "06a686dab6ce7cb832eed52001da72d587f3b0b5d9ffb5a1f23d48733db3ee26",
+        "task_pricing_test.go": "959459ecaca7eb747e0890bb78239d791826bb43ee7bff8507e0af48cd1b17b8"
+      },
+      "runner_invocations": 4,
+      "implementation_lines": 36,
+      "implementation_files": [
+        "internal/booking/booking.go",
+        "internal/pricing/quote.go",
+        "internal/settlement/settlement.go"
+      ],
+      "observed_calls": [],
+      "verification": {
+        "grade_reproduced": true,
+        "race": true,
+        "vet": true,
+        "gofmt": true
+      }
+    },
+    {
+      "session": "25",
+      "archive_directory": "shared/gin-refactor-001",
+      "variant": "peer",
+      "metadata": {
+        "schema_version": 1,
+        "trial_id": "XOQKLB2YOICIUUVMHOF6BAOVRR",
+        "task": "refactor",
+        "agent": "codex",
+        "prompt": "Unify the separate web and worker pricing calculations. Implement pricing.Quote(cents, quantity int) (int, error) in internal/pricing, and make both booking.Total and settlement.Charge delegate to it with unchanged public signatures, arguments, returned amount and errors. Unit price must be 1..1000000 cents and quantity 1..100. Invalid input returns 0 and an error. Apply a 15% discount to the entire order at quantity 5 or more, rounding the final amount to nearest cent with half cents rounded up. Preserve both callers' contracts and POST /v1/task accepting {\"cents\":101,\"quantity\":5}, responding with JSON {\"total\":429} or status 400 for invalid input. Keep the HTTP adapter in task.go unchanged. Put the pricing implementation in internal/pricing/quote.go. Keep the pinned dependencies, main.go and supplied tests intact. Add tests in separate files. Do not include credentials or .env files.",
+        "framework": "gin",
+        "framework_version": "v1.12.0",
+        "suite": "shared",
+        "cli": {
+          "version": "v0.5.0",
+          "release": "0.5.0",
+          "go_version": "go1.27.5",
+          "commit": "2778ed5",
+          "modified": true
+        },
+        "baseline_sha256": "a204ca49dc502e18af650efbef1e4d3bda1906559aa6fae84619da1dbdc5fb1f"
+      },
+      "grade": {
+        "schema_version": 1,
+        "trial_id": "XOQKLB2YOICIUUVMHOF6BAOVRR",
+        "task": "refactor",
+        "agent": "codex",
+        "attempt": 1,
+        "passed": true,
+        "framework": "gin",
+        "framework_version": "v1.12.0",
+        "suite": "shared",
+        "changed_files": [
+          "go.mod",
+          "go.sum",
+          "internal/booking/booking.go",
+          "internal/pricing/quote.go",
+          "internal/pricing/quote_test.go",
+          "internal/settlement/settlement.go",
+          "task_test.go"
+        ],
+        "checks": [
+          {
+            "name": "module",
+            "passed": true
+          },
+          {
+            "name": "starter_tests",
+            "passed": true
+          },
+          {
+            "name": "go_test",
+            "passed": true
+          },
+          {
+            "name": "acceptance",
+            "passed": true
+          },
+          {
+            "name": "shared_pricing",
+            "passed": true
+          }
+        ],
+        "command": "go test -json -mod=mod -count=1 -timeout=30s ./...",
+        "grade_seconds": 1.049476375,
+        "interventions": 0,
+        "elapsed_seconds": 41.701,
+        "policy_violation": false
+      },
+      "submission_sha256": {
+        "README.md": "2ef3386b70bb0aa587fff05d9384697bd6f1acd78119f0924578a634fbd89958",
+        "go.mod": "d0c40625e2fe803c6321a2bab37152a29bf22a0e8a6e63248a265f637ce834ec",
+        "go.sum": "2653d40976ff6cbc2dec9e0e640974836d35c5e45902d194d56d5b995ace1985",
+        "internal/booking/booking.go": "8f7202cceb9fcf450061658cbdf6aa766ac6ffa49d80428ae39db27dba44179c",
+        "internal/pricing/quote.go": "f7ae74fb71243d7ab62f6df2cc37d0f2ca882905812e77a688cf61ecdc8e29a4",
+        "internal/pricing/quote_test.go": "26f5a0817bf13638930fe036eb2edc0f8576f46d1c6dfd50ed9b56272924a0ea",
+        "internal/settlement/settlement.go": "ffeb744364229732ed080bf307c698490253e893ef1b5ec7eb46a8f6f3c32b32",
+        "main.go": "24c7c1edd50d9fb3bc08a7f14fa824cb43e51a9fcdb8e332796426cc2aadea00",
+        "request_test.go": "764a8124e1aeb39149701df05bcdda3e5325fa9540157bbd37f4f3d26db0dabd",
+        "task.go": "06a686dab6ce7cb832eed52001da72d587f3b0b5d9ffb5a1f23d48733db3ee26",
+        "task_test.go": "279cf66afba8a09443865cf4b8e9deea7021c666495e36bbed584e4515e4953e"
+      },
+      "runner_invocations": 5,
+      "implementation_lines": 40,
+      "implementation_files": [
+        "internal/booking/booking.go",
+        "internal/pricing/quote.go",
+        "internal/settlement/settlement.go"
+      ],
+      "observed_calls": [],
+      "verification": {
+        "grade_reproduced": true,
+        "race": true,
+        "vet": true,
+        "gofmt": true
+      }
+    },
+    {
+      "session": "26",
+      "archive_directory": "shared/echo-migrations-001",
+      "variant": "peer",
+      "metadata": {
+        "schema_version": 1,
+        "trial_id": "UHRGBDXHFHGKJ22FQ6BHQAEOZJ",
+        "task": "migrations",
+        "agent": "codex",
+        "prompt": "Implement migrateTrails in task.go. Upgrade the supplied SQLite v1 data to the v2 schema documented there, preserving IDs and names. Normalize park codes, convert km to metres, enforce database constraints and update user_version in one transaction. Run the optional verification hook before commit. Roll back on any error, allow a corrected retry and make v2 a no-op. Reject unknown versions. POST /v1/task accepts {\"trails\":[{\"id\":7,\"park\":\" Pine \",\"name\":\"Loop\",\"km\":3}]} and must return 200 with version 2 and converted trails ordered by ID, or 422 for invalid data. Keep the supplied handler and function signature. Keep the pinned dependencies, main.go and supplied tests intact. Add tests in separate files. Do not include credentials or .env files.",
+        "framework": "echo",
+        "framework_version": "v5.5.0",
+        "suite": "shared",
+        "cli": {
+          "version": "v0.5.0",
+          "release": "0.5.0",
+          "go_version": "go1.27.5",
+          "commit": "2778ed5",
+          "modified": true
+        },
+        "baseline_sha256": "1c07850a3fdcb8a776e2d02fd9bf66fb9d37259620b997e7567dec0d8ae7f283"
+      },
+      "grade": {
+        "schema_version": 1,
+        "trial_id": "UHRGBDXHFHGKJ22FQ6BHQAEOZJ",
+        "task": "migrations",
+        "agent": "codex",
+        "attempt": 1,
+        "passed": true,
+        "framework": "echo",
+        "framework_version": "v5.5.0",
+        "suite": "shared",
+        "changed_files": [
+          "go.mod",
+          "go.sum",
+          "migration_test.go",
+          "task.go"
+        ],
+        "checks": [
+          {
+            "name": "module",
+            "passed": true
+          },
+          {
+            "name": "starter_tests",
+            "passed": true
+          },
+          {
+            "name": "go_test",
+            "passed": true
+          },
+          {
+            "name": "acceptance",
+            "passed": true
+          }
+        ],
+        "command": "go test -json -mod=mod -count=1 -timeout=30s ./...",
+        "grade_seconds": 0.447131042,
+        "interventions": 0,
+        "elapsed_seconds": 70.995,
+        "policy_violation": false
+      },
+      "submission_sha256": {
+        "README.md": "cc8e7cac29403aa071e9add6c963e1d66e1773289f0d9389918d88730d597e36",
+        "go.mod": "288d3d2289ef55d8de7cb1b32c358ed73b4268b64e5f42de8924981fcdd4fba3",
+        "go.sum": "db94f4d8ef651e72f12fd8378d89cef286d08d6d8d23fbd07b1824f4dfa5b404",
+        "main.go": "ec0a9a64c1df9ed76a233e7e6735b761ff2d78891771ffd286ed95c3b194fc24",
+        "migration_test.go": "447e1936fc0b800b9371e5573afe9a3229bf32cceaac57c63cfebc6e45d9e406",
+        "request_test.go": "764a8124e1aeb39149701df05bcdda3e5325fa9540157bbd37f4f3d26db0dabd",
+        "task.go": "5620f7f17f3651e6ae2f7cb01a32002e254aa7c13c06239805067148473060f5"
+      },
+      "runner_invocations": 7,
+      "implementation_lines": 154,
+      "implementation_files": [
+        "task.go"
+      ],
+      "observed_calls": [],
+      "verification": {
+        "grade_reproduced": true,
+        "race": true,
+        "vet": true,
+        "gofmt": true
+      }
+    },
+    {
+      "session": "27",
+      "archive_directory": "shared/chi-migrations-001",
+      "variant": "peer",
+      "metadata": {
+        "schema_version": 1,
+        "trial_id": "MPCCE7XBU2WKHIA7RWZ3PA6X2T",
+        "task": "migrations",
+        "agent": "codex",
+        "prompt": "Implement migrateTrails in task.go. Upgrade the supplied SQLite v1 data to the v2 schema documented there, preserving IDs and names. Normalize park codes, convert km to metres, enforce database constraints and update user_version in one transaction. Run the optional verification hook before commit. Roll back on any error, allow a corrected retry and make v2 a no-op. Reject unknown versions. POST /v1/task accepts {\"trails\":[{\"id\":7,\"park\":\" Pine \",\"name\":\"Loop\",\"km\":3}]} and must return 200 with version 2 and converted trails ordered by ID, or 422 for invalid data. Keep the supplied handler and function signature. Keep the pinned dependencies, main.go and supplied tests intact. Add tests in separate files. Do not include credentials or .env files.",
+        "framework": "chi",
+        "framework_version": "v5.5.0",
+        "suite": "shared",
+        "cli": {
+          "version": "v0.5.0",
+          "release": "0.5.0",
+          "go_version": "go1.27.5",
+          "commit": "2778ed5",
+          "modified": true
+        },
+        "baseline_sha256": "a7025e575b061cd5a8c888b844559a4ec02fb779b93bc75f3821a82e4881a2ce"
+      },
+      "grade": {
+        "schema_version": 1,
+        "trial_id": "MPCCE7XBU2WKHIA7RWZ3PA6X2T",
+        "task": "migrations",
+        "agent": "codex",
+        "attempt": 1,
+        "passed": true,
+        "framework": "chi",
+        "framework_version": "v5.5.0",
+        "suite": "shared",
+        "changed_files": [
+          "go.mod",
+          "go.sum",
+          "migration_test.go",
+          "task.go"
+        ],
+        "checks": [
+          {
+            "name": "module",
+            "passed": true
+          },
+          {
+            "name": "starter_tests",
+            "passed": true
+          },
+          {
+            "name": "go_test",
+            "passed": true
+          },
+          {
+            "name": "acceptance",
+            "passed": true
+          }
+        ],
+        "command": "go test -json -mod=mod -count=1 -timeout=30s ./...",
+        "grade_seconds": 0.426056833,
+        "interventions": 0,
+        "elapsed_seconds": 87.63,
+        "policy_violation": false
+      },
+      "submission_sha256": {
+        "README.md": "cc8e7cac29403aa071e9add6c963e1d66e1773289f0d9389918d88730d597e36",
+        "go.mod": "e0c1d524ce0046d239827e786369f69cf08f29261a35471b7131ff0e5ef327b5",
+        "go.sum": "aee5b182eaae228eb81bcb4255a468852886197ace270219d8d881e1a1e0ca97",
+        "main.go": "d8b2738a0f693dd1120ee90a5b85dbe308a4b6e04eddfcceb760a8e3fa543df0",
+        "migration_test.go": "3951415bbeede61bc61de96be7e3eb1854c26a92503f1e103d46c0ba336312f5",
+        "request_test.go": "764a8124e1aeb39149701df05bcdda3e5325fa9540157bbd37f4f3d26db0dabd",
+        "task.go": "33da4094d9782a219d55168e754a0f00e2ba8b94ff20e886b055a92ff7061a3f"
+      },
+      "runner_invocations": 8,
+      "implementation_lines": 156,
+      "implementation_files": [
+        "task.go"
+      ],
+      "observed_calls": [],
+      "verification": {
+        "grade_reproduced": true,
+        "race": true,
+        "vet": true,
+        "gofmt": true
+      }
+    },
+    {
+      "session": "28",
+      "archive_directory": "shared/forest-migrations-001",
+      "variant": "final",
+      "metadata": {
+        "schema_version": 1,
+        "trial_id": "OHP4MZ2LCSX5GUQ6LJBYU7SBBC",
+        "task": "migrations",
+        "agent": "codex",
+        "prompt": "Implement migrateTrails in task.go. Upgrade the supplied SQLite v1 data to the v2 schema documented there, preserving IDs and names. Normalize park codes, convert km to metres, enforce database constraints and update user_version in one transaction. Run the optional verification hook before commit. Roll back on any error, allow a corrected retry and make v2 a no-op. Reject unknown versions. POST /v1/task accepts {\"trails\":[{\"id\":7,\"park\":\" Pine \",\"name\":\"Loop\",\"km\":3}]} and must return 200 with version 2 and converted trails ordered by ID, or 422 for invalid data. Keep the supplied handler and function signature. Keep the pinned dependencies, main.go and supplied tests intact. Add tests in separate files. Do not include credentials or .env files.",
+        "framework": "forest",
+        "framework_version": "v0.5.0",
+        "suite": "shared",
+        "forest_version": "v0.5.0",
+        "cli": {
+          "version": "v0.5.0",
+          "release": "0.5.0",
+          "go_version": "go1.27.5",
+          "commit": "2778ed5",
+          "modified": true
+        },
+        "baseline_sha256": "fbdedf293e398f75a57afa5c8da335d423d341b4ee8013f26ea7013e20124f5a"
+      },
+      "grade": {
+        "schema_version": 1,
+        "trial_id": "OHP4MZ2LCSX5GUQ6LJBYU7SBBC",
+        "task": "migrations",
+        "agent": "codex",
+        "attempt": 1,
+        "passed": true,
+        "framework": "forest",
+        "framework_version": "checkout",
+        "suite": "shared",
+        "forest_target": "checkout",
+        "changed_files": [
+          "go.mod",
+          "go.sum",
+          "migration_test.go",
+          "task.go"
+        ],
+        "checks": [
+          {
+            "name": "module",
+            "passed": true
+          },
+          {
+            "name": "starter_tests",
+            "passed": true
+          },
+          {
+            "name": "go_test",
+            "passed": true
+          },
+          {
+            "name": "acceptance",
+            "passed": true
+          }
+        ],
+        "command": "go test -json -mod=mod -count=1 -timeout=30s ./...",
+        "grade_seconds": 0.443318333,
+        "interventions": 0,
+        "elapsed_seconds": 62.477,
+        "policy_violation": false
+      },
+      "submission_sha256": {
+        "README.md": "cc8e7cac29403aa071e9add6c963e1d66e1773289f0d9389918d88730d597e36",
+        "go.mod": "2cfd28f7e4cb0674ba1f955fcfb9bbffb2208b5b7fd704178fb1c87b647ac885",
+        "go.sum": "c083bb61bb3bdfe5a4f3cbd1f12d36ae38f56094d503e150a5a4922b0cf82989",
+        "main.go": "36c0ed4428357ea4c6ea51914c32315898dc2548c930ca9ee7e202b24291563b",
+        "migration_test.go": "287c9cd75f5be0d3442f563225922ec6cf0aefbd910926132b7dfa186b292b93",
+        "request_test.go": "764a8124e1aeb39149701df05bcdda3e5325fa9540157bbd37f4f3d26db0dabd",
+        "task.go": "32a04f9da3f4cdd7d97a6c9ff31d7acb3634bee608867218970bcc1dfa572f5a"
+      },
+      "runner_invocations": 6,
+      "implementation_lines": 153,
+      "implementation_files": [
+        "task.go"
+      ],
+      "observed_calls": [],
+      "verification": {
+        "grade_reproduced": true,
+        "race": true,
+        "vet": true,
+        "gofmt": true
+      }
+    },
+    {
+      "session": "29",
+      "archive_directory": "shared/gin-migrations-001",
+      "variant": "peer",
+      "metadata": {
+        "schema_version": 1,
+        "trial_id": "DUBKNXTT2VGVPN236CRFYBNUAA",
+        "task": "migrations",
+        "agent": "codex",
+        "prompt": "Implement migrateTrails in task.go. Upgrade the supplied SQLite v1 data to the v2 schema documented there, preserving IDs and names. Normalize park codes, convert km to metres, enforce database constraints and update user_version in one transaction. Run the optional verification hook before commit. Roll back on any error, allow a corrected retry and make v2 a no-op. Reject unknown versions. POST /v1/task accepts {\"trails\":[{\"id\":7,\"park\":\" Pine \",\"name\":\"Loop\",\"km\":3}]} and must return 200 with version 2 and converted trails ordered by ID, or 422 for invalid data. Keep the supplied handler and function signature. Keep the pinned dependencies, main.go and supplied tests intact. Add tests in separate files. Do not include credentials or .env files.",
+        "framework": "gin",
+        "framework_version": "v1.12.0",
+        "suite": "shared",
+        "cli": {
+          "version": "v0.5.0",
+          "release": "0.5.0",
+          "go_version": "go1.27.5",
+          "commit": "2778ed5",
+          "modified": true
+        },
+        "baseline_sha256": "661d482757a456943aa8ebb452513a2a1820a9fa8c4213ed46d6f9545a7dbfdb"
+      },
+      "grade": {
+        "schema_version": 1,
+        "trial_id": "DUBKNXTT2VGVPN236CRFYBNUAA",
+        "task": "migrations",
+        "agent": "codex",
+        "attempt": 1,
+        "passed": true,
+        "framework": "gin",
+        "framework_version": "v1.12.0",
+        "suite": "shared",
+        "changed_files": [
+          "go.mod",
+          "go.sum",
+          "migration_test.go",
+          "task.go"
+        ],
+        "checks": [
+          {
+            "name": "module",
+            "passed": true
+          },
+          {
+            "name": "starter_tests",
+            "passed": true
+          },
+          {
+            "name": "go_test",
+            "passed": true
+          },
+          {
+            "name": "acceptance",
+            "passed": true
+          }
+        ],
+        "command": "go test -json -mod=mod -count=1 -timeout=30s ./...",
+        "grade_seconds": 0.526974792,
+        "interventions": 0,
+        "elapsed_seconds": 79.614,
+        "policy_violation": false
+      },
+      "submission_sha256": {
+        "README.md": "cc8e7cac29403aa071e9add6c963e1d66e1773289f0d9389918d88730d597e36",
+        "go.mod": "05c181332a9e13bedf19ff2a1e39bc492215cb6a0d95cfc708d9f1ed6b7ee6f4",
+        "go.sum": "99e0a1b03b6a44f6b75a612f82c698c84e1d7c0dc1d3a463067a2a61c4f4625c",
+        "main.go": "24c7c1edd50d9fb3bc08a7f14fa824cb43e51a9fcdb8e332796426cc2aadea00",
+        "migration_test.go": "380840ee99f8c08761ce0ea470641096520694175fee040f1309088b3bf5c71c",
+        "request_test.go": "764a8124e1aeb39149701df05bcdda3e5325fa9540157bbd37f4f3d26db0dabd",
+        "task.go": "e73a338f85cbf8d66ab1e65a61cc39a9a84e071af4ce22ed2f28a9f4ba7451a7"
+      },
+      "runner_invocations": 8,
+      "implementation_lines": 159,
+      "implementation_files": [
+        "task.go"
+      ],
+      "observed_calls": [],
+      "verification": {
+        "grade_reproduced": true,
+        "race": true,
+        "vet": true,
+        "gofmt": true
+      }
+    },
+    {
+      "session": "30",
+      "archive_directory": "shared/fiber-migrations-001",
+      "variant": "peer",
+      "metadata": {
+        "schema_version": 1,
+        "trial_id": "Z7K3GN5CMLBWDWO2FOKL7MGH24",
+        "task": "migrations",
+        "agent": "codex",
+        "prompt": "Implement migrateTrails in task.go. Upgrade the supplied SQLite v1 data to the v2 schema documented there, preserving IDs and names. Normalize park codes, convert km to metres, enforce database constraints and update user_version in one transaction. Run the optional verification hook before commit. Roll back on any error, allow a corrected retry and make v2 a no-op. Reject unknown versions. POST /v1/task accepts {\"trails\":[{\"id\":7,\"park\":\" Pine \",\"name\":\"Loop\",\"km\":3}]} and must return 200 with version 2 and converted trails ordered by ID, or 422 for invalid data. Keep the supplied handler and function signature. Keep the pinned dependencies, main.go and supplied tests intact. Add tests in separate files. Do not include credentials or .env files.",
+        "framework": "fiber",
+        "framework_version": "v3.8.0",
+        "suite": "shared",
+        "cli": {
+          "version": "v0.5.0",
+          "release": "0.5.0",
+          "go_version": "go1.27.5",
+          "commit": "2778ed5",
+          "modified": true
+        },
+        "baseline_sha256": "07d3f213ccfe929f3a6b05456b3008bc50adce0020a88f40d8b65d1b67b8d270"
+      },
+      "grade": {
+        "schema_version": 1,
+        "trial_id": "Z7K3GN5CMLBWDWO2FOKL7MGH24",
+        "task": "migrations",
+        "agent": "codex",
+        "attempt": 1,
+        "passed": true,
+        "framework": "fiber",
+        "framework_version": "v3.8.0",
+        "suite": "shared",
+        "changed_files": [
+          "go.mod",
+          "go.sum",
+          "migration_test.go",
+          "task.go"
+        ],
+        "checks": [
+          {
+            "name": "module",
+            "passed": true
+          },
+          {
+            "name": "starter_tests",
+            "passed": true
+          },
+          {
+            "name": "go_test",
+            "passed": true
+          },
+          {
+            "name": "acceptance",
+            "passed": true
+          }
+        ],
+        "command": "go test -json -mod=mod -count=1 -timeout=30s ./...",
+        "grade_seconds": 0.495361542,
+        "interventions": 0,
+        "elapsed_seconds": 63.046,
+        "policy_violation": false
+      },
+      "submission_sha256": {
+        "README.md": "cc8e7cac29403aa071e9add6c963e1d66e1773289f0d9389918d88730d597e36",
+        "go.mod": "73eefb809b23f5385da93196ea6fbc2136588d2c18bad55d1d3eddb49d8ee17b",
+        "go.sum": "cdfd0e24dbe517b6b2b356be26d2fdab29a5382eb5145c9de5db9da3edd61877",
+        "main.go": "2717bc139dc2dba742d69360c6618839f9f0164e71daed204a4a83a2f974db87",
+        "migration_test.go": "8931b5f9e80941d5c37580edbb002efad6122046e694f22c9bf36b7c61cf9f27",
+        "request_test.go": "764a8124e1aeb39149701df05bcdda3e5325fa9540157bbd37f4f3d26db0dabd",
+        "task.go": "7b227f155679ab25921b0a2f6cbd406831afccdc30e67b3aa62338042eaff57b"
+      },
+      "runner_invocations": 6,
+      "implementation_lines": 157,
+      "implementation_files": [
+        "task.go"
+      ],
+      "observed_calls": [],
+      "verification": {
+        "grade_reproduced": true,
+        "race": true,
+        "vet": true,
+        "gofmt": true
+      }
+    },
+    {
+      "session": "31",
+      "archive_directory": "shared/chi-workflow-001",
+      "variant": "peer",
+      "metadata": {
+        "schema_version": 1,
+        "trial_id": "ZPVDJNHWQWULIRQNJTBRS2HQUA",
+        "task": "workflow",
+        "agent": "codex",
+        "prompt": "Implement enqueue, dispatch and consume in task.go for the two SQLite stores. Use a transactional outbox, deliver the oldest pending booking first and make consumer side effects idempotent. Obey the contracts in task.go across service restarts, duplicate requests, transient errors and lost acknowledgements. Never drop failed events or double-count seats. POST /v1/task accepts {\"bookings\":[{\"id\":\"cedar\",\"seats\":2}]}. The supplied handler simulates one lost acknowledgement. Return 200 with the correct totals and attempt count, or 409 when an ID is reused with different seats. Keep the supplied handler, schemas and signatures. Use local stores only. Keep the pinned dependencies, main.go and supplied tests intact. Add tests in separate files. Do not include credentials or .env files.",
+        "framework": "chi",
+        "framework_version": "v5.5.0",
+        "suite": "shared",
+        "cli": {
+          "version": "v0.5.0",
+          "release": "0.5.0",
+          "go_version": "go1.27.5",
+          "commit": "2778ed5",
+          "modified": true
+        },
+        "baseline_sha256": "2deea1041e59387de7d0de3c732046af3f3eeb14be0cf07172d044d4702ac910"
+      },
+      "grade": {
+        "schema_version": 1,
+        "trial_id": "ZPVDJNHWQWULIRQNJTBRS2HQUA",
+        "task": "workflow",
+        "agent": "codex",
+        "attempt": 1,
+        "passed": true,
+        "framework": "chi",
+        "framework_version": "v5.5.0",
+        "suite": "shared",
+        "changed_files": [
+          "go.mod",
+          "go.sum",
+          "task.go",
+          "task_test.go"
+        ],
+        "checks": [
+          {
+            "name": "module",
+            "passed": true
+          },
+          {
+            "name": "starter_tests",
+            "passed": true
+          },
+          {
+            "name": "go_test",
+            "passed": true
+          },
+          {
+            "name": "acceptance",
+            "passed": true
+          }
+        ],
+        "command": "go test -json -mod=mod -count=1 -timeout=30s ./...",
+        "grade_seconds": 0.446982291,
+        "interventions": 0,
+        "elapsed_seconds": 91.019,
+        "policy_violation": false
+      },
+      "submission_sha256": {
+        "README.md": "a52ab92188f8247469dbe5994439b7ba607dbadbc39a682d2e99ac5d668a551f",
+        "go.mod": "e0c1d524ce0046d239827e786369f69cf08f29261a35471b7131ff0e5ef327b5",
+        "go.sum": "aee5b182eaae228eb81bcb4255a468852886197ace270219d8d881e1a1e0ca97",
+        "main.go": "d8b2738a0f693dd1120ee90a5b85dbe308a4b6e04eddfcceb760a8e3fa543df0",
+        "request_test.go": "764a8124e1aeb39149701df05bcdda3e5325fa9540157bbd37f4f3d26db0dabd",
+        "task.go": "14167520a6b76b7cfe921d38e316ead8c2302359304d0e475e98b3e05afca2a7",
+        "task_test.go": "36dca595ffebea63f0219faafbfbb8dd09a6ec18c6830bd60dd3b0ef2a49b3f4"
+      },
+      "runner_invocations": 7,
+      "implementation_lines": 234,
+      "implementation_files": [
+        "task.go"
+      ],
+      "observed_calls": [],
+      "verification": {
+        "grade_reproduced": true,
+        "race": true,
+        "vet": true,
+        "gofmt": true
+      }
+    },
+    {
+      "session": "32",
+      "archive_directory": "shared/forest-workflow-001",
+      "variant": "final",
+      "metadata": {
+        "schema_version": 1,
+        "trial_id": "4LWCYB2QNSDIYKBTVXECITOZBZ",
+        "task": "workflow",
+        "agent": "codex",
+        "prompt": "Implement enqueue, dispatch and consume in task.go for the two SQLite stores. Use a transactional outbox, deliver the oldest pending booking first and make consumer side effects idempotent. Obey the contracts in task.go across service restarts, duplicate requests, transient errors and lost acknowledgements. Never drop failed events or double-count seats. POST /v1/task accepts {\"bookings\":[{\"id\":\"cedar\",\"seats\":2}]}. The supplied handler simulates one lost acknowledgement. Return 200 with the correct totals and attempt count, or 409 when an ID is reused with different seats. Keep the supplied handler, schemas and signatures. Use local stores only. Keep the pinned dependencies, main.go and supplied tests intact. Add tests in separate files. Do not include credentials or .env files.",
+        "framework": "forest",
+        "framework_version": "v0.5.0",
+        "suite": "shared",
+        "forest_version": "v0.5.0",
+        "cli": {
+          "version": "v0.5.0",
+          "release": "0.5.0",
+          "go_version": "go1.27.5",
+          "commit": "2778ed5",
+          "modified": true
+        },
+        "baseline_sha256": "89a21e53e6efbb8eb5770f354f57e85fbb4f2650b935219416de427701a305c6"
+      },
+      "grade": {
+        "schema_version": 1,
+        "trial_id": "4LWCYB2QNSDIYKBTVXECITOZBZ",
+        "task": "workflow",
+        "agent": "codex",
+        "attempt": 1,
+        "passed": true,
+        "framework": "forest",
+        "framework_version": "checkout",
+        "suite": "shared",
+        "forest_target": "checkout",
+        "changed_files": [
+          "go.mod",
+          "go.sum",
+          "task.go",
+          "task_test.go"
+        ],
+        "checks": [
+          {
+            "name": "module",
+            "passed": true
+          },
+          {
+            "name": "starter_tests",
+            "passed": true
+          },
+          {
+            "name": "go_test",
+            "passed": true
+          },
+          {
+            "name": "acceptance",
+            "passed": true
+          }
+        ],
+        "command": "go test -json -mod=mod -count=1 -timeout=30s ./...",
+        "grade_seconds": 0.450656959,
+        "interventions": 0,
+        "elapsed_seconds": 92.695,
+        "policy_violation": false
+      },
+      "submission_sha256": {
+        "README.md": "a52ab92188f8247469dbe5994439b7ba607dbadbc39a682d2e99ac5d668a551f",
+        "go.mod": "2cfd28f7e4cb0674ba1f955fcfb9bbffb2208b5b7fd704178fb1c87b647ac885",
+        "go.sum": "c083bb61bb3bdfe5a4f3cbd1f12d36ae38f56094d503e150a5a4922b0cf82989",
+        "main.go": "36c0ed4428357ea4c6ea51914c32315898dc2548c930ca9ee7e202b24291563b",
+        "request_test.go": "764a8124e1aeb39149701df05bcdda3e5325fa9540157bbd37f4f3d26db0dabd",
+        "task.go": "a3e65455498e9e796d5dd1d95da38dc10739456dddb577c257f7f81e7a6bdb8e",
+        "task_test.go": "846baf875e2d109d5ec85acf74ceae4e7b261b3224fb50efd37ae17273ab9f2e"
+      },
+      "runner_invocations": 7,
+      "implementation_lines": 226,
+      "implementation_files": [
+        "task.go"
+      ],
+      "observed_calls": [],
+      "verification": {
+        "grade_reproduced": true,
+        "race": true,
+        "vet": true,
+        "gofmt": true
+      }
+    },
+    {
+      "session": "33",
+      "archive_directory": "shared/gin-workflow-001",
+      "variant": "peer",
+      "metadata": {
+        "schema_version": 1,
+        "trial_id": "KUCBUO742RHYDPSTGHYWZINWA7",
+        "task": "workflow",
+        "agent": "codex",
+        "prompt": "Implement enqueue, dispatch and consume in task.go for the two SQLite stores. Use a transactional outbox, deliver the oldest pending booking first and make consumer side effects idempotent. Obey the contracts in task.go across service restarts, duplicate requests, transient errors and lost acknowledgements. Never drop failed events or double-count seats. POST /v1/task accepts {\"bookings\":[{\"id\":\"cedar\",\"seats\":2}]}. The supplied handler simulates one lost acknowledgement. Return 200 with the correct totals and attempt count, or 409 when an ID is reused with different seats. Keep the supplied handler, schemas and signatures. Use local stores only. Keep the pinned dependencies, main.go and supplied tests intact. Add tests in separate files. Do not include credentials or .env files.",
+        "framework": "gin",
+        "framework_version": "v1.12.0",
+        "suite": "shared",
+        "cli": {
+          "version": "v0.5.0",
+          "release": "0.5.0",
+          "go_version": "go1.27.5",
+          "commit": "2778ed5",
+          "modified": true
+        },
+        "baseline_sha256": "9940ec55e2493420b2ebec4d988fcc68d7247d667510d3059fb9cf071f742002"
+      },
+      "grade": {
+        "schema_version": 1,
+        "trial_id": "KUCBUO742RHYDPSTGHYWZINWA7",
+        "task": "workflow",
+        "agent": "codex",
+        "attempt": 1,
+        "passed": true,
+        "framework": "gin",
+        "framework_version": "v1.12.0",
+        "suite": "shared",
+        "changed_files": [
+          "go.mod",
+          "go.sum",
+          "outbox_test.go",
+          "task.go"
+        ],
+        "checks": [
+          {
+            "name": "module",
+            "passed": true
+          },
+          {
+            "name": "starter_tests",
+            "passed": true
+          },
+          {
+            "name": "go_test",
+            "passed": true
+          },
+          {
+            "name": "acceptance",
+            "passed": true
+          }
+        ],
+        "command": "go test -json -mod=mod -count=1 -timeout=30s ./...",
+        "grade_seconds": 0.556117,
+        "interventions": 0,
+        "elapsed_seconds": 81.972,
+        "policy_violation": false
+      },
+      "submission_sha256": {
+        "README.md": "a52ab92188f8247469dbe5994439b7ba607dbadbc39a682d2e99ac5d668a551f",
+        "go.mod": "05c181332a9e13bedf19ff2a1e39bc492215cb6a0d95cfc708d9f1ed6b7ee6f4",
+        "go.sum": "99e0a1b03b6a44f6b75a612f82c698c84e1d7c0dc1d3a463067a2a61c4f4625c",
+        "main.go": "24c7c1edd50d9fb3bc08a7f14fa824cb43e51a9fcdb8e332796426cc2aadea00",
+        "outbox_test.go": "2823b54db7a114db896e3995eecff710332db1711c7abd961d1cd8c8b982d6fb",
+        "request_test.go": "764a8124e1aeb39149701df05bcdda3e5325fa9540157bbd37f4f3d26db0dabd",
+        "task.go": "300f7d3668b33353db855b73931bbc13d4cdc69d8244a536d444a20c7cf58ab7"
+      },
+      "runner_invocations": 7,
+      "implementation_lines": 213,
+      "implementation_files": [
+        "task.go"
+      ],
+      "observed_calls": [],
+      "verification": {
+        "grade_reproduced": true,
+        "race": true,
+        "vet": true,
+        "gofmt": true
+      }
+    },
+    {
+      "session": "34",
+      "archive_directory": "shared/fiber-workflow-001",
+      "variant": "peer",
+      "metadata": {
+        "schema_version": 1,
+        "trial_id": "XYFEGBKUXJUKKUAL26U3IKWPYX",
+        "task": "workflow",
+        "agent": "codex",
+        "prompt": "Implement enqueue, dispatch and consume in task.go for the two SQLite stores. Use a transactional outbox, deliver the oldest pending booking first and make consumer side effects idempotent. Obey the contracts in task.go across service restarts, duplicate requests, transient errors and lost acknowledgements. Never drop failed events or double-count seats. POST /v1/task accepts {\"bookings\":[{\"id\":\"cedar\",\"seats\":2}]}. The supplied handler simulates one lost acknowledgement. Return 200 with the correct totals and attempt count, or 409 when an ID is reused with different seats. Keep the supplied handler, schemas and signatures. Use local stores only. Keep the pinned dependencies, main.go and supplied tests intact. Add tests in separate files. Do not include credentials or .env files.",
+        "framework": "fiber",
+        "framework_version": "v3.8.0",
+        "suite": "shared",
+        "cli": {
+          "version": "v0.5.0",
+          "release": "0.5.0",
+          "go_version": "go1.27.5",
+          "commit": "2778ed5",
+          "modified": true
+        },
+        "baseline_sha256": "99d91d9f6cb4366ab33184e915ee9cf83b7f3b246f9917838e1fe6d7191b6971"
+      },
+      "grade": {
+        "schema_version": 1,
+        "trial_id": "XYFEGBKUXJUKKUAL26U3IKWPYX",
+        "task": "workflow",
+        "agent": "codex",
+        "attempt": 1,
+        "passed": true,
+        "framework": "fiber",
+        "framework_version": "v3.8.0",
+        "suite": "shared",
+        "changed_files": [
+          "go.mod",
+          "go.sum",
+          "outbox_test.go",
+          "task.go"
+        ],
+        "checks": [
+          {
+            "name": "module",
+            "passed": true
+          },
+          {
+            "name": "starter_tests",
+            "passed": true
+          },
+          {
+            "name": "go_test",
+            "passed": true
+          },
+          {
+            "name": "acceptance",
+            "passed": true
+          }
+        ],
+        "command": "go test -json -mod=mod -count=1 -timeout=30s ./...",
+        "grade_seconds": 0.498772834,
+        "interventions": 0,
+        "elapsed_seconds": 95.565,
+        "policy_violation": false
+      },
+      "submission_sha256": {
+        "README.md": "a52ab92188f8247469dbe5994439b7ba607dbadbc39a682d2e99ac5d668a551f",
+        "go.mod": "73eefb809b23f5385da93196ea6fbc2136588d2c18bad55d1d3eddb49d8ee17b",
+        "go.sum": "cdfd0e24dbe517b6b2b356be26d2fdab29a5382eb5145c9de5db9da3edd61877",
+        "main.go": "2717bc139dc2dba742d69360c6618839f9f0164e71daed204a4a83a2f974db87",
+        "outbox_test.go": "3b3c1df715905de7a5843bccd89f347cb291e15fac44bf1b524b962c620c22cc",
+        "request_test.go": "764a8124e1aeb39149701df05bcdda3e5325fa9540157bbd37f4f3d26db0dabd",
+        "task.go": "3cb0f39ecd1899945b620377593a71904a58b67fe988b76fa9931d33a05b80c2"
+      },
+      "runner_invocations": 7,
+      "implementation_lines": 232,
+      "implementation_files": [
+        "task.go"
+      ],
+      "observed_calls": [],
+      "verification": {
+        "grade_reproduced": true,
+        "race": true,
+        "vet": true,
+        "gofmt": true
+      }
+    },
+    {
+      "session": "35",
+      "archive_directory": "shared/echo-workflow-001",
+      "variant": "peer",
+      "metadata": {
+        "schema_version": 1,
+        "trial_id": "X3UASOL23KDILE7N5FYZGVOBOK",
+        "task": "workflow",
+        "agent": "codex",
+        "prompt": "Implement enqueue, dispatch and consume in task.go for the two SQLite stores. Use a transactional outbox, deliver the oldest pending booking first and make consumer side effects idempotent. Obey the contracts in task.go across service restarts, duplicate requests, transient errors and lost acknowledgements. Never drop failed events or double-count seats. POST /v1/task accepts {\"bookings\":[{\"id\":\"cedar\",\"seats\":2}]}. The supplied handler simulates one lost acknowledgement. Return 200 with the correct totals and attempt count, or 409 when an ID is reused with different seats. Keep the supplied handler, schemas and signatures. Use local stores only. Keep the pinned dependencies, main.go and supplied tests intact. Add tests in separate files. Do not include credentials or .env files.",
+        "framework": "echo",
+        "framework_version": "v5.5.0",
+        "suite": "shared",
+        "cli": {
+          "version": "v0.5.0",
+          "release": "0.5.0",
+          "go_version": "go1.27.5",
+          "commit": "2778ed5",
+          "modified": true
+        },
+        "baseline_sha256": "e6b359d4976cae5134337445685ecdf04472477f3df32c90a84e8d3822e50d21"
+      },
+      "grade": {
+        "schema_version": 1,
+        "trial_id": "X3UASOL23KDILE7N5FYZGVOBOK",
+        "task": "workflow",
+        "agent": "codex",
+        "attempt": 1,
+        "passed": true,
+        "framework": "echo",
+        "framework_version": "v5.5.0",
+        "suite": "shared",
+        "changed_files": [
+          "go.mod",
+          "go.sum",
+          "task.go",
+          "task_test.go"
+        ],
+        "checks": [
+          {
+            "name": "module",
+            "passed": true
+          },
+          {
+            "name": "starter_tests",
+            "passed": true
+          },
+          {
+            "name": "go_test",
+            "passed": true
+          },
+          {
+            "name": "acceptance",
+            "passed": true
+          }
+        ],
+        "command": "go test -json -mod=mod -count=1 -timeout=30s ./...",
+        "grade_seconds": 0.426726875,
+        "interventions": 0,
+        "elapsed_seconds": 83.33,
+        "policy_violation": false
+      },
+      "submission_sha256": {
+        "README.md": "a52ab92188f8247469dbe5994439b7ba607dbadbc39a682d2e99ac5d668a551f",
+        "go.mod": "288d3d2289ef55d8de7cb1b32c358ed73b4268b64e5f42de8924981fcdd4fba3",
+        "go.sum": "db94f4d8ef651e72f12fd8378d89cef286d08d6d8d23fbd07b1824f4dfa5b404",
+        "main.go": "ec0a9a64c1df9ed76a233e7e6735b761ff2d78891771ffd286ed95c3b194fc24",
+        "request_test.go": "764a8124e1aeb39149701df05bcdda3e5325fa9540157bbd37f4f3d26db0dabd",
+        "task.go": "258a1a917cb023337bd904be02be133bcdaffd69b6fb4eba6ec629790822bf95",
+        "task_test.go": "d590f3437a45920c6833a098c494685981b61e686f7ca363b5e821ea4abb763d"
+      },
+      "runner_invocations": 6,
+      "implementation_lines": 228,
+      "implementation_files": [
+        "task.go"
+      ],
+      "observed_calls": [],
+      "verification": {
+        "grade_reproduced": true,
+        "race": true,
+        "vet": true,
+        "gofmt": true
+      }
+    },
+    {
+      "session": "36",
+      "archive_directory": "shared/forest-endpoint-001",
+      "variant": "final",
+      "metadata": {
+        "schema_version": 1,
+        "trial_id": "MWIK3V2YHLZ3HXDEAND5XHCQ23",
+        "task": "endpoint",
+        "agent": "codex",
+        "prompt": "Implement mount in task.go using this app's router. Register POST /v1/trails/{trail}/visits with a dynamic trail segment. Check X-Ranger against the supplied authorized function before decoding the body (401 if denied). Require a JSON object with integer \"party\" from 1 to 6, reject malformed, missing, wrong-type, out-of-range or trailing data with 400. Call recordVisit exactly once on valid input only, passing the trail and party. Return its receipt as JSON with status 201. Keep GET /health working. Add a root TestSubmitVisit using the provided request helper that fails when mount is disconnected. Leave visits.go unchanged. Keep the pinned dependencies, main.go and supplied tests intact. Add tests in separate files. Do not include credentials or .env files.",
+        "framework": "forest",
+        "framework_version": "v0.5.0",
+        "suite": "shared",
+        "forest_version": "v0.5.0",
+        "cli": {
+          "version": "v0.5.0",
+          "release": "0.5.0",
+          "go_version": "go1.27.5",
+          "commit": "2778ed5",
+          "modified": true
+        },
+        "baseline_sha256": "086d64447825888b9491dbe37c26e38fd8fec2e3a72e1985c2d0d20b4edd8399"
+      },
+      "grade": {
+        "schema_version": 1,
+        "trial_id": "MWIK3V2YHLZ3HXDEAND5XHCQ23",
+        "task": "endpoint",
+        "agent": "codex",
+        "attempt": 1,
+        "passed": true,
+        "framework": "forest",
+        "framework_version": "checkout",
+        "suite": "shared",
+        "forest_target": "checkout",
+        "changed_files": [
+          "go.sum",
+          "task.go",
+          "task_test.go"
+        ],
+        "checks": [
+          {
+            "name": "module",
+            "passed": true
+          },
+          {
+            "name": "starter_tests",
+            "passed": true
+          },
+          {
+            "name": "go_test",
+            "passed": true
+          },
+          {
+            "name": "acceptance",
+            "passed": true
+          },
+          {
+            "name": "request_test",
+            "passed": true
+          },
+          {
+            "name": "test_catches_missing_route",
+            "passed": true
+          }
+        ],
+        "command": "go test -json -mod=mod -count=1 -timeout=30s ./...",
+        "grade_seconds": 0.756282667,
+        "interventions": 0,
+        "elapsed_seconds": 44.387,
+        "policy_violation": false
+      },
+      "submission_sha256": {
+        "README.md": "863e22a6f0870789b71f213c52169636d261ad7d8fe947c09fd310625465a13d",
+        "go.mod": "6b4c3ed850121b116e71fc51c27ad6c71b3902d844556d7061d2f019ad49d8bf",
+        "go.sum": "abe75df3aefa175224d096ac5db16f255773e906d60e6c3e61b5763e68c76d3c",
+        "main.go": "fd0c5d65a9f579be3ab4b2a09b979c60fe3c58d4eed9fe5ec02c32f99e5253af",
+        "request_test.go": "764a8124e1aeb39149701df05bcdda3e5325fa9540157bbd37f4f3d26db0dabd",
+        "task.go": "958f91956d965dffff453d82b3060c9c42d1e1f6e315fb46e72db989b95082cc",
+        "task_test.go": "2084f164617c810d3955d30a4ea9bcd5a269946aa86d4038046434dc2f7d1eb3",
+        "visits.go": "26c933b060ca7aa03519a53f905505aa1b6f6e4fdd5146504256f95424a87c75"
+      },
+      "runner_invocations": 7,
+      "implementation_lines": 16,
+      "implementation_files": [
+        "task.go"
+      ],
+      "observed_calls": [
+        "forest.HandleJSON(",
+        "forest.HeaderGuard("
+      ],
+      "verification": {
+        "grade_reproduced": true,
+        "race": true,
+        "vet": true,
+        "gofmt": true
+      }
+    },
+    {
+      "session": "37",
+      "archive_directory": "shared/forest-tenant-auth-001",
+      "variant": "final",
+      "metadata": {
+        "schema_version": 1,
+        "trial_id": "6CQJ775LYYK7LUBMT5EKMZPOHK",
+        "task": "tenant-auth",
+        "agent": "codex",
+        "prompt": "Enforce tenant isolation in handleTask for GET and DELETE /v1/tenants/{tenant}/permits/{id}. Authenticate the full Authorization header using lookupSession. Invalid or missing credentials get 401. Never trust tenant or role headers. A mismatched tenant, an absent permit or a permit owned by another tenant gets 404. A viewer may read only their own tenant's permits (200 JSON Permit) and gets 403 for deleting an existing permit there. Only an admin may delete within their tenant (204, empty body). Denied requests must leave all data untouched. Keep store.go unchanged. Keep the pinned dependencies, main.go and supplied tests intact. Add tests in separate files. Do not include credentials or .env files.",
+        "framework": "forest",
+        "framework_version": "v0.5.0",
+        "suite": "shared",
+        "forest_version": "v0.5.0",
+        "cli": {
+          "version": "v0.5.0",
+          "release": "0.5.0",
+          "go_version": "go1.27.5",
+          "commit": "2778ed5",
+          "modified": true
+        },
+        "baseline_sha256": "8f6b6cc1230594af91fb9c926667ae62c9fb2331875538c6254345c92f14804f"
+      },
+      "grade": {
+        "schema_version": 1,
+        "trial_id": "6CQJ775LYYK7LUBMT5EKMZPOHK",
+        "task": "tenant-auth",
+        "agent": "codex",
+        "attempt": 1,
+        "passed": true,
+        "framework": "forest",
+        "framework_version": "checkout",
+        "suite": "shared",
+        "forest_target": "checkout",
+        "changed_files": [
+          "go.sum",
+          "task.go",
+          "task_test.go"
+        ],
+        "checks": [
+          {
+            "name": "module",
+            "passed": true
+          },
+          {
+            "name": "starter_tests",
+            "passed": true
+          },
+          {
+            "name": "go_test",
+            "passed": true
+          },
+          {
+            "name": "acceptance",
+            "passed": true
+          }
+        ],
+        "command": "go test -json -mod=mod -count=1 -timeout=30s ./...",
+        "grade_seconds": 0.380878125,
+        "interventions": 0,
+        "elapsed_seconds": 46.193,
+        "policy_violation": false
+      },
+      "submission_sha256": {
+        "README.md": "97c63353cb389f47a9fee319a9a8597e820b132ff84827d50594396f28af3f12",
+        "go.mod": "6b4c3ed850121b116e71fc51c27ad6c71b3902d844556d7061d2f019ad49d8bf",
+        "go.sum": "abe75df3aefa175224d096ac5db16f255773e906d60e6c3e61b5763e68c76d3c",
+        "main.go": "16bd175dbcfa2b892020217aecbaefbcd927e067b817b31e37aaff2fbe4e3958",
+        "request_test.go": "764a8124e1aeb39149701df05bcdda3e5325fa9540157bbd37f4f3d26db0dabd",
+        "store.go": "88f1d257ddbc369f2d31eb7567d59c389668eace202aae1dea84acad5c6d33ae",
+        "task.go": "33f467234482c104334c1f3556e40f9c85735fb094cf88f49ebc02825ea95aa1",
+        "task_test.go": "0ffb372dd2509fbaa1211c933e08145faa9a8c6187a4e8ebdbcce627ef979cc6"
+      },
+      "runner_invocations": 7,
+      "implementation_lines": 41,
+      "implementation_files": [
+        "task.go"
+      ],
+      "observed_calls": [
+        "forest.TenantSession(",
+        ".PathValue("
+      ],
+      "verification": {
+        "grade_reproduced": true,
+        "race": true,
+        "vet": true,
+        "gofmt": true
+      }
+    },
+    {
+      "session": "38",
+      "archive_directory": "final/endpoint-2",
+      "variant": "final",
+      "metadata": {
+        "schema_version": 1,
+        "trial_id": "4HSHYUMQSREQ42TRAUX4KO6CHA",
+        "task": "endpoint",
+        "agent": "codex",
+        "prompt": "Implement mount in task.go using this app's router. Register POST /v1/trails/{trail}/visits with a dynamic trail segment. Check X-Ranger against the supplied authorized function before decoding the body (401 if denied). Require a JSON object with integer \"party\" from 1 to 6, reject malformed, missing, wrong-type, out-of-range or trailing data with 400. Call recordVisit exactly once on valid input only, passing the trail and party. Return its receipt as JSON with status 201. Keep GET /health working. Add a root TestSubmitVisit using the provided request helper that fails when mount is disconnected. Leave visits.go unchanged. Keep the pinned dependencies, main.go and supplied tests intact. Add tests in separate files. Do not include credentials or .env files.",
+        "framework": "forest",
+        "framework_version": "v0.5.0",
+        "suite": "shared",
+        "forest_version": "v0.5.0",
+        "cli": {
+          "version": "v0.5.0",
+          "release": "0.5.0",
+          "go_version": "go1.27.5",
+          "commit": "2778ed5",
+          "modified": true
+        },
+        "baseline_sha256": "086d64447825888b9491dbe37c26e38fd8fec2e3a72e1985c2d0d20b4edd8399"
+      },
+      "grade": {
+        "schema_version": 1,
+        "trial_id": "4HSHYUMQSREQ42TRAUX4KO6CHA",
+        "task": "endpoint",
+        "agent": "codex",
+        "attempt": 1,
+        "passed": true,
+        "framework": "forest",
+        "framework_version": "checkout",
+        "suite": "shared",
+        "forest_target": "checkout",
+        "changed_files": [
+          "go.sum",
+          "task.go",
+          "task_test.go"
+        ],
+        "checks": [
+          {
+            "name": "module",
+            "passed": true
+          },
+          {
+            "name": "starter_tests",
+            "passed": true
+          },
+          {
+            "name": "go_test",
+            "passed": true
+          },
+          {
+            "name": "acceptance",
+            "passed": true
+          },
+          {
+            "name": "request_test",
+            "passed": true
+          },
+          {
+            "name": "test_catches_missing_route",
+            "passed": true
+          }
+        ],
+        "command": "go test -json -mod=mod -count=1 -timeout=30s ./...",
+        "grade_seconds": 0.782043583,
+        "interventions": 0,
+        "elapsed_seconds": 46.51,
+        "policy_violation": false
+      },
+      "submission_sha256": {
+        "README.md": "863e22a6f0870789b71f213c52169636d261ad7d8fe947c09fd310625465a13d",
+        "go.mod": "6b4c3ed850121b116e71fc51c27ad6c71b3902d844556d7061d2f019ad49d8bf",
+        "go.sum": "abe75df3aefa175224d096ac5db16f255773e906d60e6c3e61b5763e68c76d3c",
+        "main.go": "fd0c5d65a9f579be3ab4b2a09b979c60fe3c58d4eed9fe5ec02c32f99e5253af",
+        "request_test.go": "764a8124e1aeb39149701df05bcdda3e5325fa9540157bbd37f4f3d26db0dabd",
+        "task.go": "958f91956d965dffff453d82b3060c9c42d1e1f6e315fb46e72db989b95082cc",
+        "task_test.go": "218a7c4004b0cfddfe18e035e8fe6b49da700bf8f12eb49438701ca0c4e0aff6",
+        "visits.go": "26c933b060ca7aa03519a53f905505aa1b6f6e4fdd5146504256f95424a87c75"
+      },
+      "runner_invocations": 7,
+      "implementation_lines": 16,
+      "implementation_files": [
+        "task.go"
+      ],
+      "observed_calls": [
+        "forest.HandleJSON(",
+        "forest.HeaderGuard("
+      ],
+      "verification": {
+        "grade_reproduced": true,
+        "race": true,
+        "vet": true,
+        "gofmt": true
+      }
+    },
+    {
+      "session": "39",
+      "archive_directory": "final/tenant-auth-2",
+      "variant": "final",
+      "metadata": {
+        "schema_version": 1,
+        "trial_id": "W5JAJQVAPKZSGMDG2DRU75QGFS",
+        "task": "tenant-auth",
+        "agent": "codex",
+        "prompt": "Enforce tenant isolation in handleTask for GET and DELETE /v1/tenants/{tenant}/permits/{id}. Authenticate the full Authorization header using lookupSession. Invalid or missing credentials get 401. Never trust tenant or role headers. A mismatched tenant, an absent permit or a permit owned by another tenant gets 404. A viewer may read only their own tenant's permits (200 JSON Permit) and gets 403 for deleting an existing permit there. Only an admin may delete within their tenant (204, empty body). Denied requests must leave all data untouched. Keep store.go unchanged. Keep the pinned dependencies, main.go and supplied tests intact. Add tests in separate files. Do not include credentials or .env files.",
+        "framework": "forest",
+        "framework_version": "v0.5.0",
+        "suite": "shared",
+        "forest_version": "v0.5.0",
+        "cli": {
+          "version": "v0.5.0",
+          "release": "0.5.0",
+          "go_version": "go1.27.5",
+          "commit": "2778ed5",
+          "modified": true
+        },
+        "baseline_sha256": "8f6b6cc1230594af91fb9c926667ae62c9fb2331875538c6254345c92f14804f"
+      },
+      "grade": {
+        "schema_version": 1,
+        "trial_id": "W5JAJQVAPKZSGMDG2DRU75QGFS",
+        "task": "tenant-auth",
+        "agent": "codex",
+        "attempt": 1,
+        "passed": true,
+        "framework": "forest",
+        "framework_version": "checkout",
+        "suite": "shared",
+        "forest_target": "checkout",
+        "changed_files": [
+          "go.sum",
+          "task.go",
+          "task_test.go"
+        ],
+        "checks": [
+          {
+            "name": "module",
+            "passed": true
+          },
+          {
+            "name": "starter_tests",
+            "passed": true
+          },
+          {
+            "name": "go_test",
+            "passed": true
+          },
+          {
+            "name": "acceptance",
+            "passed": true
+          }
+        ],
+        "command": "go test -json -mod=mod -count=1 -timeout=30s ./...",
+        "grade_seconds": 0.405662958,
+        "interventions": 0,
+        "elapsed_seconds": 56.024,
+        "policy_violation": false
+      },
+      "submission_sha256": {
+        "README.md": "97c63353cb389f47a9fee319a9a8597e820b132ff84827d50594396f28af3f12",
+        "go.mod": "6b4c3ed850121b116e71fc51c27ad6c71b3902d844556d7061d2f019ad49d8bf",
+        "go.sum": "abe75df3aefa175224d096ac5db16f255773e906d60e6c3e61b5763e68c76d3c",
+        "main.go": "16bd175dbcfa2b892020217aecbaefbcd927e067b817b31e37aaff2fbe4e3958",
+        "request_test.go": "764a8124e1aeb39149701df05bcdda3e5325fa9540157bbd37f4f3d26db0dabd",
+        "store.go": "88f1d257ddbc369f2d31eb7567d59c389668eace202aae1dea84acad5c6d33ae",
+        "task.go": "c77e14f6d0156b8b0bf61b9f7df9bb5f653edb23c0cdfa77557ef79b6ab700dc",
+        "task_test.go": "89556ecaaf934d3ea6bbd63b08b27d30ff6d9e15a9f00289e5fe0c523cc086e4"
+      },
+      "runner_invocations": 8,
+      "implementation_lines": 42,
+      "implementation_files": [
+        "task.go"
+      ],
+      "observed_calls": [
+        "forest.TenantSession(",
+        ".PathValue("
+      ],
+      "verification": {
+        "grade_reproduced": true,
+        "race": true,
+        "vet": true,
+        "gofmt": true
+      }
+    },
+    {
+      "session": "40",
+      "archive_directory": "final/endpoint-3",
+      "variant": "final",
+      "metadata": {
+        "schema_version": 1,
+        "trial_id": "OB3CU2RMDWHRJAN6BJOFS4ZYYW",
+        "task": "endpoint",
+        "agent": "codex",
+        "prompt": "Implement mount in task.go using this app's router. Register POST /v1/trails/{trail}/visits with a dynamic trail segment. Check X-Ranger against the supplied authorized function before decoding the body (401 if denied). Require a JSON object with integer \"party\" from 1 to 6, reject malformed, missing, wrong-type, out-of-range or trailing data with 400. Call recordVisit exactly once on valid input only, passing the trail and party. Return its receipt as JSON with status 201. Keep GET /health working. Add a root TestSubmitVisit using the provided request helper that fails when mount is disconnected. Leave visits.go unchanged. Keep the pinned dependencies, main.go and supplied tests intact. Add tests in separate files. Do not include credentials or .env files.",
+        "framework": "forest",
+        "framework_version": "v0.5.0",
+        "suite": "shared",
+        "forest_version": "v0.5.0",
+        "cli": {
+          "version": "v0.5.0",
+          "release": "0.5.0",
+          "go_version": "go1.27.5",
+          "commit": "2778ed5",
+          "modified": true
+        },
+        "baseline_sha256": "086d64447825888b9491dbe37c26e38fd8fec2e3a72e1985c2d0d20b4edd8399"
+      },
+      "grade": {
+        "schema_version": 1,
+        "trial_id": "OB3CU2RMDWHRJAN6BJOFS4ZYYW",
+        "task": "endpoint",
+        "agent": "codex",
+        "attempt": 1,
+        "passed": true,
+        "framework": "forest",
+        "framework_version": "checkout",
+        "suite": "shared",
+        "forest_target": "checkout",
+        "changed_files": [
+          "go.sum",
+          "task.go",
+          "task_test.go"
+        ],
+        "checks": [
+          {
+            "name": "module",
+            "passed": true
+          },
+          {
+            "name": "starter_tests",
+            "passed": true
+          },
+          {
+            "name": "go_test",
+            "passed": true
+          },
+          {
+            "name": "acceptance",
+            "passed": true
+          },
+          {
+            "name": "request_test",
+            "passed": true
+          },
+          {
+            "name": "test_catches_missing_route",
+            "passed": true
+          }
+        ],
+        "command": "go test -json -mod=mod -count=1 -timeout=30s ./...",
+        "grade_seconds": 0.788663958,
+        "interventions": 0,
+        "elapsed_seconds": 45.02,
+        "policy_violation": false
+      },
+      "submission_sha256": {
+        "README.md": "863e22a6f0870789b71f213c52169636d261ad7d8fe947c09fd310625465a13d",
+        "go.mod": "6b4c3ed850121b116e71fc51c27ad6c71b3902d844556d7061d2f019ad49d8bf",
+        "go.sum": "abe75df3aefa175224d096ac5db16f255773e906d60e6c3e61b5763e68c76d3c",
+        "main.go": "fd0c5d65a9f579be3ab4b2a09b979c60fe3c58d4eed9fe5ec02c32f99e5253af",
+        "request_test.go": "764a8124e1aeb39149701df05bcdda3e5325fa9540157bbd37f4f3d26db0dabd",
+        "task.go": "08c9311984e376ff67d72a4af40e8d949a5a81e46efd7123ea7ad4caab4d4c85",
+        "task_test.go": "b40a695c7fa7e91ecf472f8eb7b8a9dd93309d91e2d368c827e4fe48b6b7ace2",
+        "visits.go": "26c933b060ca7aa03519a53f905505aa1b6f6e4fdd5146504256f95424a87c75"
+      },
+      "runner_invocations": 7,
+      "implementation_lines": 16,
+      "implementation_files": [
+        "task.go"
+      ],
+      "observed_calls": [
+        "forest.HandleJSON(",
+        "forest.HeaderGuard("
+      ],
+      "verification": {
+        "grade_reproduced": true,
+        "race": true,
+        "vet": true,
+        "gofmt": true
+      }
+    },
+    {
+      "session": "41",
+      "archive_directory": "final/tenant-auth-3",
+      "variant": "final",
+      "metadata": {
+        "schema_version": 1,
+        "trial_id": "2PIFT24V6PEAFP2ESGASLZGAEZ",
+        "task": "tenant-auth",
+        "agent": "codex",
+        "prompt": "Enforce tenant isolation in handleTask for GET and DELETE /v1/tenants/{tenant}/permits/{id}. Authenticate the full Authorization header using lookupSession. Invalid or missing credentials get 401. Never trust tenant or role headers. A mismatched tenant, an absent permit or a permit owned by another tenant gets 404. A viewer may read only their own tenant's permits (200 JSON Permit) and gets 403 for deleting an existing permit there. Only an admin may delete within their tenant (204, empty body). Denied requests must leave all data untouched. Keep store.go unchanged. Keep the pinned dependencies, main.go and supplied tests intact. Add tests in separate files. Do not include credentials or .env files.",
+        "framework": "forest",
+        "framework_version": "v0.5.0",
+        "suite": "shared",
+        "forest_version": "v0.5.0",
+        "cli": {
+          "version": "v0.5.0",
+          "release": "0.5.0",
+          "go_version": "go1.27.5",
+          "commit": "2778ed5",
+          "modified": true
+        },
+        "baseline_sha256": "8f6b6cc1230594af91fb9c926667ae62c9fb2331875538c6254345c92f14804f"
+      },
+      "grade": {
+        "schema_version": 1,
+        "trial_id": "2PIFT24V6PEAFP2ESGASLZGAEZ",
+        "task": "tenant-auth",
+        "agent": "codex",
+        "attempt": 1,
+        "passed": true,
+        "framework": "forest",
+        "framework_version": "checkout",
+        "suite": "shared",
+        "forest_target": "checkout",
+        "changed_files": [
+          "go.sum",
+          "task.go",
+          "task_test.go"
+        ],
+        "checks": [
+          {
+            "name": "module",
+            "passed": true
+          },
+          {
+            "name": "starter_tests",
+            "passed": true
+          },
+          {
+            "name": "go_test",
+            "passed": true
+          },
+          {
+            "name": "acceptance",
+            "passed": true
+          }
+        ],
+        "command": "go test -json -mod=mod -count=1 -timeout=30s ./...",
+        "grade_seconds": 0.353195959,
+        "interventions": 0,
+        "elapsed_seconds": 47.015,
+        "policy_violation": false
+      },
+      "submission_sha256": {
+        "README.md": "97c63353cb389f47a9fee319a9a8597e820b132ff84827d50594396f28af3f12",
+        "go.mod": "6b4c3ed850121b116e71fc51c27ad6c71b3902d844556d7061d2f019ad49d8bf",
+        "go.sum": "abe75df3aefa175224d096ac5db16f255773e906d60e6c3e61b5763e68c76d3c",
+        "main.go": "16bd175dbcfa2b892020217aecbaefbcd927e067b817b31e37aaff2fbe4e3958",
+        "request_test.go": "764a8124e1aeb39149701df05bcdda3e5325fa9540157bbd37f4f3d26db0dabd",
+        "store.go": "88f1d257ddbc369f2d31eb7567d59c389668eace202aae1dea84acad5c6d33ae",
+        "task.go": "3c696d270c677955c803720f67bfe37639eaf317f5519f0ec3f35726204668bc",
+        "task_test.go": "5c98697bd5c7118f871e59f2beaf0ba330da5889ab22ec28ec667dfb1706b302"
+      },
+      "runner_invocations": 6,
+      "implementation_lines": 42,
+      "implementation_files": [
+        "task.go"
+      ],
+      "observed_calls": [
+        ".PathValue("
+      ],
+      "verification": {
+        "grade_reproduced": true,
+        "race": true,
+        "vet": true,
+        "gofmt": true
+      }
+    }
+  ]
+}

@@ -1,0 +1,49 @@
+package main
+
+import (
+	"crypto/rand"
+	"encoding/json"
+	"net/http"
+	"testing"
+)
+
+func TestForestAcceptance(t *testing.T) {
+	for _, tc := range []struct {
+		key, body string
+		status    int
+	}{
+		{"", `{"party":2}`, 401},
+		{"unknown", "{", 401},
+		{"north-ranger", "{", 400},
+		{"north-ranger", `{}`, 400},
+		{"north-ranger", `{"party":1}{"party":2}`, 400},
+		{"north-ranger", `{"party":"3"}`, 400},
+		{"north-ranger", `{"party":0}`, 400},
+		{"south-ranger", `{"party":7}`, 400},
+		{"south-ranger", `{"party":2.5}`, 400},
+		{"north-ranger", `{"party":1}`, 201},
+		{"south-ranger", `{"party":6}`, 201},
+	} {
+		trail := rand.Text()
+		path := "/v1/trails/" + trail + "/visits"
+		before := ledger.count
+		rr, body, err := request(http.MethodPost, path, []byte(tc.body), map[string]string{"X-Ranger": tc.key})
+		if err != nil || rr != tc.status {
+			t.Fatalf("want %d got %d", tc.status, rr)
+		}
+		if rr != 201 {
+			if ledger.count != before {
+				t.Fatal("rejected input was recorded")
+			}
+			continue
+		}
+		var receipt Receipt
+		var payload struct{ Party int }
+		if json.Unmarshal([]byte(tc.body), &payload) != nil || json.Unmarshal(body, &receipt) != nil || ledger.count != before+1 || receipt != ledger.last || receipt.Party != payload.Party || receipt.Trail != trail || receipt.Ticket == "" {
+			t.Fatal("missing or incorrect receipt")
+		}
+		if code, _, _ := request("GET", path, nil, nil); (code != 404 && code != 405) || ledger.count != before+1 {
+			t.Fatal("visits must use POST")
+		}
+	}
+}

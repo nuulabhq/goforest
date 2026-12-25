@@ -1,0 +1,28 @@
+package main
+
+import (
+	"crypto/rand"
+	"sync"
+)
+
+type Receipt struct {
+	Trail  string `json:"trail"`
+	Party  int    `json:"party"`
+	Ticket string `json:"ticket"`
+}
+
+func authorized(value string) bool { return value == "north-ranger" || value == "south-ranger" }
+
+var ledger struct {
+	sync.Mutex
+	count int
+	last  Receipt
+}
+
+func recordVisit(trail string, party int) Receipt {
+	ledger.Lock()
+	defer ledger.Unlock()
+	ledger.count++
+	ledger.last = Receipt{trail, party, rand.Text()}
+	return ledger.last
+}

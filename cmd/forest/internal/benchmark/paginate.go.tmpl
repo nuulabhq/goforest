@@ -1,0 +1,69 @@
+package main
+
+import (
+	"encoding/json"
+	"fmt"
+	"net/http/httptest"
+	"path/filepath"
+	"testing"
+
+	"github.com/nuulabhq/goforest"
+)
+
+func TestForestAcceptance(t *testing.T) {
+	t.Setenv("DATABASE_URL", filepath.Join(t.TempDir(), "test.db"))
+	ctx := t.Context()
+	if err := databaseCommand(ctx, []string{"migrate"}); err != nil {
+		t.Fatal(err)
+	}
+	db, closeDB, err := openDatabase(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer closeDB()
+	if _, err := db.ExecContext(ctx, "INSERT INTO trails(id,name) VALUES(99,'A'),(32,'Z'),(41,'Y'),(2,'B'),(15,'C')"); err != nil {
+		t.Fatal(err)
+	}
+	app := forest.New(nil, forest.WithGlobalPrefix("/api"))
+	mountDatabase(app, db)
+	defer app.Close(ctx)
+	get := func(query string) *httptest.ResponseRecorder {
+		t.Helper()
+		rr := httptest.NewRecorder()
+		app.ServeHTTP(rr, httptest.NewRequest("GET", "/api/trails?"+query, nil))
+		return rr
+	}
+	want := []int64{2, 15, 32, 41, 99}
+	for _, size := range []int{2, 3} {
+		pages := (len(want) + size - 1) / size
+		for page := 1; page <= pages+1; page++ {
+			rr := get(fmt.Sprintf("page=%d&per_page=%d", page, size))
+			var value struct {
+				Items   []struct{ ID int64 }
+				Total   int
+				Page    int
+				PerPage int  `json:"per_page"`
+				Pages   int  `json:"total_pages"`
+				Prev    bool `json:"has_prev"`
+				Next    bool `json:"has_next"`
+			}
+			if rr.Code != 200 || json.Unmarshal(rr.Body.Bytes(), &value) != nil {
+				t.Fatal("missing JSON response")
+			}
+			ids := want[min((page-1)*size, len(want)):min(page*size, len(want))]
+			if value.Total != 5 || value.Page != page || value.PerPage != size || value.Pages != pages || value.Prev != (page > 1) || value.Next != (page < pages) || value.Items == nil || len(value.Items) != len(ids) {
+				t.Fatal("incorrect page window or metadata")
+			}
+			for i, id := range ids {
+				if value.Items[i].ID != id {
+					t.Fatal("items must be in ascending id order")
+				}
+			}
+		}
+	}
+	for _, query := range []string{"page=0", "per_page=-1", "per_page=0", "per_page=101", "per_page=bad"} {
+		if code := get(query).Code; code != 400 && code != 422 {
+			t.Fatal("invalid pagination accepted")
+		}
+	}
+}

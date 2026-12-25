@@ -1,0 +1,131 @@
+package main
+
+import (
+	"context"
+	"fmt"
+	"strconv"
+	"strings"
+
+	"github.com/nuulabhq/goforest/orm"
+)
+
+// Append new versions here. Editing applied SQL changes its recorded checksum.
+// Rolling back the first version drops trails, including all its data.
+{{if eq .Database "mysql"}}// MySQL implicitly commits DDL. Check the schema and migration status after any interrupted run.
+{{end}}var migrations = []orm.Migration{
+	{
+		Version: "0001",
+		Name: "create_trails",
+		Up: []string{"CREATE TABLE trails (id BIGINT PRIMARY KEY, name VARCHAR(120) NOT NULL)"},
+		Down: []string{"DROP TABLE trails"},
+	},
+}
+
+func seedTrails(ctx context.Context, db *orm.Engine) error {
+	repo := orm.NewRepository[Trail](db)
+	for _, trail := range []Trail{
+		{ID: 1, Name: "Cedar Loop"},
+		{ID: 2, Name: "Willow Creek"},
+		{ID: 3, Name: "Pine Ridge"},
+	} {
+		if err := repo.Upsert(ctx, &trail, "id"); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func databaseCommand(ctx context.Context, args []string) error {
+	action, steps, err := databaseAction(args)
+	if err != nil {
+		return err
+	}
+	{{- if .SQL}}
+	pool, closeDB, err := openDatabase(ctx)
+	if err != nil {
+		return err
+	}
+	defer closeDB()
+	// Keep version and checksum tracking for migrations when using database/sql.
+	db := orm.NewSQL(pool, orm.{{.Dialect}}{})
+	{{- else}}
+	db, closeDB, err := openDatabase(ctx)
+	if err != nil {
+		return err
+	}
+	defer closeDB()
+	{{- end}}
+
+	migrator := orm.NewMigrator(db, migrations...)
+	switch action {
+	case "status":
+		statuses, err := migrator.Status(ctx)
+		if err != nil {
+			return err
+		}
+		for _, status := range statuses {
+			fmt.Printf("%s  %s  %s\n", status.Version, status.State, status.Name)
+		}
+	case "dry-run":
+		statements, err := migrator.DryRun(ctx)
+		if err != nil {
+			return err
+		}
+		if len(statements) == 0 {
+			fmt.Println("No pending migrations.")
+		}
+		for _, statement := range statements {
+			fmt.Println(statement)
+		}
+	case "up":
+		applied, err := migrator.Up(ctx)
+		fmt.Printf("Applied %d migrations %v\n", len(applied), applied)
+		return err
+	case "rollback":
+		rolled, err := migrator.Rollback(ctx, steps)
+		fmt.Printf("Rolled back %d migrations %v\n", len(rolled), rolled)
+		return err
+	case "seed":
+		if err := db.Seed(ctx, orm.SeederFunc{Label: "trails", Fn: seedTrails}); err != nil {
+			return fmt.Errorf("seed trails (run migrate first): %w", err)
+		}
+		fmt.Println("Seeded trails.")
+	}
+	return nil
+}
+
+// Check the whole command before opening a database or applying changes.
+func databaseAction(args []string) (string, int, error) {
+	if len(args) > 0 && args[0] == "migrate" {
+		args = args[1:]
+		if len(args) == 0 {
+			return "up", 0, nil
+		}
+		if len(args) == 1 {
+			switch args[0] {
+			case "up", "status", "dry-run", "--status", "--dry-run":
+				return strings.TrimPrefix(args[0], "--"), 0, nil
+			}
+		}
+	} else if len(args) == 1 && args[0] == "seed" {
+		return "seed", 0, nil
+	}
+	if len(args) > 0 && args[0] == "rollback" {
+		if len(args) == 1 {
+			return "rollback", 1, nil
+		}
+		var value string
+		switch {
+		case len(args) == 2:
+			value = strings.TrimPrefix(args[1], "--steps=")
+		case len(args) == 3 && args[1] == "--steps":
+			value = args[2]
+		}
+		n, err := strconv.Atoi(value)
+		if err != nil || n < 1 {
+			return "", 0, fmt.Errorf("rollback steps must be a positive integer")
+		}
+		return "rollback", n, nil
+	}
+	return "", 0, fmt.Errorf("expected migrate [up|status|dry-run], rollback [steps] or seed")
+}

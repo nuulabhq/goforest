@@ -1,6 +1,12 @@
 <script setup lang="ts">
 import { ShieldAlert, ShieldCheck, RefreshCw, Zap, KeyRound, RotateCcw } from 'lucide-vue-next'
 
+import { breakerProgram } from '../lib/playgrounds/simulations'
+import CopyButton from '../lib/playgrounds/CopyButton.vue'
+import PreviewCode from '../lib/playgrounds/PreviewCode.vue'
+
+const route = useRoute()
+const router = useRouter()
 type CBState = 'CLOSED' | 'OPEN' | 'HALF_OPEN'
 
 interface EventLog {
@@ -11,10 +17,16 @@ interface EventLog {
 }
 
 const cbState = ref<CBState>('CLOSED')
-const failureThreshold = ref(3)
+const initial = Number(route.query.threshold)
+const failureThreshold = ref(Number.isInteger(initial) && initial >= 1 && initial <= 8 ? initial : 3)
 const consecutiveFailures = ref(0)
-const retriesEnabled = ref(true)
-const fallbackEnabled = ref(true)
+const retriesEnabled = ref(route.query.retry !== '0')
+const fallbackEnabled = ref(route.query.fallback !== '0')
+const query = computed(() => ({
+  tab: 'resilience', threshold: failureThreshold.value, retry: Number(retriesEnabled.value), fallback: Number(fallbackEnabled.value),
+}))
+watch(query, q => router.replace({ query: q }))
+const program = computed(() => breakerProgram(failureThreshold.value, retriesEnabled.value, fallbackEnabled.value))
 const idempotencyKey = ref('idem_order_8942')
 const idempotencyCache = ref<Record<string, string>>({})
 const bulkheadActive = ref(0)
@@ -31,24 +43,28 @@ function addLog(status: EventLog['status'], message: string) {
 function sendCall(outcome: 'success' | 'fail' | 'duplicate') {
   if (outcome === 'duplicate') {
     if (idempotencyCache.value[idempotencyKey.value]) {
-      addLog('replay', `Idempotency-Key "${idempotencyKey.value}" HIT → 200 OK cached replay (X-Idempotent-Replayed: true)`)
+      addLog('replay', `Idempotency-Key "${idempotencyKey.value}" HIT → 201 Created cached replay (Idempotent-Replayed: true)`)
     } else {
       idempotencyCache.value[idempotencyKey.value] = '{"receipt":"rcpt_42","total":4900}'
-      addLog('ok', `Idempotency-Key "${idempotencyKey.value}" committed → stored response + SHA-256 body fingerprint`)
+      addLog('ok', `Idempotency-Key "${idempotencyKey.value}" committed → stored the receipt for replay`)
     }
     return
   }
 
   if (cbState.value === 'OPEN') {
     if (fallbackEnabled.value) {
-      addLog('fallback', 'Circuit OPEN → fast-fail rejected in 0.04ms → Fallback returned stale cached receipt')
+      addLog('fallback', 'Circuit open. The fallback returned a cached receipt.')
     } else {
       addLog('open', 'Circuit OPEN → resilience.ErrCircuitOpen (503 Service Unavailable)')
     }
     return
   }
 
-  bulkheadActive.value = Math.min(bulkheadMax.value, bulkheadActive.value + 1)
+  if (bulkheadActive.value >= bulkheadMax.value) {
+    addLog('open', 'All slots are busy. The bulkhead rejected this call.')
+    return
+  }
+  bulkheadActive.value++
   setTimeout(() => {
     bulkheadActive.value = Math.max(0, bulkheadActive.value - 1)
   }, 550)
@@ -64,17 +80,17 @@ function sendCall(outcome: 'success' | 'fail' | 'duplicate') {
     return
   }
 
-  // Failure path
-  if (retriesEnabled.value) {
-    addLog('retry', 'Attempt 1 failed (502) → exponential jitter retry (100ms → 240ms) → exhausted')
+  const attempts = retriesEnabled.value ? 2 : 1
+  for (let attempt = 1; attempt <= attempts; attempt++) {
+    consecutiveFailures.value++
+    if (cbState.value === 'HALF_OPEN' || consecutiveFailures.value >= failureThreshold.value) {
+      cbState.value = 'OPEN'
+      addLog('open', 'Upstream failed. Circuit opened and further attempts will be rejected.')
+      break
+    }
+    addLog('retry', 'Attempt ' + attempt + ' failed. ' + consecutiveFailures.value + ' consecutive failures.')
   }
-  consecutiveFailures.value += 1
-  if (consecutiveFailures.value >= failureThreshold.value) {
-    cbState.value = 'OPEN'
-    addLog('open', `Failure threshold (${failureThreshold.value}) hit → Circuit tripped CLOSED → OPEN!`)
-  } else {
-    addLog('retry', `Failure ${consecutiveFailures.value}/${failureThreshold.value} recorded by Circuit Breaker`)
-  }
+  if (fallbackEnabled.value) addLog('fallback', 'Returned the cached receipt')
 }
 
 function probeHalfOpen() {
@@ -85,6 +101,7 @@ function probeHalfOpen() {
 function resetAll() {
   cbState.value = 'CLOSED'
   consecutiveFailures.value = 0
+  bulkheadActive.value = 0
   idempotencyCache.value = {}
   logs.value = []
 }
@@ -98,11 +115,12 @@ function resetAll() {
         <div>
           <h3 class="text-base font-extrabold text-[var(--text)]">Resilience Circuit Breaker &amp; Idempotency Simulator</h3>
           <p class="text-xs text-[var(--text-muted)]">
-            Trigger healthy calls, upstream failures, or duplicate payment keys to watch Forest's <code>resilience</code> &amp; <code>idempotency</code> middleware react live.
+            Local simulation. The breaker counts each failed attempt, including a retry. Timings and responses are illustrative. Links share settings only.
           </p>
         </div>
       </div>
 
+      <CopyButton :text="router.resolve({ query }).href" label="Copy settings link" link />
       <button
         type="button"
         class="inline-flex cursor-pointer items-center gap-1.5 rounded-xl border border-[var(--border)] bg-[var(--bg-elevated)] px-3 py-1.5 text-xs font-semibold text-[var(--text-muted)] hover:text-[var(--text)]"
@@ -197,6 +215,11 @@ function resetAll() {
       </button>
 
       <div class="ml-auto flex flex-wrap items-center gap-4 text-xs">
+        <label>Failure threshold
+          <select v-model.number="failureThreshold" class="rounded border border-[var(--border)] bg-[var(--bg)] px-2 py-1" @change="resetAll">
+            <option v-for="n in 8" :key="n" :value="n">{{ n }}</option>
+          </select>
+        </label>
         <label class="inline-flex cursor-pointer items-center gap-1.5 text-[var(--text-muted)]">
           <input v-model="retriesEnabled" type="checkbox" class="accent-emerald-500" />
           Exponential Retry
@@ -211,7 +234,7 @@ function resetAll() {
     <!-- Live Event Timeline -->
     <div class="overflow-hidden rounded-2xl border border-[var(--border)] bg-[var(--bg-code)]">
       <div class="border-b border-emerald-500/15 bg-emerald-500/5 px-4 py-2 font-mono text-[11px] text-emerald-300">
-        Live Pipeline Trace (resilience.Compose + idempotency.Middleware)
+        Simulated policy events
       </div>
       <div class="max-h-60 divide-y divide-white/5 overflow-y-auto p-3 font-mono text-xs">
         <div v-if="!logs.length" class="py-8 text-center text-emerald-200/50">
@@ -234,5 +257,7 @@ function resetAll() {
         </div>
       </div>
     </div>
+    <p class="text-sm">Save as <code>main.go</code> in a module with Forest installed, then run <code>go run main.go</code>. Repeated failures open the circuit. <NuxtLink class="underline" to="/reference/resilience#NewPolicy">NewPolicy</NuxtLink></p>
+    <PreviewCode title="Reproduce a failure sequence in Go" :code="program" label="Copy Go" />
   </div>
 </template>

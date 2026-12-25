@@ -111,6 +111,11 @@ func TestTrace_AgentRunTree(t *testing.T) {
 	if len(llmSpans) != 2 || llmSpans[0].ParentID != it1.SpanID || llmSpans[1].ParentID != it2.SpanID {
 		t.Fatalf("llm spans = %+v", llmSpans)
 	}
+	for _, s := range llmSpans {
+		if a := s.Attrs; a[trace.AttrTokensIn] != nil || a[trace.AttrTokensOut] != nil || a["tokens_total"] != nil || a[trace.AttrCostUSD] != nil {
+			t.Fatalf("plain LLM supplied no measurements: %v", a)
+		}
+	}
 	tool := find(spans, trace.KindTool, "weather")
 	if len(tool) != 1 || tool[0].ParentID != it1.SpanID || tool[0].Output != "sunny" || tool[0].Input != `{"city":"Paris"}` ||
 		tool[0].Attrs[trace.AttrTool] != "weather" {

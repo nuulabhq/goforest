@@ -1,0 +1,414 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Forest · Trailhead</title>
+<style>
+  * { box-sizing: border-box }
+  body { margin: 0; font-family: var(--font-sans, system-ui, sans-serif) }
+  main { width: 100%; max-width: 1600px; margin: auto; position: relative; overflow: hidden;
+    isolation: isolate; aspect-ratio: 16/9; container-type: inline-size; user-select:none; touch-action: manipulation }
+  .world, .art, .plate, .shade, #strike { position: absolute; inset:0; width:100%; height:100% }
+  .world { transform-origin: 65% 57%; pointer-events:none }
+  .plate { display:block }
+  .shade { background: radial-gradient(ellipse 48% 36% at 0 0,#051e28b5,transparent),linear-gradient(0deg,#061d2388,transparent 16%) }
+  button { font: inherit; cursor: pointer; border: none; background: none; color: #fff8de; padding: 0; touch-action:manipulation }
+  button:focus-visible { outline: 3px solid #fff5b4; outline-offset: -4px }
+  #strike { display:block }
+  .wordmark { position:absolute; left:4%; top:5%; color:#fffbea; font-size:clamp(24px,4.4cqw,68px);
+    font-weight: 820; letter-spacing:-.05em; line-height:1; display:flex; gap:.09em; text-shadow:0 2px 8px #041e2e55; pointer-events:none }
+  .wordmark svg { height:.87em; margin-top:.09em; filter:drop-shadow(0 2px 3px #022c2877) }
+  #pause { position:absolute; right:2%; top:3%; display:grid; place-items:center; background:#10282ba6; width:clamp(36px,5.4cqw,68px);
+    aspect-ratio:1; border-radius:50%; border:1px solid #f0fbd34a }
+  #pause svg { width:42% }
+  #pause:hover { background:#092821 }
+  [hidden] { display:none !important }
+
+  #sign { transition: filter .2s }
+  .world:has(#guide:hover) #sign { filter:brightness(1.13) }
+  #guide { position:absolute; left:58.5%; top:19%; width:28%; height:21%; pointer-events:auto; z-index:3; border-radius:6px }
+  #page { position:absolute; top:50%; right:3%; width:46%; transform:translateY(-50%) rotate(-1deg); border-radius:12px 7px 20px 6px;
+    padding:3cqw; color:#183929; background:#fff7da; font-size:clamp(13px,2.2cqw,32px); box-shadow:0 7px 0 #be8750,0 12px 32px #25160b59; user-select:text }
+  #page small { font-weight:800; letter-spacing:.16em; color:#8d452b }
+  h1 { margin: .3em 0; font-size: 1.95em; line-height:1.1; letter-spacing:-.05em }
+  p { margin: .5em 0; line-height:1.3 }
+  code { display:block; user-select:all; background:#173932; color:#dcffd8; padding:.8em; font-size:.81em; border-radius:6px; overflow-wrap:anywhere }
+  #back { color:#13573d; font-weight:750; margin-top:1em; padding-block:.35em }
+  #back:focus-visible { outline-color:#13573d }
+  @media (max-width:540px) {
+    main { aspect-ratio: 1.24 }
+    .world { width:143.37%; left:-28% }
+    #page { right:6%; width:88%; padding:5cqw }
+  }
+</style>
+</head>
+<body>
+<main aria-label="Forest trailhead">
+  <button id="strike" aria-label="Tap the pine to swing the axe"></button>
+  <div class="world">
+    <!-- clearing.png · built-in ImageGen prompt
+    Use case: illustration-story. Single wide 16:9 full-bleed hand-painted 2D animation background plate for a charming lumberjack cartoon, a deep Pacific Northwest evergreen forest trail at the golden hour. Background only, NO character, animals, people, text, lettering, icons, UI or signs. The main feature is one magnificent thick Douglas fir trunk in the RIGHT third, its warmly lit left edge at about 70% canvas width, its base at 79% canvas height. The trunk extends off the top of frame. Beautiful chunky cinnamon bark with graphic shape design, a few short broken boughs up high, dark pine boughs hanging in the top corners, roots with lush emerald moss, tiny bright red toadstools and ferns. Leave the midsection of the big trunk bare. An empty, level patch of warm pale sunlit dirt trail spreads across the lower center in front of the tree for a character to stand on later. Looking down the trail, it winds away toward the LEFT through layers of tall majestic pines into a luminous mint turquoise hazy valley. A TINY cozy log ranger cabin with a red roof and amber windows in the far left middle distance gives a sense of scale. Soft ivory-gold shafts of sunlight diagonally from upper left, pools of dappled sunlight on the trail, tiny floating golden pollen specks, deep cool blue-green shadows, dark foreground framing with graphic leafy ferns, little wildflowers. Evoke the magic of entering a vast living forest. Gorgeous art-directed feature animation layout, confident clean dark navy ink contours in the foreground and crisp intentional cel-shaded shapes, soft painterly atmospheric depth toward the distance, rich inviting colors, restrained details, whimsical and sophisticated. Avoid noise, 3D rendering, realism, excessive texture. Low eye level, cinematic wide shot.
+    -->
+    <img class="plate" src="clearing.png" alt="" draggable="false">
+    <div class="shade"></div>
+    <svg viewBox="0 0 1600 900" class="art" aria-hidden="true" xmlns="http://www.w3.org/2000/svg">
+    <defs>
+      <linearGradient id="fur" x1="0" x2=".9" y2=".3">
+        <stop stop-color="#7ad8e8"/><stop offset=".55" stop-color="#8ee4ed"/><stop offset="1" stop-color="#75ccdd"/>
+      </linearGradient>
+      <linearGradient id="wool" x1=".12" y1=".12" x2=".82" y2=".96">
+        <stop stop-color="#78b674"/><stop offset=".36" stop-color="#519966"/><stop offset="1" stop-color="#357359"/>
+      </linearGradient>
+      <linearGradient id="paws" x1=".45" x2=".55" y2="1">
+        <stop stop-color="#ffdfa6"/><stop offset="1" stop-color="#efba88"/>
+      </linearGradient>
+      <linearGradient id="steel" x1=".4" y1="0" x2=".56" y2="1">
+        <stop stop-color="#d1e4ed"/><stop offset=".44" stop-color="#8996aa"/><stop offset=".49" stop-color="#b3bcc7"/><stop offset="1" stop-color="#777991"/>
+      </linearGradient>
+      <pattern id="plaid" width="48" height="47" patternUnits="userSpaceOnUse" patternTransform="rotate(2)">
+        <rect width="48" height="47" fill="#ee5840"/>
+        <path fill="#982129" d="M0 0H23V47H0Z" opacity=".82"/>
+        <path fill="#5e1020" d="M0 0H48V23H0Z" opacity=".62"/>
+        <path stroke="#ffbd83" stroke-width="1.3" opacity=".29" d="M0 24H48M24 0V47"/>
+      </pattern>
+      <pattern id="bias" href="#plaid" patternTransform="rotate(22)"/>
+      <radialGradient id="sun">
+        <stop stop-color="#fffac5"/><stop offset=".18" stop-color="#ffcf51" stop-opacity=".8"/><stop offset="1" stop-color="#ffb813" stop-opacity="0"/>
+      </radialGradient>
+      <radialGradient id="shadow">
+        <stop stop-color="#311921" stop-opacity=".77"/><stop offset=".72" stop-color="#342321" stop-opacity=".5"/><stop offset="1" stop-color="#463223" stop-opacity="0"/>
+      </radialGradient>
+      <g id="foot">
+        <path fill="url(#paws)" d="M-7-17Q-44-1-41 12C-39 27-5 29 7 23Q25 16 41-1L33-21Z"/>
+        <path fill="none" stroke-width="3" d="M-33 20Q-33 11-24 6M-19 25Q-20 16-11 10"/>
+      </g>
+      <g id="eye">
+        <ellipse rx="53" ry="53.5" fill="#cbe0e8"/>
+        <ellipse cx="4" cy="-4" rx="48" ry="49" fill="#fffefa" stroke="none"/>
+        <g id="pupil" stroke="none">
+          <ellipse rx="17" ry="18.5" fill="#20253c"/>
+          <circle cx="-6" cy="-7" r="5.7" fill="#fff"/>
+        </g>
+      </g>
+    </defs>
+    <g id="dust"></g>
+    <g id="cut" opacity="0" stroke-linejoin="round">
+      <path d="M982 522L1022 495L1061 485L1034 511L1046 507L1016 530Z" fill="#8b401e" stroke="#54261e" stroke-width="4"/>
+      <path d="M982 522L1024 511L1018 517L1045 508L1016 530Z" fill="#ffc064"/>
+      <path d="M985 522L1025 516L1006 524Z" fill="#ffe59c"/>
+    </g>
+    <g id="swish" stroke="none" fill="#fff8bf">
+      <path d="M504 246Q817 65 1009 515Q836 132 504 246Z" opacity=".76"/>
+      <path d="M614 172Q805 155 921 311Q800 174 614 172Z" opacity=".53"/>
+    </g>
+    <!-- Coordinates follow the original 1024px mascot drawing. Each moving joint has its own pivot. -->
+    <g id="character" stroke="#24263e" stroke-width="5.5" stroke-linecap="round" stroke-linejoin="round">
+      <ellipse cx="486" cy="834" rx="244" ry="44" fill="url(#shadow)" stroke="none"/>
+      <g id="rightFoot"><use href="#foot" transform="translate(605 811) scale(-1 1)"/></g>
+      <g id="leftFoot"><use href="#foot" transform="translate(388 823)"/></g>
+      <g id="body">
+        <path fill="#64bdd2" d="M338 735Q281 710 294 740Q306 765 357 766Z"/>
+        <path fill="url(#fur)" d="M316 662C307 785 370 827 495 827C614 827 663 781 664 680Z"/>
+        <path fill="#337ba5" opacity=".46" stroke="none" d="M319 692C319 801 391 825 498 824Q593 823 632 776C567 821 403 822 371 732Q535 776 651 718L658 682Z"/>
+        <!-- Far arm, cuff and fingers -->
+        <g id="farArm">
+          <path fill="url(#paws)" d="M668 617Q693 668 717 657Q740 654 714 595Z"/>
+          <path d="M707 658Q710 652 704 644M717 657Q722 647 716 638" stroke-width="3.3" fill="none"/>
+          <path fill="url(#bias)" d="M646 515Q686 521 712 571Q739 601 675 635L646 609Z"/>
+          <path fill="#f65348" d="M672 606Q697 598 710 573Q724 580 719 596Q702 628 675 633Z" stroke-width="4"/>
+        </g>
+        <!-- Shirt and suspenders -->
+        <path fill="url(#plaid)" d="M310 693Q318 584 324 534Q327 464 390 464L629 464Q662 480 663 536Q678 652 670 707Q627 739 562 740L547 719L532 742Q390 741 310 693Z"/>
+        <path fill="#461b33" opacity=".4" stroke="none" d="M328 509L374 510L346 685Q358 703 465 737Q377 726 313 692Z"/>
+        <path fill="#ffb473" opacity=".22" stroke="none" d="M662 555Q672 654 667 706L648 716L653 592Z"/>
+        <path fill="none" stroke-width="4" d="M547 719L547 580"/>
+        <g fill="#ad5d42" stroke-width="3.4">
+          <circle cx="560" cy="608" r="6.4"/><circle cx="562" cy="654" r="6.4"/><circle cx="562" cy="700" r="6.4"/>
+        </g>
+        <path fill="#74422d" d="M397 521Q416 649 412 733L438 734Q444 627 422 525ZM617 533Q637 615 622 720L647 716Q662 607 643 524Z"/>
+        <path fill="#d99f57" d="M411 722L439 725Q440 752 423 745Q412 741 411 722M622 714L647 709Q646 732 632 734Q622 733 622 714" stroke-width="4"/>
+        <rect x="627" y="601" width="31" height="15" rx="5" fill="#efb861" stroke-width="4"/>
+        <path fill="url(#bias)" d="M333 473Q416 494 531 528L547 585L507 555L485 587Q351 542 330 493ZM547 585L567 528L647 473Q691 517 602 581L580 554Z"/>
+        <g id="head">
+          <path fill="url(#fur)" d="M335 480C321 363 342 250 468 245Q591 213 641 337Q667 398 655 497Q628 525 575 545Q559 558 547 585Q533 559 513 547Q391 522 335 480Z"/>
+          <path fill="#347b9e" opacity=".47" stroke="none" d="M339 480Q324 372 358 317L486 264L608 286L637 330C599 289 448 338 386 356L382 344L356 424L363 413L364 459L369 449Q372 483 390 505Z"/>
+          <path d="M644 352Q666 410 653 494Q635 513 616 522Q667 443 644 352" fill="#fff7b8" opacity=".29" stroke="none"/>
+          <g id="cap">
+            <path fill="url(#wool)" d="M339 414Q316 412 317 380Q321 290 343 261C354 201 393 178 432 180C473 178 468 191 501 198Q558 210 581 248Q603 250 609 273Q633 308 616 319C576 278 438 304 385 346Z"/>
+            <path fill="#1a5149" opacity=".63" stroke="none" d="M328 313Q336 261 385 203Q365 242 379 272L400 262Q377 317 420 316L383 337Z"/>
+            <path d="M405 188Q457 181 484 202L470 199Q538 216 568 241Q529 209 494 200Q450 178 405 188" fill="#bada88" stroke="none"/>
+            <path fill="none" stroke="#244740" stroke-width="3.1" d="M368 291C366 248 375 249 372 220M401 269C386 238 402 221 395 194M437 256C429 227 420 202 404 188M477 245C467 221 441 198 418 183M516 242C505 219 484 208 470 202M551 243Q543 223 511 203"/>
+            <path d="M327 318C395 262 514 222 593 253Q606 260 609 277Q629 302 615 319C576 278 440 301 384 346Z" fill="url(#wool)" stroke-width="5.4"/>
+            <path d="M355 303Q461 219 592 254Q607 268 604 283Q571 231 440 273Q387 288 355 303" fill="#a4d17d" opacity=".55" stroke="none"/>
+            <path stroke="#24473e" stroke-width="3.3" fill="none" d="M376 285Q378 318 396 337M405 274Q405 294 416 326M438 261Q435 285 451 314M471 252Q484 278 487 305M511 245Q524 264 528 297M551 244Q563 266 564 297M584 251Q594 271 597 304"/>
+          </g>
+          <path fill="url(#fur)" d="M385 347C363 301 328 304 314 328C298 355 321 387 353 385M612 314C648 269 681 328 647 352"/>
+          <path fill="#5496b3" stroke="none" d="M317 330C305 359 330 386 355 382L368 368Q325 369 317 330M627 332Q655 310 645 347Z"/>
+          <path d="M332 343Q343 321 367 353Q342 339 351 364M628 330Q634 312 646 320" fill="#417e9d" stroke-width="3.6"/>
+          <g id="face">
+            <g id="openEyes">
+              <use href="#eye" transform="translate(461 392)"/>
+              <use href="#eye" transform="translate(621 389) scale(.79 .87)"/>
+            </g>
+            <path id="shutEyes" d="M425 402Q463 364 494 400M593 397Q621 367 649 395" fill="none" stroke-width="8" opacity="0"/>
+            <path d="M531 457Q532 493 549 494L562 493Q576 492 578 450Z" fill="#fffdfa"/>
+            <path d="M558 460L558 486" fill="none" stroke-width="2.8"/>
+            <path fill="url(#paws)" d="M559 460C515 488 486 445 531 426Q552 416 574 425C615 440 596 483 559 460Z"/>
+            <path fill="#ac6653" opacity=".42" stroke="none" d="M512 440Q514 469 559 456Q583 466 594 444C596 463 576 467 561 457Q523 478 512 451Z"/>
+            <path d="M560 442L559 458" stroke-width="3.7"/>
+            <ellipse cx="558" cy="427" rx="20" ry="13" fill="#2a3047"/>
+            <ellipse cx="560" cy="423" rx="11" ry="4" fill="#aeb4c5" stroke="none"/>
+            <path d="M535 508Q553 514 565 505Q554 526 535 508" fill="#549db8" stroke="none"/>
+          </g>
+        </g>
+        <!-- The sleeve connects the shoulder and the moving grip. -->
+        <path id="sleeve" fill="none" stroke-width="102"/><use href="#sleeveLine" stroke="url(#bias)" stroke-width="91"/><defs><path id="sleeveLine" fill="none"/></defs>
+        <path id="cuff" stroke="#24263e" stroke-width="7" fill="#ed5546"/>
+        <g id="grip">
+          <g id="axe">
+            <path d="M-87-18Q-104 0-86 18Q54 8 135 20L237 19Q247 0 237-18L152-20Q54-8-87-18Z" fill="#c88a52"/>
+            <path fill="#865339" d="M-90 5Q10-1 92 9L222 8L222 17L119 16Q56 8-87 15Z" stroke="none"/>
+            <path fill="none" stroke="#ffdc8a" stroke-width="3" d="M31-6L146-11M115-5L159-6"/>
+            <path d="M-88-14Q-82-5-86 15" fill="none" stroke-width="4"/>
+            <g id="bit">
+              <path fill="url(#steel)" d="M151 27Q160-65 136-99Q187-119 238-94Q219-46 230 26Q190 32 151 27Z"/>
+              <path fill="#49546b" d="M154 17Q200 10 225 16L227 24Q194 30 153 25Z" stroke="none"/>
+              <path d="M139-98Q189-116 235-93L230-78Q186-95 146-81Z" fill="#ebf4f3" stroke="none"/>
+              <path d="M161-95L167-74L169-94L199-100L160-99Z" fill="#fff" stroke="none"/>
+              <path fill="none" d="M147-81Q191-94 229-78" stroke-width="2.6" stroke="#596382"/>
+            </g>
+          </g>
+          <g id="paw">
+            <path d="M-37-12Q17-50 30-22Q41 6 6 23L-28 42Q-43 23-37-12Z" fill="url(#paws)"/>
+            <path fill="url(#fur)" d="M-36-11Q-28 20-4 24L-29 39Q-45 27-36-11Z" stroke="none"/>
+            <path d="M7-20Q20-30 29-22M15-7Q30-17 33-9" fill="none" stroke-width="3.5"/>
+          </g>
+        </g>
+      </g>
+    </g>
+    <g id="impact" fill="#fff5b8">
+      <path d="M0-20L-27-101L6-28L59-85L25-16L106-26L34 5L65 36L18 21L17 92L-11 35L-72 59L-26 5L-71-20Z"/>
+      <circle r="120" fill="url(#sun)"/>
+    </g>
+    <g id="chips"></g>
+    <g id="needles"></g>
+    <g id="prompt" transform="translate(1196 331)" text-anchor="middle">
+      <circle id="halo" r="152" fill="url(#sun)" opacity=".42"/>
+      <g fill="none" stroke="#ffe98a" stroke-width="8" stroke-linejoin="round" stroke-linecap="round" style="filter:drop-shadow(0 3px 1px #633110) drop-shadow(0 0 10px #ffb22b)">
+        <path d="M0-57L32-16H8L42 24H4V55M0-57L-32-16H-8L-42 24H-6"/>
+        <circle id="ring" r="86" stroke-width="3"/>
+      </g>
+      <g fill="#fffbe1" stroke="#4d250f" stroke-width="7" paint-order="stroke" stroke-linejoin="round">
+        <text y="139" font-size="39" font-weight="700" letter-spacing="-.7">Tap the pine</text>
+      </g>
+    </g>
+    <g id="sign" visibility="hidden" transform="translate(1161 62)">
+      <g stroke-linecap="round" stroke-linejoin="round" fill="none">
+        <path d="M-142 160L0 0L142 160" stroke="#42281c" stroke-width="17"/>
+        <path d="M-142 160L0 0L142 160" stroke="#dca05b" stroke-width="9"/>
+        <path d="M-142 160L0 0L142 160" stroke="#8e522f" stroke-width="9" stroke-dasharray="1 12"/>
+        <circle r="17" cy="0" fill="#364051" stroke="#291c1d" stroke-width="6"/>
+        <path d="M-8-6Q-4-12 6-8" stroke="#eab18b" stroke-width="4"/>
+        <path d="M-215 126L-40 122L-24 128L-20 122L213 120L218 223L211 234L215 288L-216 294L-221 238L-209 227L-219 227Z" fill="#874423" stroke="#40241a" stroke-width="8"/>
+        <path d="M-215 126L-40 122L-24 128L-20 122L213 120L216 217L196 228L211 230L209 275L-215 281L-221 238L-202 224L-219 227Z" fill="#f1b761" stroke="#592d1f" stroke-width="5"/>
+        <path d="M-207 137Q-80 130-22 137L201 130M-205 266L-158 264M170 268L201 264" stroke="#ffe08b" stroke-width="5"/>
+        <path d="M-211 156L-147 150M108 261L199 257M-208 248L-97 255M125 145L193 142" stroke="#b86a35" stroke-width="3"/>
+        <circle cx="-187" cy="152" r="6" fill="#603a2b"/><circle cx="189" cy="148" r="6" fill="#603a2b"/>
+        <path d="M140 225H181L165 210M181 225L165 240" stroke="#4d251d" stroke-width="8"/>
+      </g>
+      <g fill="#4d251d" text-anchor="middle">
+        <text y="180" font-size="25" letter-spacing="6" font-weight="800">TRAIL 01</text>
+        <text x="-25" y="238" font-size="40" letter-spacing="-1.3" font-weight="850">Getting Started</text>
+      </g>
+    </g>
+    </svg>
+    <button id="guide" aria-label="Open Getting Started" hidden></button>
+  </div>
+  <div class="wordmark">Forest<svg viewBox="0 0 30 70"><path d="M16 0H30L13 41H0Z" fill="#38e6ac"/><path d="M14 30H28L11 70H0Z" fill="#1cbe8c"/></svg></div>
+  <button id="pause" aria-label="Pause animation"><svg viewBox="0 0 20 20" fill="currentColor"><path d="M4 2H8V18H4ZM12 2H16V18H12Z"/></svg></button>
+  <article id="page" aria-labelledby="heading" hidden>
+    <small>TRAIL 01 &nbsp; / &nbsp; FOREST</small>
+    <h1 id="heading">Getting Started</h1>
+    <p>Add Forest to your Go project.</p>
+    <code>go get github.com/nuulabhq/goforest</code>
+    <button id="back">← Back to the trail</button>
+  </article>
+</main>
+<script>
+const el = id => document.getElementById(id);
+const main = document.querySelector('main');
+const world = document.querySelector('.world');
+const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
+const transform = (id, value) => el(id).setAttribute('transform',value);
+const show = (id, opacity) => el(id).setAttribute('opacity', opacity);
+const turn = (deg,x,y) => 'rotate('+deg+' '+x+' '+y+')';
+const move = (x,y) => 'translate('+x+' '+y+')';
+const {sin, cos, PI, exp} = Math;
+const clamp = a => Math.min(1,Math.max(0,a));
+function ease(a,b,t) {
+  const x = clamp((t-a)/(b-a));
+  return x*x*(3-2*x);
+}
+// Pose timing in seconds. Body rotation, wrist position, handle angle and head tilt.
+const poses = [
+  [0,     0, 405, 593, -135,  0],
+  [.30,   2, 395, 568, -144, -4],
+  [.59,  -6, 335, 521, -141,  5],
+  [.72,  -8, 320, 503, -132,  8],
+  [.85,  -1, 440, 496,  -90,  0],
+  [.94,   5, 575, 495,  -60, -4],
+  [1,     7, 641, 548,  -30, -6],
+  [1.12,  6, 635, 550,  -30, -6],
+  [1.32,  3, 561, 578,  -36, -8],
+  [1.61,  0, 446, 594, -103, -7],
+  [1.85, -2, 387, 596, -141, -3],
+  [2.20,  0, 405, 593, -135,  0]
+];
+function pose(t) {
+  const i = poses.findIndex(row => t<=row[0]);
+  if(i<=0) return poses[0];
+  const a=poses[i-1], b=poses[i];
+  const x=(t-a[0])/(b[0]-a[0]);
+  const mix = t>.72 && t<=1 ? x : x*x*(3-2*x);
+  return b.map((v,j)=>a[j]+mix*(v-a[j]));
+}
+function group(id,n,shape) {
+  el(id).innerHTML=Array.from({length:n},(_,i)=>'<g>'+shape(i)+'</g>').join('');
+  return [...el(id).children];
+}
+const motes = group('dust',36,i=>'<circle r="19" fill="url(#sun)" opacity=".48"/><circle r="'+(2+i%3)+'" fill="#fffdd3"/>');
+const chips = group('chips',15,i=>'<path d="M-12-5L8-7L14 1L-8 7Z" fill="'+['#ffe39d','#ffbe55','#bf6426'][i%3]+'" stroke="#743416" stroke-width="2"/>');
+const needles = group('needles',19,i=>'<path d="M-21 1Q-7-17 20-5Q4 14-21 1Z" fill="'+['#b5c83f','#8db02c','#e8b636','#629134'][i%4]+'"/><path d="M-24 2L10-4" stroke="#476b31" stroke-width="2"/>');
+
+let time=0, start=null, last=0, pause=reduced, revealed=false;
+let lookX=0, lookY=0, aimX=0, aimY=0, hovering=false;
+function frame() {
+  const t=start===null ? 0 : time-start, hit=t-1, acting=start!==null && t<2.2;
+  const wave=sin(time*2.6), idle=acting?0:1;
+  const [_,lean,gx,gy,angle,nod]=pose(t);
+  const step=ease(.05,.40,t)-ease(1.65,2.1,t);
+  const hop=Math.abs(sin(step*2*PI));
+  const breath=idle*wave*3.6;
+  const shock=hit<0?0:sin(hit*51)*exp(-hit*13);
+  const check=ease(1.23,1.75,t)-ease(2.6,3.3,t);
+  lookX+=(aimX-lookX)*.12;
+  lookY+=(aimY-lookY)*.12;
+  world.style.transform='scale('+(1.012+.029*step)+') translate('+(-lookX*.35+shock*.56)+'%,'+(-lookY*.25+shock*.75)+'%)';
+  transform('character',move(613+70*step,735)+' scale(.81) translate(-490 -832)');
+  transform('body',move(0,breath-hop*12+shock*8)+' '+turn(lean+idle*wave*.42,488,795));
+  transform('leftFoot',move(-23*sin(step*2*PI),-Math.max(0,-sin(step*2*PI))*27));
+  transform('rightFoot',move(23*sin(step*2*PI),-Math.max(0,sin(step*2*PI))*27));
+  transform('farArm',turn(-lean*2+step*9+idle*2.3*cos(time*2.6),651,535));
+  transform('head',turn(nod+idle*(lookY*2.4-4*check+wave*.6),491,526));
+  transform('cap',move(0,shock*16));
+  const blink=(time%4.7>3.11 && time%4.7<3.24) || (t>.94 && t<1.18);
+  show('openEyes',blink?0:1);
+  show('shutEyes',blink?1:0);
+  transform('pupil',move(7+idle*lookX*16,-2+idle*lookY*12-9*check+step*6));
+  const x=gx, y=gy+idle*2*wave;
+  const reach=clamp((x-405)/236);
+  const sx=350+reach*33;
+  // A bent elbow with the cuff anchored to the hand across the whole swing.
+  const seam='M'+sx+' 555 Q'+(sx-34+reach*112)+' '+(649-45*reach)+' '+(x-44)+' '+(y+19);
+  el('sleeve').setAttribute('d',seam);
+  el('sleeveLine').setAttribute('d',seam);
+  el('cuff').setAttribute('d','M'+(x-58)+' '+(y-8)+'q19-13 31-7q-12 32 14 53q-2 23-20 17q-30 15-42-29q-5-31 17-34Z');
+  transform('grip',move(x,y));
+  transform('axe',turn(angle+idle*wave*1.4,0,0));
+  // Turn the blade over the handle during the windup, then roll it back to rest.
+  const roll=ease(.35,.68,t)-ease(1.46,1.84,t);
+  transform('bit','scale(1 '+cos(PI*roll)+')');
+  transform('paw',turn(16*reach,0,0));
+  show('cut',hit>=0?1:0);
+  show('swish',ease(.90,.984,t)*(1-ease(.984,1.067,t)));
+  show('impact',hit<0?0:1-ease(0,.18,hit));
+  transform('impact',move(1019,510)+' scale('+(.36+1.1*clamp(hit/.135))+')');
+  show('prompt',1-ease(0,.27,t));
+  show('halo',.44+.12*wave+(hovering ? .22 : 0));
+  el('ring').setAttribute('r',79+6*wave);
+  show('ring',.65-.24*wave);
+  const fall=hit-.06;
+  if(fall>=0) {
+    const bounce=fall<.38 ? -410*(1-(fall/.38)**2) : 34*sin((fall-.38)*18)*exp(-6*(fall-.38));
+    const swing=fall<.38?-8: -8*cos((fall-.38)*10)*exp(-2.7*(fall-.38))+.75*wave;
+    el('sign').setAttribute('visibility','visible');
+    transform('sign',move(1161,62+bounce)+' '+turn(swing,0,0));
+    if(fall>.5 && !revealed) {
+      revealed=true;
+      el('guide').hidden=false;
+      el('strike').setAttribute('aria-label','Swing the axe again');
+    }
+  }
+  for(const [i,m] of motes.entries()) {
+    const u=time*.5+i*4;
+    m.setAttribute('transform',move(45+(i*413)%1490+cos(u)*35,90+(i*127)%682+sin(.73*u)*44));
+    m.setAttribute('opacity',.48+.44*sin(u*2.5));
+  }
+  show('chips',hit>=0 && hit<1.2 ? 1 : 0);
+  show('needles',hit>=0 && hit<3.1 ? 1 : 0);
+  if(t>4.1 || t<1) return;
+  for(const [i,c] of chips.entries()) {
+    const s=hit-i%4*.017;
+    const vx=-140-(i*151)%465, vy=-570+(i*143)%815;
+    const py=518+vy*s+870*s*s;
+    c.style.display=s>=0 && py<731?'':'none';
+    if(s>=0 && py<731) c.setAttribute('transform',move(1022+vx*s,py)+' '+turn(i*47+450*s,0,0)+' scale('+(1-s*.37)+')');
+  }
+  for(const [i,leaf] of needles.entries()) {
+    const s=hit-i%7*.1;
+    leaf.style.display=s>0 && s<2.4?'':'none';
+    if(s>0 && s<2.4) {
+      leaf.setAttribute('transform',move(990+i*467%630-146*s+44*sin(s*6+i),-50+345*s+32*cos(5*s+i))+' '+turn(i*31+95*sin(i+4*s),0,0));
+      leaf.setAttribute('opacity',1-ease(1.74,2.3,s));
+    }
+  }
+}
+function loop(stamp) {
+  if(!pause && el('page').hidden) {
+    time+=Math.min(.065,(stamp-last)/1000);
+    frame();
+  }
+  last=stamp;
+  requestAnimationFrame(loop);
+}
+function updatePause() {
+  el('pause').setAttribute('aria-label',pause?'Play animation':'Pause animation');
+  el('pause').querySelector('path').setAttribute('d',pause?'M5 2L18 10L5 18Z':'M4 2H8V18H4ZM12 2H16V18H12Z');
+}
+el('pause').onclick=()=>{pause=!pause; updatePause()};
+el('strike').onclick=()=>{
+  if(start!==null && time-start<2.2 && !pause) return;
+  revealed=false;
+  el('sign').setAttribute('visibility','hidden');
+  el('guide').hidden=true;
+  start=time-(pause?4:0);
+  frame();
+};
+main.onpointermove=e=>{
+  if(e.pointerType==='touch') return;
+  const rect=world.getBoundingClientRect();
+  aimX=((e.clientX-rect.left)/rect.width-.34)*1.55;
+  aimY=((e.clientY-rect.top)/rect.height-.44)*1.7;
+  hovering=aimX>.4;
+};
+main.onpointerleave=()=>{aimX=aimY=0; hovering=false};
+el('guide').onclick=()=>{
+  el('page').hidden=false;
+  el('strike').disabled=true;
+  el('guide').hidden=true;
+  el('back').focus({preventScroll:true});
+};
+el('back').onclick=()=>{
+  el('page').hidden=true;
+  el('strike').disabled=false;
+  el('guide').hidden=false;
+  el('guide').focus({preventScroll:true});
+};
+document.addEventListener('keydown',e=>{ if(e.key==='Escape'&&!el('page').hidden) el('back').click() });
+updatePause();
+frame();
+requestAnimationFrame(loop);
+</script>
+</body>
+</html>

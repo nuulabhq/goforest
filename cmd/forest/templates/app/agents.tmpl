@@ -1,0 +1,33 @@
+# Working on {{.Name}}
+
+This Forest HTTP application uses Go 1.26+ and module `{{.Module}}`. Run commands from the directory containing `go.mod`. Use `forest context --json` to inspect the current layout without executing the app. After changing the module layout, run `forest context --agents` to refresh the generated project summary.
+
+## Change an endpoint
+
+- Locate relevant handlers and tests with `forest context --task "<change>"` or `forest_context`. Ask `forest recipe "<pattern>"` for a versioned approach. For diagnostics use `forest doctor --budget 300`. For signatures use `forest api forest.New --budget 250`. Verify replacements and workspace overrides before selecting a version.
+- Start in `main.go` for module registration, middleware and the `/api` prefix. See `modules/greeting/greeting.go` for typed input, a service and a controller.
+- Preview a feature with `forest g module permits --dry-run`, then omit the flag to generate it. Check the generated files and the module registration in `main.go`. Use `forest routes` for source locations and `/openapi.json` for the running API contract.
+- Put request tests alongside the affected Go code. Follow `api_test.go` for an in-process test with `httptest`.
+- For background work, check `jobs.go` and `scheduler.go`. Register application commands in the console with `forest g command report`.
+{{if ne .Database "none"}}
+## Data
+
+This app uses {{.Database}} with {{if eq .ORM "sql"}}`database/sql`{{else}}Forest ORM{{end}} in `database.go`. {{if eq .Database "sqlite"}}SQLite defaults to `forest.db`. Set `DATABASE_URL` to a separate test file for local experiments.{{else}}Set `DATABASE_URL` for a disposable development database before starting the app.{{end}} Append migrations in `migrations.go` and keep applied versions unchanged. Check the target before any migration, seed or rollback. The first rollback drops the trails table.
+{{end}}{{if ne .Auth "none"}}
+## Authentication
+
+Keep the generated `.env` private. Use test credentials in `auth_test.go` and keep production values out of prompts, traces and logs. {{if eq .Auth "jwt"}}The single-operator login in `auth.go` returns a bearer token at `POST /api/login`.{{else}}The API key guard in `auth.go` checks the `X-API-Key` header.{{end}} Test both allowed and rejected requests to `GET /api/me`.
+{{end}}{{if ne .Frontend "none"}}
+## Frontend
+
+`website.go` embeds {{if .HasBundle}}the {{.Frontend}} bundle. Edit {{if eq .Frontend "react"}}`web/src/react.jsx`{{else}}`web/src/vue.js`{{end}} and `web/src/request.js`. Rebuild the bundle before compiling Go.{{else}}`web/index.html` and `web/assets/site.css`. Restart Go after changing either file.{{end}}
+{{end}}
+## Verify changes
+
+- Run `go mod tidy` on initial setup or after changing dependencies. Review changes to `go.mod` and `go.sum`.
+{{if .HasBundle}}- Run `(cd web && pnpm install && pnpm build)` to generate `web/assets/app.js`.
+{{end}}- Format changed Go files with `gofmt`, then run `go test ./...` or `forest test --agent` for compact results with race detection.
+- Use `go run .` for a local smoke test. With the default port, check `http://localhost:{{.Port}}/ready` and `/api/greetings/Cedar`. The process variable `PORT` overrides {{.Port}}.
+{{if .Docker}}
+For container changes, check `Dockerfile`, `.dockerignore` and `compose.yaml` with `docker compose config --quiet` and `docker compose build`. Keep secrets out of the image.
+{{end}}

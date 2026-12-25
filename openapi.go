@@ -1,9 +1,11 @@
 package forest
 
 import (
+	"encoding/json"
 	"fmt"
 	"net/http"
 	"reflect"
+	"sort"
 	"strconv"
 	"strings"
 )
@@ -73,7 +75,7 @@ func (a *App) OpenAPISpec() map[string]any {
 			op["deprecated"] = true
 		}
 
-		params, reqBody := buildRequestSpec(info, schemas)
+		params, reqBody := buildRequestSpec(info, schemas, entry.strictJSON)
 		if len(params) > 0 {
 			op["parameters"] = params
 		}
@@ -149,7 +151,7 @@ func toOpenAPIPath(p string) string {
 	return "/" + strings.Join(segs, "/")
 }
 
-func buildRequestSpec(info RouteInfo, schemas map[string]any) ([]map[string]any, map[string]any) {
+func buildRequestSpec(info RouteInfo, schemas map[string]any, strict bool) ([]map[string]any, map[string]any) {
 	var params []map[string]any
 	seenPathParams := make(map[string]bool)
 
@@ -196,6 +198,9 @@ func buildRequestSpec(info RouteInfo, schemas map[string]any) ([]map[string]any,
 					continue
 				}
 
+				if strict {
+					continue // use the exact field set from the strict decoder below
+				}
 				jsonTag := sf.Tag.Get("json")
 				if jsonTag == "-" {
 					continue
@@ -240,9 +245,68 @@ func buildRequestSpec(info RouteInfo, schemas map[string]any) ([]map[string]any,
 				return appendMissingPathParams(info.Path, params, seenPathParams), reqBody
 			}
 		}
+		if strict {
+			body := map[string]any{
+				"required": true,
+				"content": map[string]any{
+					"application/json": map[string]any{"schema": strictBodySchema(rt, "", schemas)},
+				},
+			}
+			return appendMissingPathParams(info.Path, params, seenPathParams), body
+		}
 	}
 
 	return appendMissingPathParams(info.Path, params, seenPathParams), nil
+}
+
+// Strict request components stay separate from responses and permissive
+// routes, even when the Go type is shared.
+func strictBodySchema(t reflect.Type, tag string, schemas map[string]any) map[string]any {
+	t = derefType(t)
+	if t.Kind() == reflect.Interface || reflect.PointerTo(t).Implements(reflect.TypeFor[json.Unmarshaler]()) {
+		if t.PkgPath() == "time" && t.Name() == "Time" {
+			return typeToSchema(t, tag, schemas)
+		}
+		return map[string]any{}
+	}
+	switch t.Kind() {
+	case reflect.Map:
+		return map[string]any{"type": "object", "additionalProperties": strictBodySchema(t.Elem(), "", schemas)}
+	case reflect.Array, reflect.Slice:
+		schema := map[string]any{"type": "array", "items": strictBodySchema(t.Elem(), "", schemas)}
+		applyValidateToSchema(schema, tag)
+		return schema
+	case reflect.Struct:
+		props := map[string]any{}
+		schema := map[string]any{"type": "object", "additionalProperties": false, "properties": props}
+		result := schema
+		if name := schemaNameFor(t); name != "" {
+			name += ".StrictRequest"
+			result = map[string]any{"$ref": "#/components/schemas/" + name}
+			if _, ok := schemas[name]; ok {
+				return result
+			}
+			schemas[name] = schema
+		}
+		var required []string
+		for name, field := range strictJSONFields(t) {
+			if field.Type == nil {
+				continue
+			}
+			tag := field.Tag.Get("validate")
+			props[name] = strictBodySchema(field.Type, tag, schemas)
+			if hasValidateRule(tag, "required") {
+				required = append(required, name)
+			}
+		}
+		if len(required) != 0 {
+			sort.Strings(required)
+			schema["required"] = required
+		}
+		return result
+	default:
+		return typeToSchema(t, tag, schemas)
+	}
 }
 
 func appendMissingPathParams(path string, params []map[string]any, seen map[string]bool) []map[string]any {

@@ -2,6 +2,7 @@
 import { Search, X, CornerDownLeft, Sparkles } from 'lucide-vue-next'
 
 interface SearchHit {
+  url: string
   slug: string
   title: string
   section: string
@@ -16,6 +17,7 @@ interface SearchHit {
 
 const { isOpen, close } = useSearchModal()
 const router = useRouter()
+const { version, label } = useRelease()
 
 const query = ref('')
 const hits = ref<SearchHit[]>([])
@@ -25,18 +27,29 @@ const inputEl = ref<HTMLInputElement | null>(null)
 
 const quickPicks = ['prisma', 'iceberg', 'circuit breaker', 'passport', 'mcp', 'iter.Seq2', 'dataloader', 'outbox']
 
+let lastRequest = 0
 let timer: ReturnType<typeof setTimeout> | null = null
 
 async function runSearch(q: string) {
+  const request = ++lastRequest
   loading.value = true
   try {
-    const res = await $fetch<{ results: SearchHit[] }>('/api/search', { query: { q } })
-    hits.value = res.results
+    const res = await $fetch<{ hits: SearchHit[] }>('/api/search', { query: { q, version: version.value } })
+    if (request !== lastRequest) return
+    hits.value = res.hits
     activeIndex.value = 0
   } finally {
-    loading.value = false
+    if (request === lastRequest) loading.value = false
   }
 }
+
+watch(version, () => {
+  if (timer) clearTimeout(timer)
+  lastRequest++
+  hits.value = []
+  loading.value = false
+  if (isOpen.value) runSearch(query.value)
+})
 
 watch(isOpen, (open) => {
   if (open) {
@@ -51,9 +64,8 @@ watch(query, (val) => {
 })
 
 function goTo(hit: SearchHit) {
-  const hash = hit.headingId ? `#${hit.headingId}` : ''
   close()
-  router.push(`/docs/${hit.slug}${hash}`)
+  router.push(hit.url)
 }
 
 function onKeydown(e: KeyboardEvent) {
@@ -101,7 +113,7 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKeydown))
             ref="inputEl"
             v-model="query"
             type="text"
-            placeholder="Search Forest trails, ORM dialects, Passport, MCP, Resilience…"
+            placeholder="Find a guide, orm.Query or an example…"
             class="w-full bg-transparent text-sm text-[var(--text)] placeholder:text-[var(--text-muted)] focus:outline-none"
           />
           <button
@@ -142,7 +154,7 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKeydown))
 
           <button
             v-for="(hit, idx) in hits"
-            :key="`${hit.slug}-${hit.headingId || idx}`"
+            :key="hit.url"
             type="button"
             class="flex w-full cursor-pointer items-start gap-3 rounded-xl px-3 py-2.5 text-left transition"
             :class="
@@ -172,7 +184,7 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKeydown))
         <div
           class="flex items-center justify-between border-t border-[var(--border)] bg-[var(--bg-subtle)]/40 px-4 py-2 text-[11px] text-[var(--text-muted)]"
         >
-          <span>BM25F Fuzzy Search · Stemming + NestJS / Prisma / Lakehouse Synonyms</span>
+          <span>Guides · Go API {{ version === 'checkout' ? '· Examples' : '' }} · {{ label }}</span>
           <div class="hidden items-center gap-3 sm:flex">
             <span>↑↓ Navigate</span>
             <span>↵ Open</span>

@@ -11,7 +11,7 @@ dist/
 coverage.html
 
 # Local reference clone (not part of the Forest git repo)
-reference/
+/reference/
 
 # Environment & local state
 .env

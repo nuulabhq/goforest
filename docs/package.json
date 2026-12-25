@@ -1,6 +1,6 @@
 {
   "name": "forest-docs",
-  "version": "0.5.0",
+  "version": "0.6.0",
   "private": true,
   "type": "module",
   "packageManager": "pnpm@12.29.0",
@@ -8,12 +8,14 @@
     "node": ">=22.0.0"
   },
   "scripts": {
-    "dev": "nuxt dev --port 4173",
+    "dev": "nuxt dev --port 4500",
     "build": "nuxt build",
     "generate": "nuxt generate",
-    "preview": "nuxt preview --port 4173",
+    "preview": "nuxt preview --port 4500",
     "postinstall": "nuxt prepare",
-    "typecheck": "nuxt typecheck"
+    "typecheck": "nuxt typecheck",
+    "test:examples": "node tests/guides.mjs && node tests/chapters.mjs && node --experimental-strip-types tests/playgrounds.mjs",
+    "test:site": "node tests/check-docs.mjs && node tests/layout.mjs && node tests/navigation.mjs"
   },
   "dependencies": {
     "@tailwindcss/vite": "^4.3.5",
@@ -25,11 +27,12 @@
     "tailwindcss": "^4.3.5",
     "three": "^0.188.0",
     "vue": "^3.5.13",
-    "vue-router": "^4.5.0"
+    "vue-router": "^5.7.6"
   },
   "devDependencies": {
     "@types/node": "^22.10.0",
     "@types/three": "^0.188.0",
+    "playwright": "1.66.0",
     "typescript": "^5.8.0",
     "vue-tsc": "^3.4.4"
   }

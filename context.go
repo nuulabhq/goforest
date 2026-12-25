@@ -1,6 +1,7 @@
 package forest
 
 import (
+	"bytes"
 	"context"
 	"crypto/hmac"
 	"crypto/sha256"
@@ -118,7 +119,8 @@ func (c *Ctx) CloneWith(w http.ResponseWriter, r *http.Request) *Ctx {
 	return clone
 }
 
-// Request returns the underlying *http.Request.
+// Request returns the underlying *http.Request. On a matched route,
+// Request().PathValue(name) exposes the same captures as [Ctx.Param].
 func (c *Ctx) Request() *http.Request { return c.req }
 
 // Response returns the underlying http.ResponseWriter.
@@ -438,7 +440,8 @@ func (c *Ctx) RawBody() []byte {
 	return nil
 }
 
-// BindJSON decodes the JSON request body into dst and validates it.
+// BindJSON decodes the first JSON value into dst and validates it.
+// Use [Ctx.BindJSONStrict] to reject null and trailing data.
 func (c *Ctx) BindJSON(dst any) error {
 	if c.req.Body == nil {
 		return BadRequest("request body is empty")
@@ -451,6 +454,48 @@ func (c *Ctx) BindJSON(dst any) error {
 		return BadRequest("invalid JSON body: %v", err)
 	}
 	return Validate(dst)
+}
+
+// BindJSONStrict requires exactly one non-null JSON value, decodes it into
+// dst and calls [Validate]. It returns HTTP 400 (bad_request) for decoding
+// and validation failures, with field details for validation failures.
+// Unknown object fields follow the usual encoding/json rules.
+// It reads the entire body. Use [BodyLimit] to cap its size.
+// Use [HandleJSON] for typed routes with parameter binding and pipes.
+func (c *Ctx) BindJSONStrict(dst any) error {
+	if err := c.decodeJSONStrict(dst); err != nil {
+		return err
+	}
+	return validateJSON(dst)
+}
+
+func (c *Ctx) decodeJSONStrict(dst any) error {
+	if c.req.Body == nil {
+		return BadRequest("request body is empty")
+	}
+	body, err := io.ReadAll(c.req.Body)
+	if err != nil {
+		return BadRequest("cannot read JSON body").WithCause(err)
+	}
+	body = bytes.Trim(body, " \t\r\n")
+	if len(body) == 0 {
+		return BadRequest("request body is empty")
+	}
+	if bytes.Equal(body, []byte("null")) {
+		return BadRequest("JSON body must not be null")
+	}
+	if err := json.Unmarshal(body, dst); err != nil {
+		return BadRequest("invalid JSON body: %v", err)
+	}
+	return nil
+}
+
+func validateJSON(dst any) error {
+	err := Validate(dst)
+	if fields, ok := err.(ValidationErrors); ok {
+		return BadRequest("request validation failed").WithDetails(fields).WithCause(err)
+	}
+	return err
 }
 
 // JSON writes a JSON response with the given HTTP status code.

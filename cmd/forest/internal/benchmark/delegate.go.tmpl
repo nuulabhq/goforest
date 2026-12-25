@@ -1,0 +1,20 @@
+package main
+
+import (
+	"example.org/park/internal/booking"
+	"example.org/park/internal/pricing"
+	"example.org/park/internal/settlement"
+	"testing"
+)
+
+func TestForestAcceptance(t *testing.T) {
+	for _, calc := range []func(int, int) (int, error){booking.Total, settlement.Charge} {
+		for _, in := range [][2]int{{135, 6}, {52, 2}, {0, 4}, {17, -1}} {
+			want, expected := pricing.Quote(in[0], in[1])
+			got, err := calc(in[0], in[1])
+			if got != want || err != expected {
+				t.Fatal("caller bypasses shared pricing or changes arguments or results")
+			}
+		}
+	}
+}

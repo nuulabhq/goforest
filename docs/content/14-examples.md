@@ -1,12 +1,12 @@
-# 23 Real-World Example Apps
+# 24 Example Applications
 
-Forest ships **23 complete, runnable, E2E-tested example applications** under `examples/`, covering everything from a minimal starter API and two flagship multi-module platforms (`TimberDesk` and `TimberOps`) to 20 production domain blueprints (`01_ecommerce` through `20_fleet_iot_telemetry`).
+Pick a running application to study. Each example has an entry point and tests in the examples module. The database, message transport and external services vary by example. Several use in-memory implementations or local stand-ins so you can follow a request without service credentials.
 
 ---
 
 ## 1. Isolated `examples/go.mod` Setup
 
-All 23 examples live in their own Go module (`examples/go.mod`) rather than the root `go.mod`:
+All 24 examples share `examples/go.mod`. Run commands from `examples` so Go picks up that module and its local replacement for Forest.
 
 ```go
 module github.com/nuulabhq/goforest/examples
@@ -21,10 +21,9 @@ require (
 replace github.com/nuulabhq/goforest => ..
 ```
 
-Why this matters:
-- **Zero dependency bloat for consumers**: Importing `github.com/nuulabhq/goforest` in your app never pulls in example-only drivers such as `modernc.org/sqlite`.
-- **Lean production images**: `.dockerignore` excludes `examples/`, keeping root builds and container images small and fast.
-- **Self-contained, zero-infra local runs**: Because the examples use pure-Go SQLite (`modernc.org/sqlite`) and Forest's in-memory defaults, every single app boots and passes live-TCP E2E tests without Docker Compose or external databases.
+The local `replace` points to the parent checkout. It overrides the placeholder version in `require`. From `examples/`, verify this with `go list -m github.com/nuulabhq/goforest` and look for `=> ..`.
+
+Installing Forest in a new project leaves example-only dependencies such as `modernc.org/sqlite` in this separate module. The root Docker build excludes the examples. To explore the applications, return to the repository root before running the commands below.
 
 ---
 
@@ -32,29 +31,40 @@ Why this matters:
 
 ```bash
 # Run any individual example app
-cd examples && go run ./starter
-cd examples && go run ./timberdesk
-cd examples && go run ./timberops
-cd examples && go run ./01_ecommerce
+(cd examples && go run ./trailshop)
+(cd examples && go run ./starter)
+(cd examples && go run ./timberdesk)
+(cd examples && go run ./timberops)
+(cd examples && go run ./01_ecommerce)
 
-# Run the full E2E test suite across all 23 apps with race detection
-cd examples && go test -race ./...
+# Run the full test suite across all 24 apps with race detection
+(cd examples && go test -race ./...)
 # Or from repo root:
 make test-examples
 
 # Run a single example's E2E test verbosely
-cd examples && go test -v -race ./timberdesk/...
+(cd examples && go test -v -race ./timberdesk/...)
 
 # Run the flagship benchmarks (TimberDesk & TimberOps)
 make bench
 
-# Run benchmarks across all 23 example apps
-cd examples && go test -run=^$ -bench=. -benchmem ./...
+# Run the benchmarks provided by the example apps
+(cd examples && go test -run=^$ -bench=. -benchmem ./...)
 ```
 
 ---
 
+## Start with one route
+
+Run [TrailShop](/examples/trailshop) twice. Compare a single handler with a catalog and an orders module that share one price list. Follow the [step-by-step walkthrough](/docs/architecture-di/first-module) to keep the product endpoint working while adding quotes.
+
+| Directory | App Name | Domain | Key Forest Packages & Features |
+| --- | --- | --- | --- |
+| `examples/trailshop` | **TrailShop** | One product route grows into a shop with order quotes | Direct routing, optional modules, strict imports, test overrides |
+
 ## 3. Core & Flagship Reference Apps (3 Apps)
+
+[Trace a TimberDesk ticket](/docs/examples/timberdesk) through two tenants and a cached read.
 
 | Directory | App Name | Domain | Key Forest Packages & Features |
 | --- | --- | --- | --- |
@@ -65,6 +75,8 @@ cd examples && go test -run=^$ -bench=. -benchmem ./...
 ---
 
 ## 4. 20 Production Domain Apps (`01` – `20`)
+
+Follow [a refund approval](/docs/examples/refund-approval) or [a batch of 25 events](/docs/examples/etl-pipeline) through the application tests.
 
 | # | Directory | App Name | Domain | Key Forest Packages & Capabilities |
 | --- | --- | --- | --- | --- |
@@ -86,26 +98,22 @@ cd examples && go test -run=^$ -bench=. -benchmem ./...
 | 16 | `examples/16_ai_support_agent` | **LumberBot** | AI Support & Refund Approval Agent | `ai` (guardrails + streaming SSE), `rag`, `workflow` (`AwaitApproval` human-in-the-loop refunds), `orm`, `trace`, `observe` |
 | 17 | `examples/17_doc_intelligence` | **SequoiaRAG** | Enterprise Document Intelligence & MCP Hub | `rag` (chunking + semantic search), `mcp` (typed tool server + client), `orm`, `trace`, `observe` |
 | 18 | `examples/18_data_etl_pipeline` | **TimberETL** | Streaming Data ETL Pipeline | `orm` (`StreamBatches` Go `iter.Seq2` NDJSON export), `queue`, `workflow`, `schedule`, `metrics`, `trace`, `observe` |
-| 19 | `examples/19_social_oauth_hub` | **GroveAuth** | Social OAuth2 & Identity Hub | `auth` (OAuth2 PKCE S256, `RefreshTokenManager` rotation & reuse detection, CSRF, password reset), `mail`, `orm`, `trace`, `observe` |
+| 19 | `examples/19_social_oauth_hub` | **GroveAuth** | Social OAuth2 and identity. The password reset demo returns the link to the caller. Keep it local. | `auth` (OAuth2 PKCE S256, `RefreshTokenManager` rotation & reuse detection, CSRF, demo reset links), `mail`, `orm`, `trace`, `observe` |
 | 20 | `examples/20_fleet_iot_telemetry` | **EvergreenIoT** | Fleet IoT Telemetry Platform | `cqrs` (command/event ingestion), `events`, `WSGateway` / SSE live alerts, `auth`, `orm`, `trace`, `observe`, `e2e.LoadTest` |
 
 ---
 
 ## 5. Exploring an Example Locally
 
-Every app registers OpenAPI 3.1 documentation (`/docs`, `/openapi.json`), health checks (`/health`, `/ready`), and (where mounted) the live Observe dashboard (`/observe`):
+Run TimberDesk from the repository root. The following addresses assume its default port and an unset `PORT`.
 
 ```bash
 cd examples
 go run ./timberdesk
 ```
 
-Then open:
+With TimberDesk running, inspect these endpoints.
 - Interactive API Explorer: `http://localhost:8080/docs`
 - OpenAPI 3.1 Spec: `http://localhost:8080/openapi.json`
 - Observe APM & App Graph UI: `http://localhost:8080/observe`
 - GraphQL Playground (on GraphQL-enabled apps): `http://localhost:8080/graphql`
-
----
-
-**Previous**: [CLI & Deployment](13-cli-deployment.md) · **Start Over**: [Getting Started](01-getting-started.md)

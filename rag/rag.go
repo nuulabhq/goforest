@@ -5,6 +5,7 @@ import (
 	"context"
 	"errors"
 	"maps"
+	"strings"
 	"sync"
 
 	"github.com/nuulabhq/goforest/ai"
@@ -120,31 +121,83 @@ func (i *Index) Search(ctx context.Context, query string, filter map[string]stri
 	if rerank != nil {
 		fetchK = max(k*3, k+10)
 	}
-	hits, err := i.store().Search(ctx, v, filter, fetchK)
+	hits, err := i.store().Search(ctx, v, maps.Clone(filter), fetchK)
 	if err != nil {
 		return nil, err
 	}
+	// Enforce the requested scope before forwarding documents to a reranker,
+	// even if a backend accepted but ignored a filter.
+	hits = scopedHits(hits, filter)
 	if rerank != nil && len(hits) > 0 {
 		hits, err = rerank(ctx, query, hits)
 		if err != nil {
 			return nil, err
 		}
 	}
+	hits = scopedHits(hits, filter)
 	return hits[:min(k, len(hits))], nil
 }
 
-// AsContextRetriever adapts Index into an ai.ContextRetriever for drop-in use
-// with ToolLoopConfig.DynamicContext.
+func scopedHits(hits []Hit, filter map[string]string) []Hit {
+	if len(filter) == 0 {
+		return hits
+	}
+	out := make([]Hit, 0, len(hits))
+next:
+	for _, h := range hits {
+		for key, want := range filter {
+			if v, ok := h.Metadata[key]; !ok || v != want {
+				continue next
+			}
+		}
+		out = append(out, h)
+	}
+	return out
+}
+
+// AsContextRetriever uses a fixed scope. Use ScopedRetriever when permissions
+// vary between requests. The revision metadata key is used for citations.
 func (i *Index) AsContextRetriever(filter map[string]string, rerank Rerank) ai.ContextRetriever {
+	fixed := maps.Clone(filter)
 	return ai.ContextRetrieverFunc(func(ctx context.Context, query string, topK int) ([]ai.ContextChunk, error) {
-		hits, err := i.Search(ctx, query, filter, topK, rerank)
+		return i.retrieve(ctx, query, topK, fixed, rerank)
+	})
+}
+
+var ErrMissingScope = errors.New("rag: non-empty access filter required")
+
+// ScopedRetriever resolves an authenticated metadata filter for each retrieval.
+// An error, empty scope, blank key or blank value denies access before embedding.
+// Use globally unique document IDs when sharing a vector store between tenants.
+func (i *Index) ScopedRetriever(scope func(context.Context) (map[string]string, error), rerank Rerank) ai.ContextRetriever {
+	return ai.ContextRetrieverFunc(func(ctx context.Context, query string, topK int) ([]ai.ContextChunk, error) {
+		if scope == nil {
+			return nil, ErrMissingScope
+		}
+		filter, err := scope(ctx)
 		if err != nil {
 			return nil, err
 		}
-		chunks := make([]ai.ContextChunk, len(hits))
-		for idx, h := range hits {
-			chunks[idx] = ai.ContextChunk{Source: h.ID, Text: h.Text, Score: h.Score}
+		if len(filter) == 0 {
+			return nil, ErrMissingScope
 		}
-		return chunks, nil
+		for k, v := range filter {
+			if strings.TrimSpace(k) == "" || strings.TrimSpace(v) == "" {
+				return nil, ErrMissingScope
+			}
+		}
+		return i.retrieve(ctx, query, topK, filter, rerank)
 	})
+}
+
+func (i *Index) retrieve(ctx context.Context, query string, topK int, filter map[string]string, rerank Rerank) ([]ai.ContextChunk, error) {
+	hits, err := i.Search(ctx, query, filter, topK, rerank)
+	if err != nil {
+		return nil, err
+	}
+	chunks := make([]ai.ContextChunk, len(hits))
+	for idx, h := range hits {
+		chunks[idx] = ai.ContextChunk{Source: h.ID, Text: h.Text, Score: h.Score, Revision: h.Metadata["revision"], Start: h.Start, End: h.End}
+	}
+	return chunks, nil
 }

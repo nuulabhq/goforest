@@ -1,12 +1,25 @@
 # Universal Databases, Data Lakes & NoSQL
 
-Forest is **100% pure Go (zero CGo)** and supports every major **relational database**, **distributed SQL database**, **cloud data warehouse**, **open data lakehouse**, **edge SQL database**, and **NoSQL / document / search / time-series store** through a single consistent API.
+Choose a storage API by the operation your application needs, from a transactional booking to a historical report or a document lookup.
+
+| Application task | Forest entry point | First check |
+| --- | --- | --- |
+| Reserve a campsite and update inventory atomically | [PostgreSQL pool](/docs/databases-datalakes-nosql/postgres-pools) with an [ORM transaction](/docs/orm-data/transactions) | Confirm rollback through the same driver and database version. |
+| Render a report from a fixed input | [Snapshot queries](/docs/databases-datalakes-nosql/lakehouse) | Verify the selected table and historical clause. |
+| Aggregate a day of visits | [HTTP warehouse engine](/docs/databases-datalakes-nosql/warehouses) | Determine how many result pages the adapter reads. |
+| Store a report by ID | [Typed document collection](/docs/databases-datalakes-nosql/documents) | Confirm replacement and filter behavior in the chosen store. |
+
+The [compatibility matrix](/docs/compatibility) distinguishes SQL generation, local fixtures and operations that need deployment checks. The Iceberg REST catalog manages table metadata. The InfluxDB client writes points and reads query results. Neither uses the collection interface.
+
+The examples assume Forest v0.4.0 or newer. Use [the ORM playground](/playground?tab=orm) to compare SQL without connecting to a service. To run the examples below, supply your own models, context and connections.
 
 ---
 
 ## 1. All 21 Built-in SQL, Warehouse & Lakehouse Dialects (`orm/`)
 
-Pass any dialect to `orm.New(...)`, `orm.NewSQL(sqlDB, dialect)`, or resolve automatically from any driver/provider name via `orm.DialectFor(name)` / `orm.OpenSQL(driver, dsn)`:
+[Connect a SQL database](/docs/databases-datalakes-nosql/connections) or [compile queries for Parquet and historical snapshots](/docs/databases-datalakes-nosql/lakehouse).
+
+Use [orm.DialectFor(name)](/reference/orm#DialectFor) to resolve a dialect or alias. Pass the result to `orm.NewSQL(sqlDB, dialect)` for an existing connection. To open a new connection with [orm.OpenSQL(driver, dsn)](/reference/orm#OpenSQL), register the matching `database/sql` driver in your application first. A dialect controls SQL generation and does not install a driver.
 
 | Category | Dialects & Aliases | Highlights |
 | --- | --- | --- |
@@ -16,25 +29,37 @@ Pass any dialect to `orm.New(...)`, `orm.NewSQL(sqlDB, dialect)`, or resolve aut
 
 ### Lakehouse Time Travel, External Parquet/Iceberg/Delta Scans & DDL
 
+These examples use a Databricks engine named `eng`, a DuckDB engine named `duckEng` and an `Event` model with `tenant_id`, `amount` and `created_at` columns. Use a version or timestamp that exists in your table history. Each snippet is independent. Check its error before using the result.
+
+For a Delta table, select a snapshot by version or query a point in time. On BigQuery, use `AsOfTimestamp`. Its dialect returns an empty clause for `AsOfVersion`, so that form can read current data. Inspect `ToSQL()` to confirm the [time-travel clause](/docs/troubleshooting#a-historical-query-returns-current-data) before executing a historical read.
+
 ```go
-// Time-travel snapshot & timestamp queries (Iceberg, Delta Lake, Databricks, Snowflake, BigQuery, Trino, Athena):
 events, err := orm.Query[Event](eng).
 	AsOfVersion("987654321").
 	Where("tenant_id = ?", "acme").
-	All(ctx)
+	Limit(100).All(ctx)
+```
 
+```go
 historical, err := orm.Query[Event](eng).
 	AsOfTimestamp(time.Date(2026, 6, 1, 0, 0, 0, 0, time.UTC)).
 	Limit(100).
 	All(ctx)
+```
 
-// Query Parquet, CSV, JSON, Delta, or Iceberg files directly (DuckDB, ClickHouse, Databricks):
+For an external file, [FromParquet](/reference/orm#FromParquet) builds a scan expression using the engine dialect. DuckDB needs access to the object store. Select file columns explicitly. The default model projection can prefix columns with a table name that the scan expression does not provide.
+
+```go
 rows, err := orm.FromParquet[Event](duckEng, "s3://analytics-lake/events/*.parquet").
+	Select("tenant_id", "amount", "created_at").
 	Where("amount > ?", 100).
 	OrderBy("created_at", orm.Desc).
-	All(ctx)
+	Limit(100).All(ctx)
+```
 
-// Generate dialect-native lakehouse DDL:
+Generate the table definition separately. This returns SQL text for review without modifying the database. See [the DDL tests](https://github.com/nuulabhq/goforest/blob/v0.6.0/orm/dialects_extended_test.go) for the expected clauses.
+
+```go
 ddl, err := eng.GenerateLakeDDL(Event{}, orm.LakeTableOptions{
 	Format:      "DELTA",
 	Location:    "s3://analytics-lake/events",
@@ -47,7 +72,9 @@ ddl, err := eng.GenerateLakeDDL(Event{}, orm.LakeTableOptions{
 
 ## 2. Pure-Go HTTP / SigV4 Data Lake & Warehouse Executors (`datalake/`)
 
-Package `github.com/nuulabhq/goforest/datalake` implements `orm.Executor` directly over each platform's official HTTP/REST wire protocol — **zero CGo, zero ODBC, zero bloated SDKs**:
+[Follow a Trino query across result pages](/docs/databases-datalakes-nosql/warehouses).
+
+The eight `Open…Engine` constructors in [datalake](/reference/datalake) connect the ORM to an HTTP query service. The last entry, `NewIcebergREST`, manages catalog metadata. To run SQL against an Iceberg table, use a query engine that can read it.
 
 | Platform | Constructor | Protocol |
 | --- | --- | --- |
@@ -55,46 +82,78 @@ Package `github.com/nuulabhq/goforest/datalake` implements `orm.Executor` direct
 | **Snowflake** | `datalake.OpenSnowflakeEngine(cfg)` | SQL REST API v2 (`/api/v2/statements` + async polling) |
 | **Databricks SQL / Delta Lake** | `datalake.OpenDatabricksEngine(cfg)` | Statement Execution API v2.0 (`/api/2.0/sql/statements` + polling) |
 | **Google BigQuery** | `datalake.OpenBigQueryEngine(cfg)` | REST API v2 (`/bigquery/v2/projects/{project}/queries`) |
-| **Trino / Presto** | `datalake.OpenTrinoEngine(cfg)` | Native HTTP `/v1/statement` `nextUri` streaming |
+| **Trino / Presto** | `datalake.OpenTrinoEngine(cfg)` | HTTP `/v1/statement` with buffered `nextUri` pagination |
 | **AWS Athena** | `datalake.OpenAthenaEngine(cfg)` | Pure-Go AWS SigV4 `StartQueryExecution` / `GetQueryResults` |
 | **Turso / libSQL** | `datalake.OpenTursoEngine(cfg)` | Hrana v2 HTTP `/v2/pipeline` |
 | **Cloudflare D1** | `datalake.OpenCloudflareD1Engine(cfg)` | Cloudflare D1 REST `/d1/database/{id}/query` |
 | **Apache Iceberg REST Catalog** | `datalake.NewIcebergREST(cfg)` | Iceberg OpenAPI (`ListNamespaces`, `ListTables`, `LoadTable`, `DropTable`) |
 
-```go
-// Example: query Databricks Delta Lake or AWS Athena with Forest's typed ORM!
-eng := datalake.OpenDatabricksEngine(datalake.DatabricksConfig{
-	Host:        os.Getenv("DATABRICKS_HOST"),
-	Token:       os.Getenv("DATABRICKS_TOKEN"),
-	WarehouseID: os.Getenv("DATABRICKS_WAREHOUSE_ID"),
-	Catalog:     "main",
-	Schema:      "analytics",
-})
+For a Databricks SQL warehouse, pin a Delta version and fetch the largest orders for the selected region. The application supplies the workspace host, warehouse ID, token, catalog and schema through [DatabricksConfig](/reference/datalake#DatabricksConfig). Keep coordinates and credentials together in server configuration. Validate the requested version as a number before compiling SQL.
 
-// Use the exact same typed QueryBuilder, Repositories, Guardrails & Multi-DB ConnectionsModule:
-topOrders, err := orm.Query[OrderFact](eng).
-	AsOfVersion("42").
-	Where("region = ?", "us-east").
-	Limit(50).
-	All(ctx)
+```go
+package example
+
+import (
+	"context"
+	"errors"
+	"strconv"
+	"time"
+
+	"github.com/nuulabhq/goforest/datalake"
+	"github.com/nuulabhq/goforest/orm"
+)
+
+type OrderFact struct {
+	ID          int64
+	Region      string
+	AmountCents int64
+}
+
+func TopOrders(ctx context.Context, cfg datalake.DatabricksConfig, version int64, region string) ([]OrderFact, error) {
+	if cfg.Host == "" || cfg.WarehouseID == "" || cfg.Token == "" {
+		return nil, errors.New("incomplete warehouse connection")
+	}
+	if version < 0 || region == "" {
+		return nil, errors.New("version and region required")
+	}
+	ctx, cancel := context.WithTimeout(ctx, time.Minute)
+	defer cancel()
+	engine := datalake.OpenDatabricksEngine(cfg)
+	defer engine.Close()
+	return orm.Query[OrderFact](engine).
+		AsOfVersion(strconv.FormatInt(version, 10)).
+		WhereEq("region", region).
+		OrderBy("amount_cents", orm.Desc).OrderBy("id", orm.Asc).
+		Limit(50).All(ctx)
+}
+```
+
+With version 42, expect a `VERSION AS OF 42` clause on `order_facts`. The secondary ID ordering resolves ties. The adapter reads inline result data and does not automatically fetch every possible external chunk. Validate the response size for your projected columns. A context timeout or failed statement should leave the previous report available until a successful replacement arrives.
+
+To inspect the protocol without connecting to a cloud account, run the local warehouse fixtures.
+
+```bash
+go test ./datalake -run 'TestDatabricksSQLPollingWithORM|TestTrinoMultiPageProtocolWithORM' -v
 ```
 
 ---
 
 ## 3. Unified NoSQL, Document, Search & Time-Series Stores (`nosql/`)
 
-Package `github.com/nuulabhq/goforest/nosql` provides a generic, type-safe `nosql.Collection[T]`, `nosql.Module(store)`, and `nosql.ForCollection[T](name)` DI injection across 8 pure-Go backends:
+[Replace and filter typed documents](/docs/databases-datalakes-nosql/documents) with the local store.
+
+The first seven entries implement [nosql.Store](/reference/nosql#Store) for use with `nosql.Collection[T]`, `nosql.Module(store)`, and `nosql.ForCollection[T](name)`. The InfluxDB client uses `WritePoints` and `QueryFlux` for time-series data.
 
 | Store | Constructor | Wire Protocol |
 | --- | --- | --- |
 | **In-Memory** | `nosql.NewMemoryStore()` | Thread-safe in-memory filter/sort/pagination |
-| **Redis JSON** | `nosql.NewRedisStore(redisClient)` | Redis Hash JSON documents |
+| **Redis hashes** | `nosql.NewRedisStore(redisClient)` | Redis Hash JSON documents |
 | **AWS DynamoDB** | `nosql.NewDynamoDB(cfg)` | Pure-Go AWS SigV4 JSON-RPC (`PutItem`/`GetItem`/`Scan`/`DeleteItem`) |
 | **Elasticsearch / OpenSearch** | `nosql.NewElasticsearch(cfg)` | REST `_doc`, `_search`, `_count` |
 | **Google Cloud Firestore** | `nosql.NewFirestore(cfg)` | REST v1 documents & `:runQuery` |
 | **Apache CouchDB / Cloudant** | `nosql.NewCouchDB(cfg)` | REST + Mango `_find` + automatic `_rev` delete |
-| **MongoDB Atlas Data API** | `nosql.NewMongoDataAPI(cfg)` | HTTP Data API (`replaceOne`/`findOne`/`find`/`deleteOne`) |
-| **InfluxDB v2 / v3** | `nosql.NewInfluxDB(cfg)` | Line Protocol `/api/v2/write` + Flux `/api/v2/query` |
+| **MongoDB Data API** | `nosql.NewMongoDataAPI(cfg)` | HTTP Data API (`replaceOne`/`findOne`/`find`/`deleteOne`) |
+| **InfluxDB time-series client** | `nosql.NewInfluxDB(cfg)` | Line Protocol `/api/v2/write` + Flux `/api/v2/query` |
 
 ```go
 app := forest.New([]*forest.Module{
@@ -111,4 +170,6 @@ app := forest.New([]*forest.Module{
 
 ---
 
-**Previous**: [Reliability & Standalone Apps](15-reliability-standalone.md) · **Home**: [Getting Started](01-getting-started.md)
+Inside the catalog service, inject `*nosql.Collection[Product]`. Use `Put(ctx, id, product)` for a complete replacement and `Get(ctx, id)` for an exact key lookup. A missing key yields `nosql.ErrNotFound` on adapters supporting that mapping. Treat a successful empty `Find` as an empty list. Before depending on an ordered page, check whether the adapter filters or sorts before applying a remote limit.
+
+Before using a hosted service, try an in-memory collection in the [NoSQL tests](https://github.com/nuulabhq/goforest/blob/v0.6.0/nosql/nosql_test.go) or [check Redis locally](/docs/compatibility#check-redis-locally). See [ORM and data](/docs/orm-data) for models, repositories and migrations.

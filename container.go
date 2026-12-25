@@ -21,6 +21,7 @@ const (
 
 // ProviderDef declares a dependency registered into a Module or Container.
 type ProviderDef struct {
+	module   *ModuleRef
 	provides reflect.Type
 	scope    Scope
 	build    func(c *Container, stack []reflect.Type) (any, error)
@@ -180,6 +181,8 @@ func Bind[Iface any, Impl any]() ProviderDef {
 // It supports singleton, request-scoped, and transient providers, constructor
 // auto-wiring, interface bindings, cycle detection, and test overrides.
 type Container struct {
+	source    *Container
+	ref       *ModuleRef
 	mu        sync.RWMutex
 	parent    *Container
 	defs      map[reflect.Type]ProviderDef
@@ -198,6 +201,9 @@ func NewContainer() *Container {
 // Child creates a request-scoped child container sharing singleton definitions
 // and instances with its parent, while isolating ScopeRequest instances.
 func (c *Container) Child() *Container {
+	if c.source != nil {
+		return c.source.Child().forModule(c.ref)
+	}
 	return &Container{
 		parent:    c,
 		defs:      make(map[reflect.Type]ProviderDef),
@@ -207,12 +213,14 @@ func (c *Container) Child() *Container {
 
 // Register adds one or more ProviderDefs to the container.
 func (c *Container) Register(defs ...ProviderDef) {
+	c = c.base()
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	for _, d := range defs {
 		if d.provides == nil {
 			continue
 		}
+		d.module = c.defs[d.provides].module
 		c.defs[d.provides] = d
 	}
 }
@@ -220,11 +228,13 @@ func (c *Container) Register(defs ...ProviderDef) {
 // Override replaces any existing provider or cached instance for the given def.
 // Ideal for swapping real dependencies with mocks in tests.
 func (c *Container) Override(def ProviderDef) {
+	c = c.base()
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	if def.provides == nil {
 		return
 	}
+	def.module = c.defs[def.provides].module
 	c.defs[def.provides] = def
 	delete(c.instances, def.provides)
 }
@@ -235,6 +245,10 @@ func Has[T any](c *Container) bool {
 }
 
 func (c *Container) hasType(t reflect.Type) bool {
+	if c.ref != nil {
+		def, _, ok := c.base().lookupDef(t)
+		return ok && c.visible(def)
+	}
 	c.mu.RLock()
 	_, ok := c.defs[t]
 	if !ok {
@@ -283,14 +297,15 @@ func MustResolve[T any](c *Container) T {
 // ResolveAll instantiates every singleton provider registered in this container
 // in dependency order, surfacing any missing or circular dependencies at startup.
 func (c *Container) ResolveAll() error {
-	c.mu.RLock()
-	types := make([]reflect.Type, 0, len(c.defs))
-	for t, def := range c.defs {
-		if def.scope == ScopeSingleton {
+	base := c.base()
+	base.mu.RLock()
+	types := make([]reflect.Type, 0, len(base.defs))
+	for t, def := range base.defs {
+		if def.scope == ScopeSingleton && c.visible(def) {
 			types = append(types, t)
 		}
 	}
-	c.mu.RUnlock()
+	base.mu.RUnlock()
 
 	for _, t := range types {
 		if _, err := c.resolveType(t, nil); err != nil {
@@ -302,12 +317,24 @@ func (c *Container) ResolveAll() error {
 
 // Instances returns all instantiated singletons in creation order.
 func (c *Container) Instances() []any {
-	c.mu.RLock()
-	defer c.mu.RUnlock()
-	out := make([]any, 0, len(c.order))
+	base := c.base()
+	base.mu.RLock()
+	defer base.mu.RUnlock()
+	out := make([]any, 0, len(base.order))
 	seen := make(map[any]bool)
-	for _, t := range c.order {
-		if inst, ok := c.instances[t]; ok && inst != nil {
+	for _, t := range base.order {
+		if c.ref != nil {
+			def, local := base.defs[t]
+			if !local && base.parent != nil {
+				// Request-scoped values are cached on the child while their
+				// definitions (and ownership) live on the parent.
+				def, _, _ = base.parent.lookupDef(t)
+			}
+			if !c.visible(def) {
+				continue
+			}
+		}
+		if inst, ok := base.instances[t]; ok && inst != nil {
 			// Deduplicate interface bindings pointing to the same pointer instance.
 			rv := reflect.ValueOf(inst)
 			if rv.Kind() == reflect.Pointer {
@@ -370,10 +397,10 @@ func (c *Container) lookupInterfaceFallback(t reflect.Type) (reflect.Type, bool)
 	}
 	var match reflect.Type
 	count := 0
-	for cur := c; cur != nil; cur = cur.parent {
+	for cur := c.base(); cur != nil; cur = cur.parent {
 		cur.mu.RLock()
-		for pt := range cur.defs {
-			if pt.Kind() != reflect.Interface && pt.Implements(t) {
+		for pt, def := range cur.defs {
+			if c.visible(def) && pt.Kind() != reflect.Interface && pt.Implements(t) {
 				match = pt
 				count++
 			}
@@ -399,7 +426,13 @@ func (c *Container) resolveType(t reflect.Type, stack []reflect.Type) (any, erro
 		}
 	}
 
-	def, owner, ok := c.lookupDef(t)
+	if c.ref != nil && t == TypeOf[*ModuleRef]() {
+		return c.ref, nil
+	}
+	def, owner, ok := c.base().lookupDef(t)
+	if ok && !c.visible(def) {
+		return nil, fmt.Errorf("%w: %q cannot access %v from %q (check Imports and Exports)", ErrStrictModuleScope, c.ref.moduleName, t, def.module.moduleName)
+	}
 	if !ok {
 		// Convenience: if an interface has exactly one unambiguous implementation registered, resolve it.
 		if implType, found := c.lookupInterfaceFallback(t); found {
@@ -411,7 +444,7 @@ func (c *Container) resolveType(t reflect.Type, stack []reflect.Type) (any, erro
 	// Determine where instances are cached based on scope.
 	cacheTarget := owner
 	if def.scope == ScopeRequest {
-		cacheTarget = c
+		cacheTarget = c.base()
 	}
 
 	if def.scope == ScopeSingleton || def.scope == ScopeRequest {
@@ -424,7 +457,7 @@ func (c *Container) resolveType(t reflect.Type, stack []reflect.Type) (any, erro
 	}
 
 	nextStack := append(append([]reflect.Type(nil), stack...), t)
-	inst, err := def.build(c, nextStack)
+	inst, err := def.build(c.forModule(def.module), nextStack)
 	if err != nil {
 		return nil, err
 	}

@@ -1,0 +1,33 @@
+.manual {
+  margin: 0 auto;
+  width: min(100%, 76rem);
+  padding: clamp(1rem, 3vw, 2.5rem) clamp(1rem, 2.5vw, 2rem) 5rem;
+  overflow-wrap: anywhere;
+}
+.manual .trail-banner { margin-bottom: 1.25rem }
+.manual h1 { font-size: clamp(1.85rem, 4vw, 2.65rem); line-height: 1.08; font-weight: 850; letter-spacing: -.04em; margin: .6rem 0 }
+.manual h2 { font-weight: 800; font-size: 1.16rem }
+.manual .eyebrow { font: 700 .75rem/1.5 monospace; text-transform: uppercase; letter-spacing: .08em }
+.manual p { line-height: 1.65; font-size: .95rem }
+.manual p:not(.trail-banner *) { color: var(--text-muted) }
+.manual a:not(.tile), .manual .pill { color: var(--accent-bright); font-weight: 650 }
+.manual a:hover { text-decoration: underline; text-underline-offset: .2em }
+.manual .panel, .manual input, .manual select, .manual .pill, .manual .tile {
+  border: 1px solid var(--border);
+  background: var(--bg-elevated);
+  border-radius: .85rem;
+  padding: .65rem .95rem;
+}
+.manual .panel, .manual .tile { padding: clamp(1rem, 2vw, 1.45rem) }
+.manual .pill { font-size: .85rem; cursor: pointer; border-radius: 3rem; padding: .5rem .85rem }
+.manual .tiles { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(20rem, 100%), 1fr)); gap: 1rem }
+.manual .tile { display:flex; flex-direction:column; gap: .5rem }
+.manual .tile p { flex: 1 }
+.manual .tile span { color: var(--accent-bright); font-size: .815rem; font-weight: 700 }
+.manual .tile:hover, .manual .pill:hover { border-color: var(--accent-bright); text-decoration: none }
+.manual summary { font-weight: 700; cursor:pointer }
+.manual pre { margin: .85rem 0; padding: 1rem; line-height: 1.65; overflow: auto; tab-size: 4; background: #092c26; color: #e3f9df; font-size: .85rem; border-radius: .85rem }
+@media(max-width:600px) {
+  .manual .trail-banner h1 { font-size:1.65rem }
+  .manual .trail-banner p { font-size:.83rem }
+}

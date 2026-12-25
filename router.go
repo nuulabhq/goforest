@@ -124,7 +124,9 @@ func (rb *RouteBuilder) Deprecated() *RouteBuilder {
 }
 
 type routeEntry struct {
+	strictJSON       bool
 	info             RouteInfo
+	captures         []pathCapture
 	handler          HandlerFunc
 	groupPipeline    pipelineConfig
 	localPipeline    pipelineConfig
@@ -133,13 +135,34 @@ type routeEntry struct {
 	skipGlobalPrefix bool
 }
 
+// The trie shares nodes between methods, versions and route prefixes.
+// Parameter names belong to the selected route, not the first registration.
+type pathCapture struct {
+	name     string
+	index    int
+	wildcard bool
+}
+
+func (e *routeEntry) pathValues(segments []string) map[string]string {
+	if len(e.captures) == 0 {
+		return nil
+	}
+	values := make(map[string]string, len(e.captures))
+	for _, p := range e.captures {
+		if p.wildcard {
+			values[p.name] = strings.Join(segments[p.index:], "/")
+		} else {
+			values[p.name] = segments[p.index]
+		}
+	}
+	return values
+}
+
 // routeNode is a segment trie node for fast HTTP path dispatch.
 type routeNode struct {
 	staticChildren map[string]*routeNode
 	paramChild     *routeNode
-	paramName      string
 	wildcardChild  *routeNode
-	wildcardName   string
 	handlers       map[string][]*routeEntry // HTTP method -> versioned routeEntries
 }
 
@@ -173,7 +196,8 @@ func (t *routeTree) rebuild() {
 func (t *routeTree) indexEntry(entry *routeEntry) {
 	segs := splitPath(entry.info.Path)
 	cur := t.root
-	for _, seg := range segs {
+	entry.captures = entry.captures[:0]
+	for i, seg := range segs {
 		if strings.HasPrefix(seg, "*") {
 			name := strings.TrimPrefix(seg, "*")
 			if name == "" {
@@ -181,16 +205,16 @@ func (t *routeTree) indexEntry(entry *routeEntry) {
 			}
 			if cur.wildcardChild == nil {
 				cur.wildcardChild = newRouteNode()
-				cur.wildcardName = name
 			}
+			entry.captures = append(entry.captures, pathCapture{name: name, index: i, wildcard: true})
 			cur = cur.wildcardChild
 			break
 		}
 		if name, ok := parseParamSegment(seg); ok {
 			if cur.paramChild == nil {
 				cur.paramChild = newRouteNode()
-				cur.paramName = name
 			}
+			entry.captures = append(entry.captures, pathCapture{name: name, index: i})
 			cur = cur.paramChild
 			continue
 		}
@@ -230,21 +254,20 @@ func versionSignature(info RouteInfo) string {
 
 func (t *routeTree) match(method, rawPath, reqVersion string) (*routeEntry, map[string]string, []string) {
 	segs := splitPath(rawPath)
-	params := make(map[string]string)
-	node := t.matchNode(t.root, segs, 0, params)
+	node := t.matchNode(t.root, segs, 0)
 	if node == nil || len(node.handlers) == 0 {
 		return nil, nil, nil
 	}
 	if list, ok := node.handlers[method]; ok {
 		if entry := selectVersionEntry(list, reqVersion); entry != nil {
-			return entry, params, nil
+			return entry, entry.pathValues(segs), nil
 		}
 	}
 	// HEAD falls back to GET if registered
 	if method == http.MethodHead {
 		if list, ok := node.handlers[http.MethodGet]; ok {
 			if entry := selectVersionEntry(list, reqVersion); entry != nil {
-				return entry, params, nil
+				return entry, entry.pathValues(segs), nil
 			}
 		}
 	}
@@ -296,13 +319,12 @@ func effectiveVersions(info RouteInfo) []string {
 	return nil
 }
 
-func (t *routeTree) matchNode(cur *routeNode, segs []string, idx int, params map[string]string) *routeNode {
+func (t *routeTree) matchNode(cur *routeNode, segs []string, idx int) *routeNode {
 	if idx == len(segs) {
 		if len(cur.handlers) > 0 {
 			return cur
 		}
 		if cur.wildcardChild != nil && len(cur.wildcardChild.handlers) > 0 {
-			params[cur.wildcardName] = ""
 			return cur.wildcardChild
 		}
 		return nil
@@ -311,21 +333,18 @@ func (t *routeTree) matchNode(cur *routeNode, segs []string, idx int, params map
 
 	// 1. Static match (highest precedence)
 	if next, ok := cur.staticChildren[seg]; ok {
-		if matched := t.matchNode(next, segs, idx+1, params); matched != nil {
+		if matched := t.matchNode(next, segs, idx+1); matched != nil {
 			return matched
 		}
 	}
 	// 2. Parameter match (:id or {id})
 	if cur.paramChild != nil {
-		params[cur.paramName] = seg
-		if matched := t.matchNode(cur.paramChild, segs, idx+1, params); matched != nil {
+		if matched := t.matchNode(cur.paramChild, segs, idx+1); matched != nil {
 			return matched
 		}
-		delete(params, cur.paramName)
 	}
 	// 3. Wildcard match (*filepath)
 	if cur.wildcardChild != nil {
-		params[cur.wildcardName] = strings.Join(segs[idx:], "/")
 		return cur.wildcardChild
 	}
 	return nil
@@ -381,7 +400,10 @@ func (p plainRouteHandler) toHandlerFunc() HandlerFunc { return p.fn }
 func (p plainRouteHandler) reqType() reflect.Type      { return nil }
 func (p plainRouteHandler) resType() reflect.Type      { return nil }
 
-// Router registers HTTP routes with prefixes, groups, and NestJS pipeline layers.
+// Router registers HTTP routes with prefixes, groups, and pipeline layers.
+// Use [HandleJSON] for a validated body and [RouteBuilder.Guards] for
+// checks before decoding. A standard net/http handler can read :id or {id}
+// with r.PathValue("id"). See [HeaderGuard] and [TenantSession].
 type Router struct {
 	tree             *routeTree
 	prefix           string
@@ -458,8 +480,9 @@ func (r *Router) Tags(tags ...string) *Router {
 }
 
 // Add registers a route for any HTTP method. handler may be a forest.HandlerFunc,
-// func(*forest.Ctx) error, a typed RouteHandler (from forest.Handle / HandleNoBody / HandleVoid),
-// or a standard http.Handler / http.HandlerFunc.
+// func(*forest.Ctx) error, a typed RouteHandler such as [HandleJSON],
+// or a standard http.Handler / http.HandlerFunc. Use r.PathValue("id") for
+// :id and {id} segments in net/http handlers.
 func (r *Router) Add(method, path string, handler any) *RouteBuilder {
 	fullPath := joinPath(r.prefix, path)
 	var rh RouteHandler
@@ -470,7 +493,7 @@ func (r *Router) Add(method, path string, handler any) *RouteBuilder {
 		rh = plainRouteHandler{fn: h}
 	case func(*Ctx) error:
 		rh = plainRouteHandler{fn: h}
-	case http.HandlerFunc:
+	case func(http.ResponseWriter, *http.Request):
 		rh = plainRouteHandler{fn: func(c *Ctx) error {
 			h(c.Response(), c.Request())
 			return nil
@@ -503,14 +526,21 @@ func (r *Router) Add(method, path string, handler any) *RouteBuilder {
 		groupPipeline:    r.pipeline.clone(),
 		skipGlobalPrefix: r.skipGlobalPrefix,
 	}
+	_, entry.strictJSON = rh.(strictJSONRoute)
 	r.tree.add(entry)
-	return &RouteBuilder{entry: entry}
+	builder := &RouteBuilder{entry: entry}
+	if entry.strictJSON {
+		builder.Response(400, "Invalid JSON or validation failure").Response(413, "Request body too large")
+	}
+	return builder
 }
 
 func (r *Router) GET(path string, handler any) *RouteBuilder {
 	return r.Add(http.MethodGet, path, handler)
 }
 
+// POST registers a POST route. Wrap a typed handler with [HandleJSON] to
+// require one non-null JSON value, validate it and return 201 on success.
 func (r *Router) POST(path string, handler any) *RouteBuilder {
 	return r.Add(http.MethodPost, path, handler)
 }

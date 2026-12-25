@@ -1,7 +1,7 @@
 export type ForestTimeOfDay = 'night' | 'day'
 
 export function useForestTheme() {
-  const timeOfDay = useState<ForestTimeOfDay>('forest-time-of-day', () => 'night')
+  const timeOfDay = useState<ForestTimeOfDay>('forest-time-of-day', () => 'day')
 
   const isNight = computed(() => timeOfDay.value === 'night')
   const isDay = computed(() => timeOfDay.value === 'day')

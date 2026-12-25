@@ -1,0 +1,10 @@
+package booking
+
+// Total prices an HTTP booking in cents.
+func Total(cents, quantity int) (int, error) {
+	total := cents * quantity
+	if quantity > 5 {
+		total = total * 85 / 100
+	}
+	return total, nil
+}

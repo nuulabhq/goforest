@@ -1,0 +1,136 @@
+package main
+
+import (
+	"context"
+	"database/sql"
+	"encoding/json"
+	"errors"
+	"net/http"
+
+	_ "modernc.org/sqlite"
+)
+
+// The booking service and the seat ledger never share a transaction.
+const bookingSchema = `PRAGMA foreign_keys=ON;
+CREATE TABLE bookings (id TEXT PRIMARY KEY, seats INTEGER NOT NULL, state TEXT NOT NULL CHECK(state IN ('pending','sent')));
+CREATE TABLE outbox (seq INTEGER PRIMARY KEY AUTOINCREMENT, booking_id TEXT NOT NULL UNIQUE REFERENCES bookings(id));`
+
+const ledgerSchema = `CREATE TABLE receipts(booking_id TEXT PRIMARY KEY, seats INTEGER NOT NULL);
+CREATE TABLE inventory(id INTEGER PRIMARY KEY, used INTEGER NOT NULL);
+INSERT INTO inventory VALUES(1,0);`
+
+type booking struct {
+	ID    string `json:"id"`
+	Seats int    `json:"seats"`
+}
+
+var errConflict = errors.New("different seats for existing booking ID")
+
+// Input bookings have a nonempty ID and positive seats. Atomically insert the
+// pending booking and an outbox entry. Replaying an identical booking succeeds
+// without any changes, even after dispatch. Return errConflict for an ID with a
+// different quantity. All durable state must live in the supplied databases.
+func enqueue(ctx context.Context, src *sql.DB, b booking) error {
+	_, err := src.ExecContext(ctx, "INSERT INTO bookings VALUES(?,?,'pending')", b.ID, b.Seats)
+	return err
+}
+
+// A single worker attempts the lowest seq once per call. Return (false,nil) for
+// an empty queue. Pass ctx to deliver. Return (true,err) on delivery or
+// acknowledgement failure, leaving the booking pending and its event queued.
+// After success, mark sent and remove the event in one local transaction.
+// A restarted worker must resume from the existing outbox.
+func dispatch(ctx context.Context, src *sql.DB, deliver func(context.Context, booking) error) (bool, error) {
+	return false, nil
+}
+
+// Atomically record a receipt and increment inventory.used by Seats.
+// Identical replays succeed with no effect. Return errConflict for a changed
+// quantity. This service may commit before the sender observes a failure.
+func consume(ctx context.Context, dst *sql.DB, b booking) error {
+	_, err := dst.ExecContext(ctx, "UPDATE inventory SET used=used+? WHERE id=1", b.Seats)
+	return err
+}
+
+// Each request simulates two services, one worker, and one lost acknowledgement.
+func handleTask(w http.ResponseWriter, r *http.Request) {
+	var in struct {
+		Bookings []booking `json:"bookings"`
+	}
+	if json.NewDecoder(r.Body).Decode(&in) != nil {
+		w.WriteHeader(400)
+		return
+	}
+	src, err := sql.Open("sqlite", ":memory:")
+	if err != nil {
+		w.WriteHeader(500)
+		return
+	}
+	defer src.Close()
+	dst, err := sql.Open("sqlite", ":memory:")
+	if err != nil {
+		w.WriteHeader(500)
+		return
+	}
+	defer dst.Close()
+	src.SetMaxOpenConns(1)
+	dst.SetMaxOpenConns(1)
+	ctx := r.Context()
+	if _, err := src.ExecContext(ctx, bookingSchema); err != nil {
+		w.WriteHeader(500)
+		return
+	}
+	if _, err := dst.ExecContext(ctx, ledgerSchema); err != nil {
+		w.WriteHeader(500)
+		return
+	}
+	for _, b := range in.Bookings {
+		if b.ID == "" || b.Seats < 1 {
+			w.WriteHeader(400)
+			return
+		}
+		if err := enqueue(ctx, src, b); err != nil {
+			if errors.Is(err, errConflict) {
+				w.WriteHeader(409)
+			} else {
+				w.WriteHeader(500)
+			}
+			return
+		}
+	}
+	out := struct {
+		Delivered int `json:"delivered"`
+		Pending   int `json:"pending"`
+		Seats     int `json:"seats"`
+		Attempts  int `json:"attempts"`
+	}{}
+	lost := errors.New("lost acknowledgement")
+	deliver := func(ctx context.Context, b booking) error {
+		out.Attempts++
+		if err := consume(ctx, dst, b); err != nil {
+			return err
+		}
+		if out.Attempts == 1 {
+			return lost
+		}
+		return nil
+	}
+	for range len(in.Bookings) + 2 {
+		attempted, err := dispatch(ctx, src, deliver)
+		if err != nil && !errors.Is(err, lost) {
+			w.WriteHeader(500)
+			return
+		}
+		if !attempted {
+			break
+		}
+	}
+	if dst.QueryRowContext(ctx, "SELECT COUNT(*) FROM receipts").Scan(&out.Delivered) != nil ||
+		src.QueryRowContext(ctx, "SELECT COUNT(*) FROM outbox").Scan(&out.Pending) != nil ||
+		dst.QueryRowContext(ctx, "SELECT used FROM inventory WHERE id=1").Scan(&out.Seats) != nil {
+		w.WriteHeader(500)
+		return
+	}
+	w.Header().Set("Content-Type", "application/json")
+	_ = json.NewEncoder(w).Encode(out)
+}

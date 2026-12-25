@@ -1,0 +1,44 @@
+# {{.Title}}
+
+Run the commands below from the application directory with Go 1.26 or newer.
+
+~~~sh
+go mod tidy
+{{if .HasBundle}}(cd web && pnpm install && pnpm build)
+{{end}}go test ./...
+{{if ne .Database "none"}}{{if ne .Database "sqlite"}}# Export DATABASE_URL before running database commands or starting the server.
+{{end}}go run . migrate
+go run . seed
+{{end}}go run .
+~~~
+
+Try [the greeting](http://localhost:{{.Port}}/api/greetings/Ranger), [the API explorer](http://localhost:{{.Port}}/docs) and [readiness](http://localhost:{{.Port}}/ready). Set PORT to override {{.Port}}.
+{{if ne .Frontend "none"}}
+Open the [home page](http://localhost:{{.Port}}/). The server embeds web assets at build time.{{if .HasBundle}} Rebuild the {{.Frontend}} bundle with `cd web && pnpm build`, then restart Go. Without a bundle the server renders the HTML form.{{end}}
+{{end}}
+{{if ne .Auth "none"}}
+## Authentication
+
+The greeting and health endpoints are public. The generated .env file contains random local credentials. Keep it out of source control. Use different credentials from your secret manager in deployment. Authentication reads the process environment before .env.
+{{if eq .Auth "jwt"}}
+POST JSON with fields `user` and `password` to /api/login using LOGIN_USER and LOGIN_PASSWORD. Supply the returned access_token as a Bearer token to /api/me. The token lasts 15 minutes. This example has one configured account. Replace it with a user repository before allowing public registration. Set JWT_SECRET to at least 32 bytes and LOGIN_PASSWORD to at least 16.
+{{else}}
+Send API_KEY as the X-API-Key header to /api/me. Use at least 32 bytes.
+{{end}}{{end}}
+{{if ne .Database "none"}}
+## Database
+
+This application uses {{.Database}} with {{if eq .ORM "sql"}}database/sql for queries{{else}}Forest ORM{{end}}. {{if eq .Database "sqlite"}}It creates forest.db in the working directory by default.{{else}}Export DATABASE_URL in your shell as {{if eq .Database "postgres"}}a PostgreSQL URL{{else}}a MySQL DSN such as user:password@tcp(host:3306)/dbname{{end}}.{{end}} Database and queue settings come from the process environment.
+
+Check `go run . migrate status` or `go run . migrate dry-run`. Add new versions in migrations.go. Seed only a development database. Try [page two](http://localhost:{{.Port}}/api/trails?page=2&per_page=2). The first migration's rollback drops the trails table and its data.
+{{end}}
+## Application commands
+
+Run `go run . commands` to list commands and `go run . commands greet --name Timber` to run one. With the Forest CLI installed, use `forest g command report` to add a new command or `forest g module permits` to add and register a feature.
+
+Try `go run . queue work --once` with no Redis address for a local example. Set FOREST_REDIS_ADDR to the same host:port in both processes for `go run . queue push` and `go run . queue work`. Try `go run . schedule run --once` or choose an interval with `--every 1m`.
+{{if .Docker}}
+## Run in Compose
+
+After `go mod tidy`, run `docker compose build`. {{if ne .Database "none"}}Run `docker compose run --rm app migrate` first. {{if eq .Database "sqlite"}}The SQLite database uses the trails volume.{{else}}Set DATABASE_URL to a database reachable from inside the container.{{end}} {{end}}Start with `docker compose up`. Compose binds the app to localhost on port {{.Port}}.
+{{end}}

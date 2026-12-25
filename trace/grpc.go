@@ -7,6 +7,7 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"net/url"
 	"strings"
 
@@ -15,7 +16,9 @@ import (
 	"google.golang.org/grpc/credentials"
 	"google.golang.org/grpc/credentials/insecure"
 	"google.golang.org/grpc/metadata"
+	"google.golang.org/grpc/status"
 	"google.golang.org/protobuf/encoding/protojson"
+	"google.golang.org/protobuf/proto"
 )
 
 func dialCollector(endpoint string) (*grpc.ClientConn, error) {
@@ -52,24 +55,34 @@ func grpcMessage(spans []SpanData, cfg OTLPConfig) (*collector.ExportTraceServic
 	req := new(collector.ExportTraceServiceRequest)
 	return req, protojson.Unmarshal(data, req)
 }
-func (e *OTLPExporter) sendBatch(spans []SpanData) error {
-	if e.conn == nil {
+
+// sendBatch returns the rejected span count on a successful RPC or HTTP
+// response. Transport and encoding failures apply to the whole batch.
+func (e *OTLPExporter) sendBatch(spans []SpanData) (int64, error) {
+	if e.conn == nil && !e.cfg.HTTPProtobuf {
 		body, err := json.Marshal(EncodeOTLP(spans, e.cfg.ServiceName, e.cfg.ResourceAttrs))
 		if err != nil {
-			return err
+			return 0, errors.New("trace: OTLP JSON encoding failed")
 		}
 		return e.post(body)
 	}
 	req, err := grpcMessage(spans, e.cfg)
 	if err != nil {
-		return err
+		return 0, errors.New("trace: OTLP request encoding failed")
+	}
+	if e.cfg.HTTPProtobuf {
+		body, err := proto.Marshal(req)
+		if err != nil {
+			return 0, errors.New("trace: OTLP protobuf encoding failed")
+		}
+		return e.post(body)
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), e.cfg.Timeout)
 	defer cancel()
 	ctx = metadata.NewOutgoingContext(ctx, metadata.New(e.cfg.Headers))
 	res, err := collector.NewTraceServiceClient(e.conn).Export(ctx, req)
-	if err == nil && res.GetPartialSuccess().GetRejectedSpans() > 0 {
-		return errors.New("trace collector rejected spans")
+	if err != nil {
+		return 0, fmt.Errorf("trace: OTLP export: gRPC %s", status.Code(err))
 	}
-	return err
+	return res.GetPartialSuccess().GetRejectedSpans(), nil
 }

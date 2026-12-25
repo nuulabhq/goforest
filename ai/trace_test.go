@@ -3,10 +3,12 @@ package ai_test
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"testing"
 
 	"github.com/nuulabhq/goforest/ai"
 	"github.com/nuulabhq/goforest/core"
+	"github.com/nuulabhq/goforest/eval"
 	"github.com/nuulabhq/goforest/tools"
 	"github.com/nuulabhq/goforest/trace"
 )
@@ -44,7 +46,7 @@ func TestTrace_GenerateTextTree(t *testing.T) {
 	ctx, root := trace.Start(trace.WithRecorder(context.Background(), store), trace.KindStep, "summarize")
 	llm := &mockToolLLM{responses: []*core.ModelResponse{
 		{ToolCalls: []core.ToolCall{{ID: "c1", Name: "add", Arguments: json.RawMessage(`{"a":1}`)}}, FinishReason: "tool_calls",
-			Usage: core.Usage{InputTokens: 10, OutputTokens: 2, TotalTokens: 12}, Provider: "openai", Model: "gpt-x"},
+			Usage: core.Usage{InputTokens: 10, OutputTokens: 2, TotalTokens: 12, CacheReadTokens: 4, CacheWriteTokens: 2, ReasoningTokens: 1}, Provider: "openai", Model: "gpt-x"},
 		{Text: "the answer is 3", FinishReason: "stop", Usage: core.Usage{InputTokens: 20, OutputTokens: 5, TotalTokens: 25}},
 	}}
 	res, err := ai.GenerateText(ctx, ai.GenerateTextRequest{Model: llm, Prompt: "1+2?", Tools: addRegistry(t)})
@@ -68,6 +70,16 @@ func TestTrace_GenerateTextTree(t *testing.T) {
 	if len(llmSpans) != 2 || llmSpans[0].ParentID != s1.SpanID || llmSpans[0].Attrs[trace.AttrProvider] != "openai" ||
 		llmSpans[0].Attrs[trace.AttrModel] != "gpt-x" || llmSpans[0].Attrs[trace.AttrTokensIn] != 10 {
 		t.Fatalf("llm spans = %+v", llmSpans)
+	}
+	meta := trace.AIMetadataSpan(llmSpans[0]).Attrs
+	if meta["llm.token_count.total"] != 12 || meta["gen_ai.usage.cache_read.input_tokens"] != 4 ||
+		meta["gen_ai.usage.cache_creation.input_tokens"] != 2 || meta["gen_ai.usage.reasoning.output_tokens"] != 1 {
+		t.Fatalf("incomplete model usage: %v", meta)
+	}
+	for _, parent := range []trace.SpanData{run[0], s1, s2} {
+		if trace.AIMetadataSpan(parent).Attrs[trace.AttrTokensIn] != nil {
+			t.Fatal("model tokens counted again on a parent span")
+		}
 	}
 	tool := spansNamed(spans, trace.KindTool, "add")
 	if len(tool) != 1 || tool[0].ParentID != s1.SpanID || tool[0].Output != "3" || tool[0].Attrs["tool_call_id"] != "c1" {
@@ -130,5 +142,17 @@ func TestTrace_ApprovalStreamAndEmbed(t *testing.T) {
 	emb := spansNamed(spans, trace.KindLLM, "embed")
 	if len(emb) != 1 || emb[0].Attrs["inputs"] != 2 || emb[0].Attrs["operation"] != "embed" {
 		t.Fatalf("embed span = %+v", emb)
+	}
+	// These chat, streaming, and embedding clients reported no measurements.
+	// Parent summaries retain zero counts but cannot satisfy usage budgets.
+	if gen[0].Attrs[trace.AttrTokensIn] != 0 || step.Attrs[trace.AttrTokensOut] != 0 {
+		t.Fatal("missing parent usage summary")
+	}
+	for i, s := range spans {
+		spans[i] = trace.AIMetadataSpan(s)
+	}
+	report, err := eval.EvaluateTrajectory(spans, eval.TrajectoryPolicy{MaxTokens: 100, MaxCostUSD: 1})
+	if !errors.Is(err, eval.ErrTrajectoryFailed) || report.ModelCalls != 4 || report.MissingTokens != 4 || report.MissingCost != 4 {
+		t.Fatalf("unreported model usage: %+v, %v", report, err)
 	}
 }

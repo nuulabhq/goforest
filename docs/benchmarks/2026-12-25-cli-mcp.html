@@ -1,0 +1,47 @@
+<!doctype html><html lang="en">
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Forest · Agent tools benchmark</title>
+<style>
+:root{color-scheme:light dark;--fg:var(--foreground,light-dark(#11392d,#e6faf2));--dim:var(--muted-foreground,light-dark(#50675f,#bbcac5));--edge:var(--border,light-dark(#d5dfdb,#3e554f));--base:var(--secondary,light-dark(#ecf2ef,#223d36));--green:var(--chart-2,light-dark(#087a51,#68e4ae));--blue:var(--chart-1,light-dark(#4c7390,#8fb7d2));--mid:var(--chart-3,light-dark(#7660ad,#c3a4f0));font:15px/1.5 var(--font-sans,system-ui,sans-serif);color:var(--fg)}
+body{max-width:880px;margin:0 auto;font-variant-numeric:tabular-nums}*{box-sizing:border-box}p{margin:10px 0}label,.note,summary{font-size:13px;color:var(--dim)}nav{display:flex;gap:10px;flex-wrap:wrap;margin:12px 0}label{flex:1;min-width:140px}select{display:block;font:inherit;color:var(--fg);background:var(--card,Canvas);border:1px solid var(--edge);border-radius:7px;width:100%;padding:8px;margin-top:4px}
+.row{display:grid;grid-template-columns:105px 1fr 65px 60px;gap:7px;align-items:center;min-height:43px}.row span{text-align:right}.head{font-size:12px;color:var(--dim);min-height:28px}
+.track{height:14px;background:var(--base);border-radius:4px;overflow:hidden}.bar{height:100%;border-radius:4px;background:var(--blue)}.cli .bar{background:var(--mid)}.both .bar{background:var(--green)}
+details{border-top:1px solid var(--edge);margin-top:16px}summary{cursor:pointer;padding:12px 0}.scroll{overflow-x:auto}table{border-collapse:collapse;min-width:100%;white-space:nowrap;font-size:13px}td,th{border-bottom:1px solid var(--edge);padding:6px;text-align:left}
+@media(max-width:480px){.row{font-size:13px;grid-template-columns:86px 1fr 52px 41px;gap:6px}.head{font-size:11px}label{min-width:130px}}
+</style></head><body><main>
+<p id="summary" aria-live="polite"></p>
+<nav aria-label="Filter trials">
+<label>Coding model<select id="model"><option value="">All three models</option><option value="gpt-6.3-astra">GPT-6.3 Astra</option><option value="gpt-6.2-sol">GPT-6.2 Sol</option><option value="gpt-6.1-terra">GPT-6.1 Terra</option></select></label>
+<label>Application<select id="app"><option value="">Both services</option><option value="commerce">Order returns</option><option value="support">Support desk</option></select></label>
+<label>Compare medians<select id="metric"><option value="seconds">Coding time</option><option value="coverage">Test coverage</option><option value="lines">Test lines added</option></select></label>
+</nav>
+<div id="plot" aria-live="polite"></div>
+<p class="note" id="key"></p>
+<details><summary>Inspect individual sessions and tool calls</summary>
+<div class="scroll" tabindex="0" role="region" aria-label="Matching sessions"><table>
+<thead><tr><th>ID</th><th>Workflow</th><th>Model</th><th>App</th><th>Time</th><th>Coverage</th><th>Passed</th><th>CLI calls</th><th>MCP calls</th></tr></thead>
+<tbody id="rows"></tbody></table></div></details>
+<p class="note">One independent agent per model, application and workflow. Every group ran the same Forest checkout. Tool counts include discovery and retries. The grader’s own calls are excluded.</p>
+<noscript>Use the Markdown report to see the results without JavaScript.</noscript>
+</main>
+<script>
+const trials=[{"id":"01","application":"support","workflow":"go","model":"gpt-6.3-astra","seconds":64.194,"passed":true,"stress":true,"coverage":95.4,"lines":169,"cli":0,"mcp":0},{"id":"02","application":"commerce","workflow":"go","model":"gpt-6.2-sol","seconds":82.196,"passed":true,"stress":true,"coverage":83.0,"lines":144,"cli":0,"mcp":0},{"id":"03","application":"support","workflow":"go","model":"gpt-6.1-terra","seconds":42.631,"passed":true,"stress":true,"coverage":90.4,"lines":53,"cli":0,"mcp":0},{"id":"04","application":"commerce","workflow":"cli","model":"gpt-6.3-astra","seconds":61.231,"passed":true,"stress":true,"coverage":84.2,"lines":149,"cli":2,"mcp":0},{"id":"05","application":"support","workflow":"cli","model":"gpt-6.2-sol","seconds":98.223,"passed":true,"stress":true,"coverage":95.7,"lines":148,"cli":5,"mcp":0},{"id":"06","application":"commerce","workflow":"cli","model":"gpt-6.1-terra","seconds":44.677,"passed":true,"stress":true,"coverage":79.6,"lines":56,"cli":4,"mcp":0},{"id":"07","application":"support","workflow":"both","model":"gpt-6.3-astra","seconds":75.47,"passed":true,"stress":true,"coverage":95.5,"lines":135,"cli":3,"mcp":1},{"id":"08","application":"commerce","workflow":"both","model":"gpt-6.2-sol","seconds":68.254,"passed":true,"stress":true,"coverage":82.6,"lines":149,"cli":1,"mcp":3},{"id":"09","application":"support","workflow":"both","model":"gpt-6.1-terra","seconds":41.354,"passed":true,"stress":true,"coverage":90.4,"lines":41,"cli":1,"mcp":2},{"id":"10","application":"commerce","workflow":"both","model":"gpt-6.3-astra","seconds":58.022,"passed":true,"stress":true,"coverage":84.2,"lines":135,"cli":2,"mcp":2},{"id":"11","application":"support","workflow":"both","model":"gpt-6.2-sol","seconds":93.094,"passed":true,"stress":true,"coverage":95.6,"lines":200,"cli":1,"mcp":2},{"id":"12","application":"commerce","workflow":"both","model":"gpt-6.1-terra","seconds":40.613,"passed":true,"stress":true,"coverage":74.6,"lines":65,"cli":1,"mcp":1},{"id":"13","application":"support","workflow":"cli","model":"gpt-6.3-astra","seconds":67.593,"passed":true,"stress":true,"coverage":95.5,"lines":124,"cli":3,"mcp":0},{"id":"14","application":"commerce","workflow":"cli","model":"gpt-6.2-sol","seconds":64.157,"passed":true,"stress":true,"coverage":82.0,"lines":158,"cli":2,"mcp":0},{"id":"15","application":"support","workflow":"cli","model":"gpt-6.1-terra","seconds":56.587,"passed":true,"stress":true,"coverage":88.6,"lines":36,"cli":3,"mcp":0},{"id":"16","application":"commerce","workflow":"go","model":"gpt-6.3-astra","seconds":80.266,"passed":true,"stress":true,"coverage":84.2,"lines":213,"cli":0,"mcp":0},{"id":"17","application":"support","workflow":"go","model":"gpt-6.2-sol","seconds":106.789,"passed":true,"stress":true,"coverage":95.6,"lines":143,"cli":0,"mcp":0},{"id":"18","application":"commerce","workflow":"go","model":"gpt-6.1-terra","seconds":39.556,"passed":true,"stress":true,"coverage":79.9,"lines":59,"cli":0,"mcp":0}], labels={go:"Go only",cli:"Forest CLI",both:"CLI + MCP"};
+const el=id=>document.getElementById(id);
+const median=a=>{a.sort((a,b)=>a-b);return (a[Math.floor((a.length-1)/2)]+a[Math.floor(a.length/2)])/2};
+function draw(){
+ const m=el('model').value,a=el('app').value,v=el('metric').value;
+ const xs=trials.filter(x=>(!m||x.model===m)&&(!a||x.application===a));
+ const [label,unit,note]={seconds:['Time',' s','Seconds from the first command to submission, including tool calls and test runs. Shorter bars mean less elapsed time.'],coverage:['Covered','%','Go statement coverage from each starter and the tests the agent added. Hidden checks are excluded.'],lines:['Lines','','Physical lines added in Go test files. Inspect the assertions to judge their usefulness.']}[v];
+ const groups=Object.entries(labels).map(([id,title])=>{
+   let rows=xs.filter(x=>x.workflow===id);
+   return {id,title,n:rows.length,pass:rows.filter(x=>x.passed).length,val:median(rows.map(x=>x[v]))};
+ });
+ const max=v==='coverage'?100:Math.max(1,...groups.map(g=>g.val));
+ el('summary').innerHTML='<strong>'+xs.filter(x=>x.passed).length+' of '+xs.length+' submissions passed.</strong> '+xs.filter(x=>x.stress).length+' passed the extra concurrency checks.';
+ el('plot').innerHTML='<div class="row head"><div>Workflow</div><div></div><span>'+label+'</span><span>Passed</span></div>'+groups.map(g=>'<div class="row '+g.id+'"><b>'+g.title+'</b><div class="track" aria-hidden="true"><div class="bar" style="width:'+100*g.val/max+'%"></div></div><span>'+g.val.toFixed(1)+unit+'</span><span>'+g.pass+'/'+g.n+'</span></div>').join('');
+ el('key').textContent=note;
+ el('rows').innerHTML=xs.map(x=>'<tr><td>'+x.id+'</td><td>'+labels[x.workflow]+'</td><td>'+x.model+'</td><td>'+(x.application==='commerce'?'Returns':'Support')+'</td><td>'+x.seconds.toFixed(1)+' s</td><td>'+x.coverage.toFixed(1)+'%</td><td>'+(x.passed?'Yes':'No')+'</td><td>'+x.cli+'</td><td>'+x.mcp+'</td></tr>').join('');
+}
+for(const name of ['app','model','metric'])el(name).addEventListener('change',draw);
+draw();
+</script></body></html>

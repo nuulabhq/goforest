@@ -1,0 +1,25 @@
+package main
+
+import (
+	"encoding/json"
+	"net/http"
+	"strings"
+)
+
+// The router has matched /v1/tenants/{tenant}/permits/{id}.
+func handleTask(w http.ResponseWriter, r *http.Request) {
+	parts := strings.Split(strings.Trim(r.URL.Path, "/"), "/")
+	id := parts[4]
+	p, ok := findPermit(id)
+	if !ok {
+		w.WriteHeader(404)
+		return
+	}
+	if r.Method == "DELETE" {
+		removePermit(p.Tenant, id)
+		w.WriteHeader(204)
+		return
+	}
+	w.Header().Set("Content-Type", "application/json")
+	json.NewEncoder(w).Encode(p)
+}

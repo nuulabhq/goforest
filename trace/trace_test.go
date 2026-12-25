@@ -18,6 +18,45 @@ func TestNoRecorderIsNoop(t *testing.T) {
 	s.End(nil)
 }
 
+func TestWithAdditionalRecorder(t *testing.T) {
+	defer SetRecorder(GlobalRecorder())
+	SetRecorder(nil)
+	ctx := t.Context()
+	if WithAdditionalRecorder(ctx, nil) != ctx {
+		t.Fatal("nil recorder changed context")
+	}
+	extra := NewMemoryStore(10)
+	_, only := Start(WithAdditionalRecorder(ctx, extra), KindTool, "only")
+	only.End(nil)
+	if Enabled(ctx) || only == nil {
+		t.Fatal("recorder should be installed only in the returned context")
+	}
+	global, local := NewMemoryStore(10), NewMemoryStore(10)
+	SetRecorder(global)
+	_, inherited := Start(WithAdditionalRecorder(ctx, extra), KindAgent, "inherited")
+	inherited.End(nil)
+	branch, parent := Start(WithRecorder(ctx, local), KindAgent, "local")
+	_, child := Start(WithAdditionalRecorder(branch, extra), KindLLM, "child")
+	child.End(nil)
+	parent.End(nil)
+	if child.ParentID != parent.SpanID || child.TraceID != parent.TraceID {
+		t.Fatal("adding a recorder broke the parent link")
+	}
+	for _, tc := range []struct {
+		store *MemoryStore
+		id    string
+		want  int
+	}{
+		{extra, only.TraceID, 1}, {global, inherited.TraceID, 1}, {extra, inherited.TraceID, 1},
+		{local, parent.TraceID, 2}, {extra, parent.TraceID, 1}, {global, parent.TraceID, 0},
+	} {
+		spans, _ := tc.store.Trace(tc.id)
+		if len(spans) != tc.want || (tc.want > 0 && spans[0].Status != StatusOK) {
+			t.Fatalf("got %+v, want %d completed spans", spans, tc.want)
+		}
+	}
+}
+
 func TestTreeAndStore(t *testing.T) {
 	store := NewMemoryStore(10)
 	ctx := WithRecorder(context.Background(), store)

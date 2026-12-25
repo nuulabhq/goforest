@@ -122,11 +122,21 @@ func StreamText(ctx context.Context, req GenerateTextRequest) (*StreamTextResult
 	if req.Model == nil {
 		return nil, fmt.Errorf("ai: model is required")
 	}
+	return streamText(ctx, req, nil), nil
+}
+
+type recordCompletion func(*ToolLoopResult, error)
+
+func streamText(ctx context.Context, req GenerateTextRequest, record recordCompletion) *StreamTextResult {
 	agent := req.agent()
 	history := req.history()
 	return startStream(ctx, func(ctx context.Context, emit func(StreamPart)) (*ToolLoopResult, error) {
-		return agent.runLoop(ctx, history, nil, emit)
-	}), nil
+		res, err := agent.runLoop(ctx, history, nil, emit)
+		if record != nil {
+			record(res, err)
+		}
+		return res, err
+	})
 }
 
 // startStream runs fn in a goroutine and fans its parts out to the result's
@@ -170,6 +180,9 @@ func startStream(parent context.Context, fn func(ctx context.Context, emit func(
 		loopRes, err := fn(ctx, emit)
 		if err != nil {
 			res.err = err
+			if loopRes != nil && loopRes.StoppedBy == "budget" {
+				res.final = fromLoopResult(loopRes)
+			}
 			emit(StreamPart{Type: StreamPartError, Error: err})
 			return
 		}
@@ -190,15 +203,10 @@ func StreamObject[T any](ctx context.Context, req GenerateObjectRequest[T]) (*St
 	if req.Model == nil {
 		return nil, fmt.Errorf("ai: model is required")
 	}
-	genReq := GenerateTextRequest{
-		Model:        req.Model,
-		System:       req.System,
-		Instructions: req.Instructions,
-		Prompt:       req.Prompt,
-		Messages:     req.Messages,
-		Output:       ObjectOutput[T](req.SchemaName),
-		Options:      req.Options,
-	}
+	return streamObject[T](ctx, req.textRequest(), nil), nil
+}
+
+func streamObject[T any](ctx context.Context, genReq GenerateTextRequest, record recordCompletion) *StreamObjectResult[T] {
 	agent := genReq.agent()
 	history := genReq.history()
 
@@ -228,23 +236,12 @@ func StreamObject[T any](ctx context.Context, req GenerateObjectRequest[T]) (*St
 				partials.push(v)
 			}
 		})
-		if err != nil {
-			out.err = err
-			return
+		out.final, out.err = decodeObject[T](textResult(loopRes, err))
+		if record != nil {
+			record(loopRes, out.err)
 		}
-		raw := loopRes.RawJSON
-		if len(raw) == 0 {
-			raw = json.RawMessage(extractJSON(loopRes.Text))
-		}
-		var v T
-		if err := json.Unmarshal(raw, &v); err != nil {
-			out.err = fmt.Errorf("ai: failed to decode streamed object: %w", err)
-			return
-		}
-		out.final = &ObjectResult[T]{Object: v, Raw: raw, Usage: loopRes.Usage}
 	}()
-
-	return out, nil
+	return out
 }
 
 // pipe is a single-producer channel that never blocks the producer. Values

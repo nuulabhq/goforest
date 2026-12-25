@@ -8,8 +8,10 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"maps"
 	"math"
 	"net/http"
+	"net/url"
 	"os"
 	"sort"
 	"strconv"
@@ -18,12 +20,20 @@ import (
 	"sync/atomic"
 	"time"
 
+	collector "go.opentelemetry.io/proto/otlp/collector/trace/v1"
 	"google.golang.org/grpc"
+	"google.golang.org/protobuf/encoding/protojson"
+	"google.golang.org/protobuf/proto"
 )
 
-// OTLPConfig configures an OTLPExporter (OTLP/HTTP with JSON encoding).
+// OTLPConfig configures an OTLPExporter. The default is OTLP/HTTP JSON.
 type OTLPConfig struct {
 	GRPC bool
+	// HTTPProtobuf uses binary OTLP over HTTP. Mutually exclusive with GRPC.
+	HTTPProtobuf bool
+	// AIMetadata applies AIMetadataSpan before each span enters the queue.
+	// ServiceName and ResourceAttrs are still exported exactly as configured.
+	AIMetadata bool
 	// Endpoint is the collector base URL, e.g. "http://localhost:4318" (Jaeger,
 	// Tempo, an OpenTelemetry Collector) or "https://api.honeycomb.io".
 	// "/v1/traces" is appended unless the URL already ends with it.
@@ -65,6 +75,7 @@ func OTLPConfigFromEnv() (cfg OTLPConfig, ok bool) {
 		protocol = os.Getenv("OTEL_EXPORTER_OTLP_PROTOCOL")
 	}
 	cfg.GRPC = protocol == "grpc"
+	cfg.HTTPProtobuf = protocol == "http/protobuf"
 	cfg.Headers = ParseOTLPHeaders(os.Getenv("OTEL_EXPORTER_OTLP_HEADERS"))
 	for k, v := range ParseOTLPHeaders(os.Getenv("OTEL_EXPORTER_OTLP_TRACES_HEADERS")) {
 		cfg.Headers[k] = v
@@ -86,8 +97,8 @@ func ParseOTLPHeaders(s string) map[string]string {
 	return out
 }
 
-// OTLPExporter is a Recorder that batches finished spans and posts them to an
-// OTLP/HTTP collector as JSON. It uses only the standard library. Spans that
+// OTLPExporter is a Recorder that batches finished spans and sends them to an
+// OTLP collector over HTTP or gRPC. Spans that
 // do not fit in the queue, or whose batch fails to send, are counted in
 // Dropped; Err reports the last export error.
 type OTLPExporter struct {
@@ -98,7 +109,8 @@ type OTLPExporter struct {
 	flushReq chan chan error
 	stop     chan struct{}
 	done     chan struct{}
-	closed   atomic.Bool
+	queueMu  sync.RWMutex
+	closed   bool
 	once     sync.Once
 
 	dropped  atomic.Int64
@@ -109,6 +121,9 @@ type OTLPExporter struct {
 
 // NewOTLPExporter starts an exporter. Call Shutdown to flush on exit.
 func NewOTLPExporter(cfg OTLPConfig) (*OTLPExporter, error) {
+	if cfg.GRPC && cfg.HTTPProtobuf {
+		return nil, errors.New("trace: select either OTLP/gRPC or OTLP/HTTP protobuf")
+	}
 	if cfg.Endpoint == "" {
 		return nil, errors.New("trace: OTLP endpoint is required")
 	}
@@ -127,16 +142,27 @@ func NewOTLPExporter(cfg OTLPConfig) (*OTLPExporter, error) {
 	if cfg.Timeout <= 0 {
 		cfg.Timeout = 10 * time.Second
 	}
-	if cfg.Client == nil {
-		cfg.Client = &http.Client{Timeout: cfg.Timeout}
+	cfg.Headers = maps.Clone(cfg.Headers)
+	cfg.ResourceAttrs = maps.Clone(cfg.ResourceAttrs)
+	endpoint, err := url.Parse(cfg.Endpoint)
+	if err != nil || endpoint.Hostname() == "" || (endpoint.Scheme != "http" && endpoint.Scheme != "https") || endpoint.User != nil || endpoint.Fragment != "" {
+		return nil, errors.New("trace: use an HTTP or HTTPS OTLP URL without credentials or fragment")
 	}
-	url := strings.TrimRight(cfg.Endpoint, "/")
-	if !strings.HasSuffix(url, "/v1/traces") {
-		url += "/v1/traces"
+	endpoint.Path = strings.TrimRight(endpoint.Path, "/")
+	if !strings.HasSuffix(endpoint.Path, "/v1/traces") {
+		endpoint.Path += "/v1/traces"
 	}
+	client := http.Client{Timeout: cfg.Timeout}
+	if cfg.Client != nil {
+		client = *cfg.Client
+	}
+	// A redirected request could forward custom authentication headers and
+	// the entire trace to a different collector. Preserve the caller's client.
+	client.CheckRedirect = func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }
+	cfg.Client = &client
 	e := &OTLPExporter{
 		cfg:      cfg,
-		url:      url,
+		url:      endpoint.String(),
 		ch:       make(chan SpanData, cfg.QueueSize),
 		flushReq: make(chan chan error),
 		stop:     make(chan struct{}),
@@ -156,9 +182,14 @@ func NewOTLPExporter(cfg OTLPConfig) (*OTLPExporter, error) {
 // OnStart implements Recorder (OTLP only receives finished spans).
 func (e *OTLPExporter) OnStart(SpanData) {}
 
-// OnEnd implements Recorder. It never blocks.
+// OnEnd implements Recorder. It never waits for queue space or network I/O.
 func (e *OTLPExporter) OnEnd(s SpanData) {
-	if e.closed.Load() {
+	if e.cfg.AIMetadata {
+		s = AIMetadataSpan(s)
+	}
+	e.queueMu.RLock()
+	defer e.queueMu.RUnlock()
+	if e.closed {
 		e.dropped.Add(1)
 		return
 	}
@@ -182,7 +213,8 @@ func (e *OTLPExporter) Err() error {
 	return e.lastErr
 }
 
-// Flush sends every queued span now.
+// Flush sends every queued span now. It reports errors since the previous
+// flush, including failures of batches already sent in the background.
 func (e *OTLPExporter) Flush(ctx context.Context) error {
 	reply := make(chan error, 1)
 	select {
@@ -203,8 +235,10 @@ func (e *OTLPExporter) Flush(ctx context.Context) error {
 // Shutdown flushes queued spans and stops the exporter.
 func (e *OTLPExporter) Shutdown(ctx context.Context) error {
 	e.once.Do(func() {
-		e.closed.Store(true)
+		e.queueMu.Lock()
+		e.closed = true
 		close(e.stop)
+		e.queueMu.Unlock()
 	})
 	select {
 	case <-e.done:
@@ -222,26 +256,22 @@ func (e *OTLPExporter) loop() {
 	t := time.NewTicker(e.cfg.FlushInterval)
 	defer t.Stop()
 	var batch []SpanData
-	send := func() error {
-		var err error
+	var pendingErr error
+	send := func() {
 		for len(batch) > 0 {
 			n := min(len(batch), e.cfg.BatchSize)
-			if xerr := e.export(batch[:n]); xerr != nil {
-				err = xerr
+			if err := e.export(batch[:n]); err != nil {
+				pendingErr = err
 			}
 			batch = batch[n:]
 		}
 		batch = nil
-		return err
 	}
 	drain := func() {
-		for {
-			select {
-			case s := <-e.ch:
-				batch = append(batch, s)
-			default:
-				return
-			}
+		// This is the only reader. Snapshot the count so concurrent
+		// producers cannot extend a flush indefinitely.
+		for range len(e.ch) {
+			batch = append(batch, <-e.ch)
 		}
 	}
 	for {
@@ -249,55 +279,94 @@ func (e *OTLPExporter) loop() {
 		case s := <-e.ch:
 			batch = append(batch, s)
 			if len(batch) >= e.cfg.BatchSize {
-				_ = send()
+				send()
 			}
 		case <-t.C:
-			_ = send()
+			send()
 		case reply := <-e.flushReq:
 			drain()
-			reply <- send()
+			send()
+			reply <- pendingErr
+			pendingErr = nil
 		case <-e.stop:
 			drain()
-			_ = send()
+			send()
+			if pendingErr != nil {
+				e.errMu.Lock()
+				e.lastErr = pendingErr
+				e.errMu.Unlock()
+			}
 			return
 		}
 	}
 }
 
 func (e *OTLPExporter) export(spans []SpanData) error {
-	err := e.sendBatch(spans)
+	n := int64(len(spans))
+	rejected, err := e.sendBatch(spans)
+	switch {
+	case err != nil:
+		rejected = n
+	case rejected < 0 || rejected > n:
+		rejected = n
+		err = errors.New("trace: invalid OTLP rejection count")
+	case rejected > 0:
+		err = fmt.Errorf("trace: OTLP collector rejected %d of %d spans", rejected, n)
+	}
+	e.dropped.Add(rejected)
+	e.exported.Add(n - rejected)
 	e.errMu.Lock()
 	e.lastErr = err
 	e.errMu.Unlock()
-	if err != nil {
-		e.dropped.Add(int64(len(spans)))
-		return err
-	}
-	e.exported.Add(int64(len(spans)))
-	return nil
+	return err
 }
 
-func (e *OTLPExporter) post(body []byte) error {
+func (e *OTLPExporter) post(body []byte) (int64, error) {
 	ctx, cancel := context.WithTimeout(context.Background(), e.cfg.Timeout)
 	defer cancel()
 	req, err := http.NewRequestWithContext(ctx, http.MethodPost, e.url, bytes.NewReader(body))
 	if err != nil {
-		return err
+		return 0, errors.New("trace: invalid OTLP HTTP request")
 	}
-	req.Header.Set("Content-Type", "application/json")
 	for k, v := range e.cfg.Headers {
 		req.Header.Set(k, v)
 	}
+	contentType := "application/json"
+	if e.cfg.HTTPProtobuf {
+		contentType = "application/x-protobuf"
+	}
+	req.Header.Set("Content-Type", contentType)
 	resp, err := e.cfg.Client.Do(req)
 	if err != nil {
-		return fmt.Errorf("trace: OTLP export: %w", err)
+		if errors.Is(err, context.DeadlineExceeded) {
+			return 0, fmt.Errorf("trace: OTLP export: %w", context.DeadlineExceeded)
+		}
+		return 0, errors.New("trace: OTLP HTTP request failed")
 	}
 	defer resp.Body.Close()
-	msg, _ := io.ReadAll(io.LimitReader(resp.Body, 1024))
+	// Never echo collector error messages, headers or URLs. They can
+	// contain credentials or rejected span contents.
 	if resp.StatusCode/100 != 2 {
-		return fmt.Errorf("trace: OTLP export: %s: %s", resp.Status, strings.TrimSpace(string(msg)))
+		return 0, fmt.Errorf("trace: OTLP export: HTTP %d", resp.StatusCode)
 	}
-	return nil
+	const maxResponse = 4 << 20
+	msg, err := io.ReadAll(io.LimitReader(resp.Body, maxResponse+1))
+	if err != nil || len(msg) > maxResponse {
+		return 0, errors.New("trace: unable to read OTLP response")
+	}
+	if len(msg) == 0 {
+		return 0, nil
+	}
+	res := new(collector.ExportTraceServiceResponse)
+	if e.cfg.HTTPProtobuf {
+		err = proto.Unmarshal(msg, res)
+	} else {
+		err = protojson.UnmarshalOptions{DiscardUnknown: true}.Unmarshal(msg, res)
+	}
+	if err != nil {
+		return 0, errors.New("trace: malformed OTLP response")
+	}
+	return res.GetPartialSuccess().GetRejectedSpans(), nil
 }
 
 /* ───────────────────────── OTLP JSON encoding ───────────────────────── */
@@ -351,13 +420,23 @@ func encodeSpan(s SpanData) map[string]any {
 	// OpenTelemetry semantic-convention aliases, so backends light up their
 	// LLM / HTTP views.
 	alias := func(from, to string) {
-		if v, ok := s.Attrs[from]; ok {
+		_, exists := s.Attrs[to]
+		if v, ok := s.Attrs[from]; ok && !exists {
 			attrs = append(attrs, kv(to, v))
+		}
+	}
+	operation := func(name string) {
+		if _, exists := s.Attrs["gen_ai.operation.name"]; !exists {
+			attrs = append(attrs, kv("gen_ai.operation.name", name))
 		}
 	}
 	switch s.Kind {
 	case KindLLM:
-		attrs = append(attrs, kv("gen_ai.operation.name", "chat"))
+		if op := s.Attrs["operation"]; op == "embed" || op == "embeddings" {
+			operation("embeddings")
+		} else {
+			operation("chat")
+		}
 		alias(AttrProvider, "gen_ai.system")
 		alias(AttrModel, "gen_ai.request.model")
 		alias(AttrTokensIn, "gen_ai.usage.input_tokens")
@@ -366,10 +445,12 @@ func encodeSpan(s SpanData) map[string]any {
 		alias(AttrCacheWriteTokens, "gen_ai.usage.cache_creation_input_tokens")
 		alias(AttrReasoningTokens, "gen_ai.usage.reasoning_tokens")
 	case KindTool:
-		attrs = append(attrs, kv("gen_ai.operation.name", "execute_tool"))
+		if _, mcp := s.Attrs["mcp.method.name"]; !mcp {
+			operation("execute_tool")
+		}
 		alias(AttrTool, "gen_ai.tool.name")
 	case KindAgent:
-		attrs = append(attrs, kv("gen_ai.operation.name", "invoke_agent"))
+		operation("invoke_agent")
 		alias(AttrAgentID, "gen_ai.agent.name")
 	case KindHTTP:
 		alias(AttrHTTPMethod, "http.request.method")

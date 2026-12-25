@@ -22,6 +22,8 @@ func (t typedRouteHandler) reqType() reflect.Type      { return t.req }
 func (t typedRouteHandler) resType() reflect.Type      { return t.res }
 
 // Handle wraps a typed NestJS/Fastify-style handler func(*Ctx, Req) (Res, error).
+// Use [HandleJSON] to require exactly one non-null JSON value and return
+// HTTP 400 for both binding and validation failures.
 //
 // It automatically:
 //  1. Binds path:"...", query:"...", header:"...", and JSON body fields into Req
@@ -31,6 +33,28 @@ func (t typedRouteHandler) resType() reflect.Type      { return t.res }
 //  5. Writes Res as JSON (201 Created for POST, 200 OK otherwise) unless already written
 //  6. Registers Req and Res types for automatic OpenAPI 3.1 schema generation
 func Handle[Req any, Res any](fn func(ctx *Ctx, req Req) (Res, error)) RouteHandler {
+	return handle(fn, bindRequest, Validate)
+}
+
+// HandleJSON is like [Handle] for routes that require exactly one non-null
+// JSON value. It rejects empty bodies, malformed JSON and trailing data.
+// Unknown object fields follow the usual encoding/json rules. Use [StrictJSON]
+// to reject unknown or duplicate keys.
+// It reads the entire body. Use [BodyLimit] to cap its size.
+//
+// Guards run before decoding. Forest binds path, query and header fields,
+// runs pipes, then calls [Validate]. Binding and validation failures return
+// HTTP 400 (bad_request), with field details for validation failures.
+// Success defaults to HTTP 201 for POST and 200 otherwise.
+func HandleJSON[Req any, Res any](fn func(ctx *Ctx, req Req) (Res, error)) RouteHandler {
+	return handle(fn, bindJSONRequest, validateJSON)
+}
+
+func handle[Req any, Res any](
+	fn func(*Ctx, Req) (Res, error),
+	bind func(*Ctx, any) error,
+	validate func(any) error,
+) RouteHandler {
 	reqT := TypeOf[Req]()
 	resT := TypeOf[Res]()
 	return typedRouteHandler{
@@ -38,7 +62,7 @@ func Handle[Req any, Res any](fn func(ctx *Ctx, req Req) (Res, error)) RouteHand
 		res: resT,
 		fn: func(ctx *Ctx) error {
 			var req Req
-			if err := bindRequest(ctx, &req); err != nil {
+			if err := bind(ctx, &req); err != nil {
 				return err
 			}
 			// Run registered pipes
@@ -53,7 +77,7 @@ func Handle[Req any, Res any](fn func(ctx *Ctx, req Req) (Res, error)) RouteHand
 			if typed, ok := val.(Req); ok {
 				req = typed
 			}
-			if err := Validate(&req); err != nil {
+			if err := validate(&req); err != nil {
 				return err
 			}
 
@@ -125,6 +149,24 @@ func HandleVoid[Req any](fn func(ctx *Ctx, req Req) error) RouteHandler {
 			return nil
 		},
 	}
+}
+
+func bindJSONRequest(ctx *Ctx, dst any) error {
+	if err := ctx.decodeJSONStrict(dst); err != nil {
+		return err
+	}
+	return bindJSONParams(ctx, dst)
+}
+
+func bindJSONParams(ctx *Ctx, dst any) error {
+	elem := reflect.ValueOf(dst)
+	for elem.Kind() == reflect.Pointer {
+		elem = elem.Elem()
+	}
+	if elem.Kind() == reflect.Struct {
+		return bindStructTags(ctx, elem)
+	}
+	return nil
 }
 
 // bindRequest decodes JSON body (when present and applicable) and populates

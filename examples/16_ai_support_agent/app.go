@@ -141,6 +141,8 @@ type TriageRefundReq struct {
 	Reason  string `json:"reason" validate:"required,min=3"`
 }
 
+const refundReviewer = "manager"
+
 type ApproveReq struct {
 	Approver string `json:"approver" validate:"required"`
 }
@@ -249,8 +251,8 @@ func NewLumberBotApp(ctx context.Context, sqliteDSN string) (*LumberBotApp, erro
 			st.Set("policy_hits", len(hits))
 			return genRes.Text, nil
 		}).Then().
-		AwaitApproval("manager_approval", []string{"manager"}).
-		Timeout(2 * time.Minute).
+		AwaitApproval("manager_approval", []string{refundReviewer}).
+		Timeout(2*time.Minute).
 		Then().
 		Step("finalize_refund", func(sCtx context.Context, st *workflow.State) (any, error) {
 			orderNo := fmt.Sprint(st.Value("order_no"))
@@ -371,6 +373,11 @@ func NewLumberBotApp(ctx context.Context, sqliteDSN string) (*LumberBotApp, erro
 		}).Summary("Inspect workflow run status").Tags("Support")
 
 		r.POST("/approvals/:run_id", forest.Handle(func(c *forest.Ctx, req ApproveReq) (map[string]any, error) {
+			// This local demo simulates the reviewer in the request. A deployed
+			// application should derive identity from its authenticated principal.
+			if req.Approver != refundReviewer {
+				return nil, forest.Forbidden("this reviewer cannot approve a refund")
+			}
 			runID := c.Param("run_id")
 			if err := wfEngine.Approve(c.Context(), runID, req.Approver); err != nil {
 				return nil, forest.BadRequest("approval failed: %v", err)

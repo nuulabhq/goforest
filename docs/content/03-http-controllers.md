@@ -1,12 +1,46 @@
 # HTTP, Controllers & Versioning
 
-Forest's HTTP layer pairs a fast segment-trie router with **typed generic handlers**, automatic struct-tag binding and validation, multi-mode API versioning, signed URLs and cookies, compression, multipart file uploads, streaming, MVC templates, response serialization, and zero-config OpenAPI 3.1 documentation.
+Register an endpoint on an existing Forest router, bind inputs from the URL and JSON body, and return a typed response. Add a controller when several operations share dependencies or a URL prefix.
 
----
+[Build a small resource with strict JSON and pagination](/docs/http-controllers/resource-handlers) or [generate tenant-scoped CRUD](/docs/cli-deployment/resource-generation) with Forest v0.6.0 or later.
+
+To use an API from a user interface, [start with a frontend example](/docs/http-controllers/frontends), [explore more web frameworks](/docs/http-controllers/web-clients) or [make a mobile or desktop request](/docs/http-controllers/mobile-desktop).
+
+For example, a trail editor accepts a replacement title and returns the stored record. Define the writable fields independently from the response. The path identifies the trail and the JSON contains only the title.
+
+```go
+package example
+
+import (
+	"context"
+
+	"github.com/nuulabhq/goforest"
+)
+
+type Rename struct {
+	ID    string `path:"id" json:"-" validate:"required"`
+	Title string `json:"title" validate:"required,min=2,max=100"`
+}
+type Trail struct {
+	ID    string `json:"id"`
+	Title string `json:"title"`
+}
+
+func Mount(r *forest.Router, save func(context.Context, string, string) (Trail, error)) {
+	r.PUT("/trails/:id", forest.Handle(func(c *forest.Ctx, in Rename) (Trail, error) {
+		return save(c.Context(), in.ID, in.Title)
+	})).Summary("Rename a trail").Pipes(forest.TrimStringsPipe()).
+		Response(422, "Invalid title")
+}
+```
+
+Call `Mount(app.Router(), service.Rename)` before serving. `PUT /trails/cedar` with `{"title":"  Cedar Loop  "}` passes `cedar` and `Cedar Loop` to the service. A malformed body produces `400`, an empty title produces `422` and a successful save returns `200`. If your endpoint also calls another service, use the [outbound HTTP client](/docs/http-controllers/http-client) with a deadline derived from `c.Context()`.
 
 ## Controllers & Routing
 
-Controllers implement `forest.Controller` (and optionally `forest.PrefixedController`), or can be plain functions via `forest.ControllerFunc`:
+[Build and exercise a router](/docs/http-controllers/routing) with a controller prefix.
+
+A controller implements `forest.Controller` by registering routes in `Routes`. An optional `Prefix` method scopes the URLs. In the following fragment, `ArticlesService` supplies your domain operations, and the named `jwt` strategy comes from [Passport](/docs/security-auth/passport). Wire the controller with `module.Controllers(NewArticlesController)`.
 
 ```go
 type ArticlesController struct {
@@ -59,7 +93,9 @@ statusMod := forest.NewModule("status").
 
 ## Typed Handlers, Binding & Validation
 
-Forest's generic handlers eliminate manual JSON decoding, query parsing, validation boilerplate, and OpenAPI schema duplication:
+[Test binding and validation](/docs/http-controllers/validation) with valid and invalid requests.
+
+Choose the helper based on the body a caller sends and the response you want to produce. A handler that explicitly writes a response takes responsibility for the status and body.
 
 | Helper | Signature | Default Success Status |
 | --- | --- | --- |
@@ -73,10 +109,10 @@ A single `Req` struct can bind fields from **path params, query params (with `de
 
 ```go
 type UpdateTaskReq struct {
-	ID       int64    `path:"id" validate:"required,gt=0"`
-	Locale   string   `header:"Accept-Language"`
-	DryRun   bool     `query:"dry_run" default:"false"`
-	Tags     []string `query:"tags"` // comma-separated, e.g. ?tags=go,api
+	ID       int64    `path:"id" json:"-" validate:"required,gt=0"`
+	Locale   string   `header:"Accept-Language" json:"-"`
+	DryRun   bool     `query:"dry_run" json:"-" default:"false"`
+	Tags     []string `query:"tags" json:"-"` // comma-separated, e.g. ?tags=go,api
 	Title    string   `json:"title" validate:"required,min=3,max=120"`
 	Priority string   `json:"priority" validate:"required,oneof=low medium high"`
 	Slug     string   `json:"slug" validate:"required,pattern=^[a-z0-9-]+$"`
@@ -101,7 +137,7 @@ func (r UpdateTaskReq) Validate() error {
 | Rule | Applies To | Example |
 | --- | --- | --- |
 | `required` | Any non-zero value (whitespace-only strings count as empty) | `validate:"required"` |
-| `omitempty` | Skips remaining rules when zero | `validate:"omitempty,url"` |
+| `omitempty` | Documents an optional field. Forest already skips zero values unless `required` is set. | `validate:"omitempty,url"` |
 | `min=N`, `max=N` | String rune length, slice/map length, or numeric value | `validate:"min=2,max=64"` |
 | `gt=N`, `gte=N`, `lt=N`, `lte=N` | Numeric comparisons | `validate:"gte=1,lte=100"` |
 | `oneof=a b c` | Space-separated allowed values | `validate:"oneof=draft published"` |
@@ -117,6 +153,8 @@ app.UsePipes(forest.TrimStringsPipe())
 ---
 
 ## API Versioning
+
+[Route multiple API versions](/docs/http-controllers/versioning) in one application.
 
 Enable API versioning with `forest.WithVersioning(forest.VersioningConfig{...})`. Forest supports all four NestJS-style strategies:
 
@@ -158,7 +196,7 @@ func (c *UsersController) Routes(r *forest.Router) {
 
 ## Signed & Expiring URLs
 
-Generate tamper-proof, optionally expiring links (like Laravel's `URL::temporarySignedRoute`) for email verification, password resets, or time-limited file downloads:
+Sign the final path and query of a download link and verify it on the receiving route. A signature covers those fields. Check authorization and one-time use separately when required.
 
 ```go
 // Generate a URL valid for 15 minutes (signs path + canonical sorted query string):
@@ -178,7 +216,7 @@ You can also verify manually anywhere via `forest.VerifySignedURL(rawURL, secret
 
 ## Signed Cookies
 
-Sign and verify cookies with HMAC-SHA256 (supporting zero-downtime secret rotation) and clear them cleanly:
+A signed cookie allows the reader to verify integrity. Its value remains visible to clients. During rotation, write with the current key and supply both accepted keys when reading.
 
 ```go
 // Issue an HMAC-signed cookie:
@@ -218,12 +256,15 @@ app.Use(forest.Compress(forest.CompressConfig{
 
 ## File Uploads
 
+[Test a multipart upload](/docs/http-controllers/uploads) and its rejection path.
+
 Forest validates multipart uploads directly on `*forest.Ctx` with size limits, file-count limits, extension allow-lists, and optional magic-byte MIME sniffing (`SniffMIME: true` uses `http.DetectContentType` instead of trusting client headers).
 
 ```go
-// 1. Single file upload
+// Choose one reader for the request. This first form accepts one avatar.
 file, err := ctx.File("avatar", forest.FileUploadConfig{
-	MaxSize:     5 << 20, // 5 MB
+	MaxSize:     5 << 20,
+	MaxCount:    1,
 	AllowedMIME: []string{"image/png", "image/jpeg", "image/webp"},
 	AllowedExts: []string{".png", ".jpg", ".jpeg", ".webp"},
 	SniffMIME:   true,
@@ -231,7 +272,8 @@ file, err := ctx.File("avatar", forest.FileUploadConfig{
 if err != nil {
 	return err // returns 400 or 422 automatically
 }
-savedPath, err := file.SaveTo("./uploads/avatars")
+savedPath, err := file.SaveTo(avatarDirectory) // a new directory for this upload
+if err != nil { return err }
 
 // 2. Multiple files from one field
 docs, err := ctx.Files("attachments", forest.FileUploadConfig{MaxCount: 5, MaxSize: 10 << 20})
@@ -245,7 +287,7 @@ fields, err := ctx.FileFields(
 // 4. Any multipart field name
 allFiles, err := ctx.AnyFiles(forest.FileUploadConfig{MaxCount: 10})
 
-// 5. Zero-buffer streaming upload (for large files / direct S3 piping)
+// 5. Stream parts directly. Enforce the expected name and size in the callback.
 err = ctx.StreamFiles(func(part *forest.StreamedPart) error {
 	_, err := io.Copy(dstWriter, part.Reader)
 	return err
@@ -303,7 +345,7 @@ r.GET("/assets/*filepath", forest.Static("/assets", os.DirFS("./public")))
 For webhook HMAC verification or custom signature checks where you still want downstream handlers to decode JSON, attach `forest.RawBody(maxBytes...)`:
 
 ```go
-r.POST("/webhooks/stripe", forest.Handle(c.HandleStripe)).
+r.POST("/webhooks/incoming", forest.Handle(c.HandleDelivery)).
 	Use(forest.RawBody(2 << 20)) // buffers up to 2 MB and restores req.Body
 
 // Inside a guard or handler:
@@ -325,7 +367,9 @@ views, err := forest.NewViewsDir("./templates", template.FuncMap{
 	"upper": strings.ToUpper,
 }, true, "*.html")
 
+if err != nil { return err }
 app := forest.New(mods, forest.WithViews(views))
+r := app.Router()
 
 // Render a standalone template:
 r.GET("/hello", func(ctx *forest.Ctx) error {
@@ -361,16 +405,19 @@ r.GET("/users/:id", forest.Handle(c.Get)).
 
 // Admin endpoint: returns id, name, email, and internal_note (never password_hash)
 r.GET("/admin/users/:id", forest.Handle(c.Get)).
+	Guards(auth.AuthGuard("jwt"), auth.RolesGuard("admin")).
 	Interceptors(forest.SerializeInterceptor("admin"))
 ```
 
-Fields without a `groups` tag are always included unless excluded by `json:"-"` or `serialize:"-"`.
+With group serialization active, ungrouped fields are included unless excluded by `json:"-"` or `serialize:"-"`. Ordinary JSON encoding does not understand `serialize`. Omit private data from response models altogether when no endpoint should return it.
 
 ---
 
 ## OpenAPI 3.1 & Interactive `/docs`
 
-Enable `forest.WithOpenAPI` to automatically generate an OpenAPI 3.1.0 spec from your typed `Handle[Req, Res]` routes, validation tags, and route metadata, plus a zero-dependency vanilla interactive Try-It-Out UI at `/docs`:
+[Verify your generated OpenAPI contract](/docs/http-controllers/openapi).
+
+Enable `forest.WithOpenAPI` to generate the OpenAPI 3.1.0 document from typed handlers, validation tags and route metadata. The explorer at `/docs` lets readers send real requests against the running service.
 
 ```go
 app := forest.New(mods,

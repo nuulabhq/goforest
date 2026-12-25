@@ -7,7 +7,9 @@ import (
 	"testing"
 	"time"
 
+	"github.com/nuulabhq/goforest/ai"
 	"github.com/nuulabhq/goforest/core"
+	"github.com/nuulabhq/goforest/eval"
 	"github.com/nuulabhq/goforest/gateway"
 	"github.com/nuulabhq/goforest/trace"
 )
@@ -34,7 +36,9 @@ func (u *usageLLM) GenerateWithTools(ctx context.Context, req core.ModelRequest)
 	if u.err != nil {
 		return nil, u.err
 	}
-	return &core.ModelResponse{Text: u.reply, FinishReason: "stop", Usage: core.Usage{InputTokens: 300, OutputTokens: 200, TotalTokens: 500}}, nil
+	return &core.ModelResponse{Text: u.reply, FinishReason: "stop", Usage: core.Usage{
+		InputTokens: 300, OutputTokens: 200, TotalTokens: 500, CacheReadTokens: 100, CacheWriteTokens: 50, ReasoningTokens: 10,
+	}}, nil
 }
 func (u *usageLLM) StreamWithTools(ctx context.Context, req core.ModelRequest) (<-chan core.ModelStreamEvent, error) {
 	if u.err != nil {
@@ -43,7 +47,7 @@ func (u *usageLLM) StreamWithTools(ctx context.Context, req core.ModelRequest) (
 	ch := make(chan core.ModelStreamEvent, 3)
 	ch <- core.ModelStreamEvent{TextDelta: "he"}
 	ch <- core.ModelStreamEvent{TextDelta: "llo"}
-	ch <- core.ModelStreamEvent{Response: &core.ModelResponse{Text: "hello", Usage: core.Usage{InputTokens: 10, OutputTokens: 5, TotalTokens: 15}}}
+	ch <- core.ModelStreamEvent{Response: &core.ModelResponse{Text: "hello", Usage: core.Usage{InputTokens: 10, OutputTokens: 5, TotalTokens: 15, ReasoningTokens: 3}}}
 	close(ch)
 	return ch, nil
 }
@@ -57,7 +61,7 @@ func (usageEmbedder) EmbedQuery(ctx context.Context, q string) ([]float32, error
 	return []float32{1}, nil
 }
 func (usageEmbedder) EmbedWithUsage(ctx context.Context, req core.EmbeddingRequest) (*core.EmbeddingResponse, error) {
-	return &core.EmbeddingResponse{Embeddings: [][]float32{{1}}, Usage: core.Usage{InputTokens: 4, TotalTokens: 4}}, nil
+	return &core.EmbeddingResponse{Embeddings: [][]float32{{1}}, Usage: core.Usage{InputTokens: 4, TotalTokens: 4, CacheReadTokens: 2}}, nil
 }
 
 func newTracedGateway() *gateway.Gateway {
@@ -115,6 +119,7 @@ func TestTrace_OneLLMSpanPerAttempt(t *testing.T) {
 	a := ok.Attrs
 	if ok.Status != trace.StatusOK || a[trace.AttrProvider] != "beta" || a[trace.AttrModel] != "m1" || a["byok"] != true ||
 		a[trace.AttrTokensIn] != 300 || a[trace.AttrTokensOut] != 200 || math.Abs(a[trace.AttrCostUSD].(float64)-0.001) > 1e-12 ||
+		a[trace.AttrCacheReadTokens] != 100 || a[trace.AttrCacheWriteTokens] != 50 || a[trace.AttrReasoningTokens] != 10 ||
 		a[trace.AttrLatencyMs] == nil || a["operation"] != "chat" || ok.Output != "hi from beta" || ok.Input == "" {
 		t.Fatalf("ok attempt = %+v", ok)
 	}
@@ -164,11 +169,100 @@ func TestTrace_StreamAndEmbedSpans(t *testing.T) {
 		t.Fatalf("want stream + embed spans, got %d", len(llm))
 	}
 	st := llm[0]
-	if st.Status != trace.StatusOK || st.Attrs["operation"] != "stream" || st.Attrs[trace.AttrTokensOut] != 5 ||
+	if st.Status != trace.StatusOK || st.Attrs["operation"] != "stream" || st.Attrs[trace.AttrTokensOut] != 5 || st.Attrs[trace.AttrReasoningTokens] != 3 ||
 		st.Attrs["ttft_ms"] == nil || st.Output != "hello" || st.Attrs[trace.AttrCostUSD] != 0.015 {
 		t.Fatalf("stream span = %+v", st)
 	}
-	if em := llm[1]; em.Attrs["operation"] != "embed" || em.Attrs[trace.AttrTokensIn] != 4 || em.Status != trace.StatusOK {
+	if em := llm[1]; em.Attrs["operation"] != "embed" || em.Attrs[trace.AttrTokensIn] != 4 || em.Attrs[trace.AttrCacheReadTokens] != 2 || em.Status != trace.StatusOK {
 		t.Fatalf("embed span = %+v", em)
+	}
+}
+
+func TestTrace_GatewayBudgets(t *testing.T) {
+	for _, tc := range []struct {
+		name   string
+		usage  core.Usage
+		rate   float64
+		tokens int
+		cost   float64
+	}{
+		{"unreported usage", core.Usage{}, 1, 0, 0},
+		{"no configured rate", core.Usage{TotalTokens: 12}, 0, 24, 0},
+		{"invalid rate", core.Usage{TotalTokens: 12}, math.Inf(1), 24, 0},
+		{"components and rate", core.Usage{InputTokens: 4, OutputTokens: 2}, 1, 12, 0.012},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			store := trace.NewMemoryStore(1)
+			ctx, parent := trace.Start(trace.WithRecorder(t.Context(), store), trace.KindWorkflow, "calls")
+			gw := gateway.New(gateway.Config{Providers: []gateway.ProviderConfig{{
+				Name: "custom", APIKey: "k", CostPer1K: tc.rate,
+				Factory: func(model, key string) core.LLM {
+					return ai.NewFakeModel().RespondFunc(func(context.Context, core.ModelRequest) (*core.ModelResponse, error) {
+						return &core.ModelResponse{Text: "ok", Usage: tc.usage}, nil
+					})
+				},
+			}}})
+			req := ai.GenerateTextRequest{Model: gw.Model("m1"), Prompt: "test"}
+			if _, err := ai.GenerateText(ctx, req); err != nil {
+				t.Fatal(err)
+			}
+			stream, err := ai.StreamText(ctx, req)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if _, err := stream.Wait(); err != nil {
+				t.Fatal(err)
+			}
+			parent.End(nil)
+			spans, _ := store.Trace(parent.TraceID)
+			projected := make([]trace.SpanData, len(spans))
+			for i, s := range spans {
+				projected[i] = trace.AIMetadataSpan(s)
+			}
+			for _, tree := range [][]trace.SpanData{spans, projected} {
+				report, err := eval.EvaluateTrajectory(tree, eval.TrajectoryPolicy{MaxTokens: 100, MaxCostUSD: 1})
+				if report.ModelCalls != 2 || report.Tokens != tc.tokens || report.CostUSD != tc.cost {
+					t.Fatalf("wrong model measurements: %+v, %v", report, err)
+				}
+				if tc.cost > 0 {
+					if err != nil || !report.Passed {
+						t.Fatalf("reported usage rejected: %+v, %v", report, err)
+					}
+				} else if !errors.Is(err, eval.ErrTrajectoryFailed) || report.MissingCost != 2 || (tc.tokens == 0 && report.MissingTokens != 2) {
+					t.Fatalf("unreported model measurements: %+v, %v", report, err)
+				}
+			}
+		})
+	}
+}
+
+type heldFinalStream struct {
+	*usageLLM
+	events chan core.ModelStreamEvent
+}
+
+func (h heldFinalStream) StreamWithTools(context.Context, core.ModelRequest) (<-chan core.ModelStreamEvent, error) {
+	return h.events, nil
+}
+
+func TestGatewayFinalUsageVisibleBeforeProviderClose(t *testing.T) {
+	store := trace.NewMemoryStore(1)
+	ctx, parent := trace.Start(trace.WithRecorder(t.Context(), store), trace.KindWorkflow, "stream")
+	h := heldFinalStream{&usageLLM{}, make(chan core.ModelStreamEvent, 1)}
+	defer close(h.events)
+	h.events <- core.ModelStreamEvent{Response: &core.ModelResponse{Text: "done", Usage: core.Usage{InputTokens: 3, OutputTokens: 2}}}
+	gw := gateway.New(gateway.Config{Providers: []gateway.ProviderConfig{{Name: "custom", APIKey: "k", CostPer1K: 1, Factory: func(string, string) core.LLM { return h }}}})
+	stream, err := ai.StreamText(ctx, ai.GenerateTextRequest{Model: gw.Model("m"), Prompt: "test"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err = stream.Wait(); err != nil {
+		t.Fatal(err)
+	}
+	parent.End(nil)
+	spans, _ := store.Trace(parent.TraceID)
+	report, err := eval.EvaluateTrajectory(spans, eval.TrajectoryPolicy{MaxTokens: 10, MaxCostUSD: 1})
+	if err != nil || !report.Passed || report.Tokens != 5 || gw.Stats()["custom"].TotalTokens != 5 {
+		t.Fatal(report, err, gw.Stats())
 	}
 }

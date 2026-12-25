@@ -14,6 +14,8 @@ import (
 // ModelConfig configures a named language model in an ai.Service registry,
 // including per-model pricing, defaults, retries, timeouts, and fallback chains.
 type ModelConfig struct {
+	ContextBudget   *ContextBudget
+	TenantBudget    *TenantBudget
 	Model           core.LLM
 	Pricing         *Pricing
 	MaxOutputTokens int
@@ -31,6 +33,8 @@ type ModelConfig struct {
 // DefaultsConfig sets module-wide defaults that cascade beneath model-level
 // and call-level overrides (call -> model -> module defaults).
 type DefaultsConfig struct {
+	ContextBudget   *ContextBudget
+	TenantBudget    *TenantBudget
 	Timeout         time.Duration
 	MaxOutputTokens int
 	MaxSteps        int
@@ -231,15 +235,19 @@ func (s *Service) Stats() map[string]ModelUsageStats {
 func (s *Service) recordStats(name string, usage core.Usage, cost float64, fallback bool, err error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	if s.stats == nil {
+		s.stats = make(map[string]*ModelUsageStats)
+	}
 	st, ok := s.stats[name]
 	if !ok {
 		st = &ModelUsageStats{}
 		s.stats[name] = st
 	}
-	st.Calls++
 	if fallback {
 		st.Fallbacks++
+		return
 	}
+	st.Calls++
 	if err != nil {
 		st.Errors++
 	}
@@ -289,6 +297,18 @@ func (s *Service) resolveGenerateRequest(req ServiceGenerateRequest) (GenerateTe
 	if out.Pricing == nil && mc.Pricing != nil {
 		out.Pricing = mc.Pricing
 	}
+	if out.ContextBudget == nil {
+		out.ContextBudget = mc.ContextBudget
+		if out.ContextBudget == nil {
+			out.ContextBudget = defs.ContextBudget
+		}
+	}
+	if out.TenantBudget == nil {
+		out.TenantBudget = mc.TenantBudget
+		if out.TenantBudget == nil {
+			out.TenantBudget = defs.TenantBudget
+		}
+	}
 	if out.Budget == nil {
 		if mc.Budget != nil {
 			out.Budget = mc.Budget
@@ -334,22 +354,27 @@ func (s *Service) GenerateText(ctx context.Context, req ServiceGenerateRequest) 
 	if err != nil {
 		return nil, err
 	}
-	res, err := GenerateText(ctx, resolved)
-	if res != nil {
+	loop, err := resolved.agent().GenerateMessages(ctx, resolved.history())
+	s.completion(name)(loop, err)
+	return textResult(loop, err)
+}
+
+func (s *Service) completion(name string) recordCompletion {
+	return func(res *ToolLoopResult, err error) {
+		if res == nil {
+			res = &ToolLoopResult{}
+		}
 		s.recordStats(name, res.Usage, res.CostUSD, false, err)
-	} else if err != nil {
-		s.recordStats(name, core.Usage{}, 0, false, err)
 	}
-	return res, err
 }
 
 // StreamText streams a generation using the service's named model registry and defaults.
 func (s *Service) StreamText(ctx context.Context, req ServiceGenerateRequest) (*StreamTextResult, error) {
-	resolved, _, err := s.resolveGenerateRequest(req)
+	resolved, name, err := s.resolveGenerateRequest(req)
 	if err != nil {
 		return nil, err
 	}
-	return StreamText(ctx, resolved)
+	return streamText(ctx, resolved, s.completion(name)), nil
 }
 
 // Embed generates a single embedding vector using a named embedding model (or default).
@@ -383,14 +408,27 @@ func GenerateObjectWithService[T any](ctx context.Context, svc *Service, modelNa
 	if svc == nil {
 		return nil, errors.New("ai: service is required")
 	}
-	if req.Model == nil {
-		m, err := svc.ModelByName(modelName)
-		if err != nil {
-			return nil, err
-		}
-		req.Model = m
+	resolved, name, err := svc.resolveGenerateRequest(ServiceGenerateRequest{ModelName: modelName, GenerateTextRequest: req.textRequest()})
+	if err != nil {
+		return nil, err
 	}
-	return GenerateObject[T](ctx, req)
+	loop, err := resolved.agent().GenerateMessages(ctx, resolved.history())
+	obj, err := decodeObject[T](textResult(loop, err))
+	svc.completion(name)(loop, err)
+	return obj, err
+}
+
+// StreamObjectWithService applies the same registry defaults, budget and
+// accounting as GenerateObjectWithService, including typed decoding errors.
+func StreamObjectWithService[T any](ctx context.Context, svc *Service, modelName string, req GenerateObjectRequest[T]) (*StreamObjectResult[T], error) {
+	if svc == nil {
+		return nil, errors.New("ai: service is required")
+	}
+	resolved, name, err := svc.resolveGenerateRequest(ServiceGenerateRequest{ModelName: modelName, GenerateTextRequest: req.textRequest()})
+	if err != nil {
+		return nil, err
+	}
+	return streamObject[T](ctx, resolved, svc.completion(name)), nil
 }
 
 /* ───────────────────────── Resilience Wrapper ───────────────────────── */
@@ -460,13 +498,61 @@ func effectiveRetryPolicy(mc ModelConfig, defs DefaultsConfig) (retries int, del
 	if timeout == 0 {
 		timeout = defs.Timeout
 	}
-	return retries, delay, timeout
+	return max(0, retries), delay, timeout
 }
 
-func runWithResilience[T any](
+type modelAttempt struct {
+	config           ModelConfig
+	fallback         bool
+	noRetry          bool
+	cancel           context.CancelFunc
+	streamOwnsCancel bool
+}
+
+func runWithResilience[T any](ctx context.Context, r *resilientLLM, call func(context.Context, core.LLM) (T, error)) (T, error) {
+	return runAttempts(ctx, r, func(c context.Context, candidate *modelAttempt) (T, error) { return call(c, candidate.config.Model) })
+}
+
+// The provider keeps using the attempt context after a raw stream opens.
+// Transfer cancellation to its forwarder and stop when a consumer leaves.
+func runStreamWithResilience[T any](ctx context.Context, r *resilientLLM, open func(context.Context, core.LLM) (<-chan T, error)) (<-chan T, error) {
+	return runAttempts(ctx, r, func(c context.Context, candidate *modelAttempt) (<-chan T, error) {
+		source, err := open(c, candidate.config.Model)
+		if err != nil {
+			return nil, err
+		}
+		if source == nil {
+			return nil, errors.New("ai: provider returned nil stream")
+		}
+		out := make(chan T)
+		candidate.streamOwnsCancel = true
+		go func() {
+			defer close(out)
+			defer candidate.cancel()
+			for {
+				select {
+				case <-c.Done():
+					return
+				case item, ok := <-source:
+					if !ok {
+						return
+					}
+					select {
+					case out <- item:
+					case <-c.Done():
+						return
+					}
+				}
+			}
+		}()
+		return out, nil
+	})
+}
+
+func runAttempts[T any](
 	ctx context.Context,
 	r *resilientLLM,
-	call func(callCtx context.Context, model core.LLM) (T, error),
+	call func(callCtx context.Context, candidate *modelAttempt) (T, error),
 ) (T, error) {
 	var zero T
 	candidates := r.chain()
@@ -484,13 +570,16 @@ func runWithResilience[T any](
 			if ctx.Err() != nil {
 				return zero, ctx.Err()
 			}
-			callCtx := ctx
+			var callCtx context.Context
 			var cancel context.CancelFunc
 			if timeout > 0 {
 				callCtx, cancel = context.WithTimeout(ctx, timeout)
+			} else {
+				callCtx, cancel = context.WithCancel(ctx)
 			}
-			out, err := call(callCtx, mc.Model)
-			if cancel != nil {
+			current := &modelAttempt{config: mc, fallback: ci > 0, cancel: cancel}
+			out, err := call(callCtx, current)
+			if !current.streamOwnsCancel {
 				cancel()
 			}
 			if err == nil {
@@ -498,6 +587,9 @@ func runWithResilience[T any](
 					r.svc.recordStats(r.name, core.Usage{}, 0, true, nil)
 				}
 				return out, nil
+			}
+			if current.noRetry {
+				return zero, err
 			}
 			lastErr = err
 			if ctx.Err() != nil {
@@ -534,13 +626,13 @@ func (r *resilientLLM) GenerateChat(ctx context.Context, messages []core.Message
 }
 
 func (r *resilientLLM) Stream(ctx context.Context, prompt string, opts ...core.Option) (<-chan string, error) {
-	return runWithResilience(ctx, r, func(c context.Context, m core.LLM) (<-chan string, error) {
+	return runStreamWithResilience(ctx, r, func(c context.Context, m core.LLM) (<-chan string, error) {
 		return m.Stream(c, prompt, opts...)
 	})
 }
 
 func (r *resilientLLM) StreamChat(ctx context.Context, messages []core.Message, opts ...core.Option) (<-chan string, error) {
-	return runWithResilience(ctx, r, func(c context.Context, m core.LLM) (<-chan string, error) {
+	return runStreamWithResilience(ctx, r, func(c context.Context, m core.LLM) (<-chan string, error) {
 		return m.StreamChat(c, messages, opts...)
 	})
 }
@@ -557,7 +649,7 @@ func (r *resilientLLM) GenerateWithTools(ctx context.Context, req core.ModelRequ
 		for _, cm := range req.Messages {
 			msgs = append(msgs, core.Message{Role: cm.Role, Content: cm.Content, Parts: cm.Parts})
 		}
-		text, err := m.GenerateChat(c, msgs)
+		text, err := m.GenerateChat(c, msgs, func(o *core.CallOptions) { *o = req.Options })
 		if err != nil {
 			return nil, err
 		}
@@ -566,7 +658,7 @@ func (r *resilientLLM) GenerateWithTools(ctx context.Context, req core.ModelRequ
 }
 
 func (r *resilientLLM) StreamWithTools(ctx context.Context, req core.ModelRequest) (<-chan core.ModelStreamEvent, error) {
-	return runWithResilience(ctx, r, func(c context.Context, m core.LLM) (<-chan core.ModelStreamEvent, error) {
+	return runStreamWithResilience(ctx, r, func(c context.Context, m core.LLM) (<-chan core.ModelStreamEvent, error) {
 		if ts, ok := m.(core.ToolStreamer); ok {
 			return ts.StreamWithTools(c, req)
 		}
@@ -585,7 +677,7 @@ func (r *resilientLLM) StreamWithTools(ctx context.Context, req core.ModelReques
 				msgs = append(msgs, core.Message{Role: cm.Role, Content: cm.Content, Parts: cm.Parts})
 			}
 			var text string
-			text, err = m.GenerateChat(c, msgs)
+			text, err = m.GenerateChat(c, msgs, func(o *core.CallOptions) { *o = req.Options })
 			if err == nil {
 				resp = &core.ModelResponse{Text: text, FinishReason: "stop"}
 			}

@@ -111,6 +111,9 @@ type ModuleRef struct {
 	moduleName string
 	container  *Container
 	owned      map[reflect.Type]bool
+	module     *Module
+	imports    map[*Module]bool
+	exports    map[reflect.Type]bool
 }
 
 // ModuleName returns the name of the module this reference represents ("" for root).
@@ -237,6 +240,9 @@ func (l *LazyModuleLoader) Load(ctx context.Context, loader func() *Module) (*Mo
 	l.app.mu.Lock()
 	if existing, ok := l.app.moduleRefs[mod.name]; ok {
 		l.app.mu.Unlock()
+		if l.app.strictModules && existing.module != mod {
+			return nil, fmt.Errorf("forest: duplicate module name %q", mod.name)
+		}
 		return existing, nil
 	}
 	l.app.mu.Unlock()
@@ -248,26 +254,18 @@ func (l *LazyModuleLoader) Load(ctx context.Context, loader func() *Module) (*Mo
 
 	var newlyAdded []*Module
 	l.app.mu.Lock()
+	if l.app.strictModules {
+		all := append(append([]*Module(nil), l.app.orderedMods...), ordered...)
+		if err := validateModules(all); err != nil {
+			l.app.mu.Unlock()
+			return nil, err
+		}
+	}
 	for _, m := range ordered {
 		if _, exists := l.app.moduleRefs[m.name]; exists {
 			continue
 		}
-		owned := make(map[reflect.Type]bool, len(m.providers))
-		for _, p := range m.providers {
-			if p.provides != nil {
-				owned[p.provides] = true
-				if !l.app.container.hasType(p.provides) {
-					l.app.container.Register(p)
-				}
-			}
-		}
-		ref := &ModuleRef{
-			app:        l.app,
-			moduleName: m.name,
-			container:  l.app.container,
-			owned:      owned,
-		}
-		l.app.moduleRefs[m.name] = ref
+		l.app.registerModule(m)
 		l.app.orderedMods = append(l.app.orderedMods, m)
 		newlyAdded = append(newlyAdded, m)
 	}
@@ -280,12 +278,12 @@ func (l *LazyModuleLoader) Load(ctx context.Context, loader func() *Module) (*Mo
 
 	for _, m := range newlyAdded {
 		for _, fn := range m.onInit {
-			if err := fn(ctx, l.app.container); err != nil {
+			if err := fn(ctx, l.app.moduleContainer(m)); err != nil {
 				return nil, fmt.Errorf("forest: lazy module %q OnInit failed: %w", m.name, err)
 			}
 		}
 		for _, fn := range m.onBootstrap {
-			if err := fn(ctx, l.app.container); err != nil {
+			if err := fn(ctx, l.app.moduleContainer(m)); err != nil {
 				return nil, fmt.Errorf("forest: lazy module %q OnBootstrap failed: %w", m.name, err)
 			}
 		}

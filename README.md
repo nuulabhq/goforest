@@ -1,56 +1,35 @@
 <p align="center">
-  <img alt="Forest: Modular Pure-Go Framework" src="assets/hero.png" width="100%">
+  <img alt="Forest, a Go application framework" src="assets/hero.png" width="100%">
 </p>
 
 <p align="center">
-  <strong>A modular, pure-Go application &amp; AI framework — NestJS architecture, Fastify speed, Laravel DX.</strong>
+  <strong>A full-stack Go framework for building small APIs and enterprise applications, with AI built in.</strong>
 </p>
 
 <p align="center">
-  <a href="docs/index.html">Documentation</a> ·
+  <a href="docs/content/01-getting-started.md">Documentation</a> ·
   <a href="#quick-start">Quick Start</a> ·
   <a href="#architecture">Architecture</a> ·
   <a href="#modules--packages">Modules &amp; Packages</a> ·
   <a href="#cli">CLI</a> ·
-  <a href="CHANGELOG.md">Changelog (v0.1.0)</a> ·
+  <a href="CHANGELOG.md">Changelog (v0.6.0)</a> ·
   <a href="LICENSE">MIT License</a>
 </p>
 
 ---
 
-## Why Forest?
-
-Go gives you blazing speed, single static binaries, and effortless concurrency — but most Go web libraries stop at micro-routing. **Forest** brings the cohesive structure of **NestJS**, the schema-driven speed of **Fastify**, and the batteries-included joy of **Laravel** to 100% pure Go:
-
-- **NestJS-style Modules & DI Container**: Organize features into composable `Module`s with `Providers`, `Controllers`, `Imports`, `Exports`, constructor auto-wiring, interface bindings (`forest.Bind[Iface, Impl]()`), request-scoped providers, cycle detection, and topological lifecycle hooks (`OnModuleInit`, `OnAppBootstrap`, `BeforeShutdown`, `OnModuleDestroy`).
-- **Predictable Request Pipeline**:
-  `Middleware → Guards → Interceptors → Pipes → Typed Handler → Exception Filters`
-- **Fastify-style Typed Handlers & Auto OpenAPI 3.1**: Write `func(ctx *forest.Ctx, req CreateTaskDTO) (Task, error)` with `path`, `query`, `header`, `json`, and `validate` struct tags — Forest handles binding, validation (`422` field errors), JSON responses, `/openapi.json`, and interactive `/docs` automatically.
-- **Production Batteries Built In**: Auth (JWT + PBKDF2 + RBAC Guards), Config (`.env` + typed env structs), Events (typed sync/async PubSub), Cache (`Remember` + HTTP `CacheInterceptor`), PostgreSQL (`pgxpool` + tx-in-context + advisory-locked migrations), Job Queues (Memory, Redis/Dragonfly, Sharded, DLQ, Delayed, Postgres `SKIP LOCKED`), Durable Workflows & Cron, HMAC Webhooks, OpenTelemetry-compatible Tracing + OTLP Export, Prometheus Metrics, SSE, and pure-Go WebSocket Hubs.
-- **AI & MCP Native**: First-class AI SDK (`GenerateText`, `StreamText`, `GenerateObject`, guardrails, cassette testing), Multi-Provider Model Gateway (OpenAI, Anthropic, Gemini, Ollama, Bedrock, presets, failover, BYOK), ReAct Agents, Tools, RAG (`pgvector`, Qdrant, chunkers, rerankers), Long-Term Memory, Evals, Workflow Kit, and a Streamable HTTP / stdio MCP Server.
-- **Fluent Testing Harness (`forest/testing`)**: NestJS-style `OverrideValue` / `OverrideProvider` mocking paired with Laravel-style fluent HTTP assertions.
-
----
-
 ## Quick Start
 
-### Install
+Start with one route in one file. You need Go 1.26.0 or later.
 
 ```bash
-go get github.com/nuulabhq/goforest
-go install github.com/nuulabhq/goforest/cmd/forest@latest
+mkdir hello-forest
+cd hello-forest
+go mod init example.com/hello-forest
+go get github.com/nuulabhq/goforest@v0.6.0
 ```
 
-### Scaffold a New App
-
-```bash
-forest new timber-api
-cd timber-api
-go mod tidy
-go run .
-```
-
-### Build a Modular API in Go
+Save as `main.go`. The package name is `forest`.
 
 ```go
 package main
@@ -59,84 +38,81 @@ import (
 	"log"
 
 	"github.com/nuulabhq/goforest"
-	"github.com/nuulabhq/goforest/cache"
-	"github.com/nuulabhq/goforest/events"
-	"github.com/nuulabhq/goforest/metrics"
-	"github.com/nuulabhq/goforest/queue"
-	"github.com/nuulabhq/goforest/trace"
-	"github.com/nuulabhq/goforest/workflow"
 )
 
-type GreetReq struct {
-	Name string `path:"name" validate:"required,min=2"`
-}
-
-type GreetRes struct {
-	Message string `json:"message"`
-}
-
-type GreeterService struct{}
-
-func NewGreeterService() *GreeterService { return &GreeterService{} }
-func (s *GreeterService) Greet(name string) string {
-	return "Timber, " + name + "!"
-}
-
-type GreeterController struct{ svc *GreeterService }
-
-func NewGreeterController(svc *GreeterService) *GreeterController {
-	return &GreeterController{svc: svc}
-}
-
-func (c *GreeterController) Prefix() string { return "/greetings" }
-
-func (c *GreeterController) Routes(r *forest.Router) {
-	r.GET("/:name", forest.Handle(func(_ *forest.Ctx, req GreetReq) (GreetRes, error) {
-		return GreetRes{Message: c.svc.Greet(req.Name)}, nil
-	})).Summary("Greet someone")
-}
-
 func main() {
-	greeterModule := forest.NewModule("greeter").
-		Providers(forest.Provider(NewGreeterService)).
-		Controllers(NewGreeterController)
-
-	app := forest.New([]*forest.Module{
-		events.Module(),
-		cache.Module(nil),
-		trace.Module(),
-		metrics.Module(nil),
-		queue.Module(nil),
-		workflow.Module(nil),
-		greeterModule,
-	},
-		forest.WithName("my-forest-app"),
-		forest.WithGlobalPrefix("/api"),
-		forest.WithOpenAPI(forest.OpenAPIConfig{Title: "My Forest API"}),
-	)
-
-	app.Use(
-		forest.Recover(app.Logger()),
-		forest.RequestID(),
-		forest.SecurityHeaders(),
-		forest.CORS(forest.DefaultCORSConfig()),
-		forest.Logger(app.Logger()),
-	)
-	app.UseInterceptors(trace.Interceptor())
-
-	log.Fatal(app.Listen(":8080"))
+	app := forest.New(nil)
+	app.Router().GET("/hello", func(c *forest.Ctx) error {
+		return c.OK("Hello, Forest!")
+	})
+	if err := app.Listen("127.0.0.1:8080"); err != nil {
+		log.Fatal(err)
+	}
 }
 ```
 
+Run `go run .` and open [the greeting](http://127.0.0.1:8080/hello). Expect HTTP 200 and the JSON string `"Hello, Forest!"`. Press Ctrl+C to stop.
+
+Already have an HTTP server? A Forest app implements `http.Handler`. Register an existing handler with `app.Router().GET("/books", books)` and test it with `httptest`. [Move a route from Chi, Gin, Echo or Fiber](docs/content/getting-started/04-router-migration.md).
+
+## Why Forest?
+
+- [Typed HTTP handlers](docs/content/03-http-controllers.md) bind input, validate structs and describe your API with OpenAPI.
+- [Optional modules](docs/content/architecture-di/00-first-module.md) keep each feature’s routes and services together. Start with `forest.New(nil)` and add modules when features need to share code or manage resources. They can all ship in one binary.
+- [Database tools](docs/content/04-orm-data.md), [background jobs](docs/content/09-batteries-ecosystem.md) and [AI agents](docs/content/10-ai-workflows-mcp.md) work together in the same application.
+
+### Create and test a project
+
+Install the Forest CLI with Go 1.26.0 or later. The generated app uses the matching library version. Run these commands from the directory where you keep your projects.
+
+```bash
+go install github.com/nuulabhq/goforest/cmd/forest@v0.6.0
+forest new timber-api --module example.com/timber-api --verify
+cd timber-api
+go run .
+```
+
+For a smaller service, `forest new cedar --starter minimal --verify` creates one application file and an in-process test. Forest implements `http.Handler` and accepts existing `net/http` handlers directly. See [the router example](docs/content/getting-started/01-install.md).
+
+For the modular starter, check `/ready` and `/api/greetings/Cedar` on port 8080. Run `forest new` without a name for the interactive wizard. To add Forest to an existing module, run `go get github.com/nuulabhq/goforest@v0.6.0`. See [the install guide](docs/content/01-getting-started.md) for existing projects.
+
+### Connect a coding agent
+
+Use [Codex, Claude Code or Cursor](docs/content/cli-deployment/14-editor-mcp.md) to inspect a project and look up APIs over MCP. Start with a read-only connection. Check the app's selected version before copying code from the checkout.
+
+For a focused change, run `forest context --task "orders pagination"`, then `forest test --agent` in a trusted app. See [task context and recipes](docs/content/cli-deployment/13-task-context.md). The [strict JSON example](cmd/forest/internal/apiexamples/shelves/main.go) and [tenant resource generator](docs/content/cli-deployment/12-resource-generation.md) work with v0.6.0. To develop against local changes, run `forest new ../shop --forest-dir "$PWD" --verify` from the Forest checkout.
+
+### Build a Modular API in Go
+
+Run [TrailShop](examples/trailshop/main.go) from this checkout. First serve a single product route. Stop it with Ctrl+C and run the second command to add order quotes.
+
+```bash
+(cd examples && go run ./trailshop)
+(cd examples && go run ./trailshop -modules)
+```
+
+Both versions serve `GET /products/mug`. The second also serves `GET /orders/quote/mug?quantity=3` using the catalog's price list. The [walkthrough](docs/content/architecture-di/00-first-module.md) shows how the two modules share prices. Run `(cd examples && go test -race ./trailshop/...)` to check that both versions honor the same product contract.
+
 ### Documentation & Real-World Examples
 
-- **Full Documentation**: Browse all 14 Markdown guides in [`docs/`](docs/01-getting-started.md) or launch the zero-framework interactive docs viewer with `make docs-serve` (`http://localhost:4173/docs/`).
-- **23 Real-World Example Apps** (isolated in [`examples/go.mod`](examples/go.mod) so they stay out of root builds & container images):
+Start with the [first response](docs/content/01-getting-started.md), [build a tested service](docs/content/17-learn.md), [diagnose errors](docs/content/18-troubleshooting.md), [upgrade](docs/content/19-upgrading.md) or check [driver compatibility](docs/content/20-compatibility.md).
+
+To run the Nuxt site locally, install Go 1.26+, Node 24+ and the pnpm version in [docs/package.json](docs/package.json). Use a checkout with release tags to include the archives.
+
+```bash
+(cd docs && pnpm install --frozen-lockfile)
+make docs-dev
+```
+
+Open the [guides](http://localhost:4500/docs), [Go API reference](http://localhost:4500/reference), [applications](http://localhost:4500/examples), [playgrounds](http://localhost:4500/playground) or [release archive](http://localhost:4500/versions). Your own service serves its OpenAPI explorer on its own port at `/docs`. For a production preview, stop the development server, then run `make docs-build` and `make docs-serve`. See [working on the docs](docs/README.md) for tests and deployment.
+
+- **24 Example Applications** (isolated in [`examples/go.mod`](examples/go.mod) so they stay out of root builds & container images):
+  - **[`examples/trailshop`](examples/trailshop/main.go)** — One route grows into a shop with two feature modules.
   - **[`examples/starter`](examples/starter/main.go)** — Minimal modular REST API starter.
   - **[`examples/timberdesk`](examples/timberdesk/app.go)** — Multi-Tenant SaaS Helpdesk & Billing Platform (SQLite ORM, Passport, CQRS/Sagas, WSGateway, Storage, Mail, Notify, Flags, i18n, Webhooks, GraphQL, Observe).
   - **[`examples/timberops`](examples/timberops/app.go)** — Distributed AI Knowledge, Durable Workflow, TCP Microservice & MCP Platform.
-  - **[`examples/01_ecommerce` – `examples/20_fleet_iot_telemetry`](docs/14-examples.md)** — 20 domain apps covering FinTech Ledgers, CRM, Project Trackers, Bookings, URL Shorteners, Feature Flag Planes, Webhook Relays, Realtime Chat, TCP+gRPC API Gateways, SSR CMS, Encrypted S3/Local Vaults, Event Ticketing, LMS, Healthcare RLS Clinics, AI Support Agents, RAG/MCP Hubs, Streaming ETL, OAuth2 PKCE SSO, and IoT Telemetry.
-  - Run all 23 example suites with: `cd examples && go test -race ./...`
+  - **[`examples/01_ecommerce` – `examples/20_fleet_iot_telemetry`](docs/content/14-examples.md)** — 20 domain apps covering FinTech Ledgers, CRM, Project Trackers, Bookings, URL Shorteners, Feature Flag Planes, Webhook Relays, Realtime Chat, TCP+gRPC API Gateways, SSR CMS, Encrypted S3/Local Vaults, Event Ticketing, LMS, Healthcare RLS Clinics, AI Support Agents, RAG/MCP Hubs, Streaming ETL, OAuth2 PKCE SSO, and IoT Telemetry.
+  - Run all example suites with `cd examples && go test -race ./...`
 
 ---
 
@@ -177,7 +153,7 @@ HTTP Request
 | `events` | In-process typed EventEmitter / PubSub with wildcard topics and graceful async drain |
 | `cache` | Bounded LRU `MemoryStore`, distributed `RedisStore`, L1+L2 `TieredStore`, singleflight stampede-protected `Remember[T]`, cache tags (`SetWithTags`/`InvalidateTag`), `WithNamespace`, `Stats()`, and configurable HTTP `CacheInterceptor` |
 | `db` & `postgres` | PostgreSQL `pgxpool`, transaction-in-context (`WithTx`), advisory-locked SQL migrations, versioned state store |
-| `orm` | Pure-Go Drizzle + Prisma 8 + TypeORM-class generic ORM: type-safe `Col[T]` expressions, real SQL Foreign Keys, `Omit`, offset & cursor pagination, nested `Preload`/`PreloadWith` (`HasMany`, `HasOne`, `BelongsTo`, `ManyToMany`), Go 1.23+ `iter.Seq2` `Stream`/`StreamBatches`, reusable `Scope[T]`/`WithScopes`, Model `Factory[T]` (`Make`/`State`/`CreateMany`), runtime `BudgetMiddleware` & `LintMiddleware` guardrails, native `pgvector` (`orm.Vector`, cosine/L2/IP search, HNSW/IVFFlat DDL), SHA-256 `DataContract` (`contract.json`) & live DB `VerifyContract`, declarative PostgreSQL `RLSPolicy` & `WithRLS`, read/write replica splitting, multi-DB `ConnectionsModule` + `ForFeatureNamed`, `.Cache(ttl)`, optimistic locking (`orm:"version"`), multi-row `CreateBatch`, `Upsert`, atomic `Increment`/`Decrement`, soft deletes, JSON columns, hooks, SQL `SAVEPOINT` nested transactions, `QueryMiddleware`, `Ping`/`Seed`, schema diff + transactional `Migrator`, and `orm.Module` + `orm.ForFeature[T]()` DI |
+| `orm` | Pure-Go Drizzle + Prisma 8 + TypeORM-class generic ORM: type-safe `Col[T]` expressions, real SQL Foreign Keys, `Omit`, numbered and count-free pagination, bidirectional multi-column cursors and page links, nested `Preload`/`PreloadWith` (`HasMany`, `HasOne`, `BelongsTo`, `ManyToMany`), Go 1.23+ `iter.Seq2` `Stream`/`StreamBatches`, reusable `Scope[T]`/`WithScopes`, Model `Factory[T]` (`Make`/`State`/`CreateMany`), runtime `BudgetMiddleware` & `LintMiddleware` guardrails, native `pgvector` (`orm.Vector`, cosine/L2/IP search, HNSW/IVFFlat DDL), SHA-256 `DataContract` (`contract.json`) & live DB `VerifyContract`, declarative PostgreSQL `RLSPolicy` & `WithRLS`, read/write replica splitting, multi-DB `ConnectionsModule` + `ForFeatureNamed`, `.Cache(ttl)`, optimistic locking (`orm:"version"`), multi-row `CreateBatch`, `Upsert`, atomic `Increment`/`Decrement`, soft deletes, JSON columns, hooks, SQL `SAVEPOINT` nested transactions, `QueryMiddleware`, `Ping`/`Seed`, schema diff + transactional `Migrator`, and `orm.Module` + `orm.ForFeature[T]()` DI |
 | `graphql` | Full NestJS-parity pure-Go code-first GraphQL: generic `Query`, `Mutation`, real-time `Subscription` (`graphql-ws` WebSocket & `graphql-sse`), `FieldResolver`, Custom Scalars, Enums, Interfaces, Unions, Custom Directives, Field Middleware, Lifecycle Plugins (`TimingPlugin`), Apollo Federation v2 Subgraph (`_service`/`_entities`/`@key`), security guardrails, APQ/Trusted Docs, response caching + `ETag`, `UseDataLoader`, SDL, introspection, and Playground UI |
 | `microservice` | Pure-Go `@nestjs/microservices` alternative: type-safe Request–Response RPC (`Handle`/`Send`) and Event-Based Pub/Sub (`OnEvent`/`Emit` with wildcards) over pluggable **In-Memory**, multiplexed **TCP**, **Redis Pub/Sub**, and zero-codegen HTTP/2 **gRPC** transports, hybrid app DI (`microservice.Module` + `ClientModule`), and cross-service W3C `traceparent` tracing |
 
@@ -203,7 +179,9 @@ HTTP Request
 | `tools` | Typed Go tool registry and built-in toolkits (web, data, math, sandboxed filesystem, allow-listed shell) |
 | `rag` | Pluggable `VectorStore` (`MemoryStore`, `PGVectorStore`, `QdrantStore`), loaders, chunkers, rerankers, and RRF |
 | `memory` | Long-term memory engine with fact extraction, temporal history, hybrid search, and file/Postgres/Mem0 stores |
-| `eval` | Dataset evaluations, exact & LLM-judge graders, and regression gates |
+| `eval` | Dataset evaluations, trace IDs per case and [offline checks for tool order, model calls, tokens and cost](docs/content/ai-workflows-mcp/34-trajectory-checks.md) |
+| `aitrace` | [Metadata-only AI traces](docs/content/ai-workflows-mcp/36-ai-tracing.md) for TrajectDB, Langfuse, Phoenix and OpenTelemetry |
+| `trajectdb` | [TrajectDB integration](docs/content/ai-workflows-mcp/35-trajectdb.md) with project-scoped trace queries, versioned grades and read-only MCP tools |
 | `mcp` | MCP Server & Client, gateway mode, `toolhub`, sandboxed JS `codemode`, `customtools`, `foresttools`, and MCP project scaffolding |
 | `connect` & `workspace` | Managed OAuth/API-key/MCP connectors and filesystem-first durable agent workspaces |
 
@@ -211,20 +189,68 @@ HTTP Request
 
 ## CLI
 
-The `forest` CLI scaffolds apps and NestJS-style feature resources:
+Build the CLI with `make cli` and run `./bin/forest new` to try the [project wizard](docs/content/13-cli-deployment.md#start-with-the-project-wizard). Choose an HTTP API or MCP server, give it a new directory and Go module path, and confirm before writing files. For an API, choose a default port or accept 8080. Set `PORT` at runtime to override it.
+
+The CLI adds project-specific `AGENTS.md` instructions to both starters. From an application root, run `forest context --json` to inspect the declared version and structure, then `forest g module permits --dry-run` to preview file and registration changes. Connect an agent with [local guides and read-only MCP tools](docs/content/cli-deployment/08-agent-cli.md).
+
+Use [`forest doctor --json`](docs/content/cli-deployment/09-doctor.md) to find likely registration, provider and route problems before starting the app. Check [`forest api ai.GenerateText --json`](docs/content/cli-deployment/10-api-lookup.md) for a version-matched signature, implementation and test. [`forest g module`](docs/content/cli-deployment/01-generate-a-feature.md#reuse-an-existing-service) can reuse a compatible service.
+
+Build the checkout CLI with `make cli`. Run [`forest benchmark list`](docs/content/cli-deployment/11-coding-benchmark.md) for eight Forest tasks and five shared tasks. Use [`forest benchmark matrix`](docs/agent-benchmark.md) to compare coding agents on Forest, Gin, Fiber, Echo and Chi.
+
+Try an agent regression check without a model key or a network request. Run from the checkout after `make cli`.
+
+```sh
+work=$(mktemp -d)
+./bin/forest traces demo --save "$work/trail.json"
+echo '{"required_tools":["trail_status"],"max_tokens":21}' > "$work/policy.json"
+./bin/forest traces grade --trace "$work/trail.json" --policy "$work/policy.json"
+```
+
+With the v0.6.0 CLI on your `PATH`, you can also script a [web starter](docs/content/cli-deployment/06-starter-options.md). Choose SQLite, PostgreSQL or MySQL, Forest ORM or `database/sql`, JWT or API key authentication, and HTML, Vue or React. Each option is independent except for the query layer, which requires a database.
 
 ```bash
-forest new my-api                 # Scaffold a complete modular Forest app
+forest new camp --database sqlite --orm forest --frontend html --auth jwt --docker
+cd camp
+go mod tidy
+forest migrate
+forest seed
+forest g module permits
+forest g command report
+forest commands report --name Timber
+forest queue work --once
+forest schedule run --once
+go test ./...
+go run .
+```
+
+The CLI registers new modules in the generated application automatically. Use `--no-register` to wire them yourself. Read the [database](docs/content/cli-deployment/05-database-commands.md) and [worker](docs/content/cli-deployment/04-application-commands.md) guides before using these commands with shared services.
+
+[Connect a frontend](docs/content/http-controllers/07-frontends.md) using the starter greeting endpoint. See [more web clients](docs/content/http-controllers/08-web-clients.md) and [mobile and desktop apps](docs/content/http-controllers/09-mobile-desktop.md).
+
+Forest also includes [CLI tools for MCP agents](docs/content/cli-deployment/08-agent-cli.md) and [deployments to Railway, Render and Better Stack Cloud](docs/content/cli-deployment/07-cloud-deployments.md). The following previews run offline. Add `--apply --wait` to deploy an actual pushed revision to a connected service.
+
+```bash
+forest deploy render --service srv-trails --revision 0123456789abcdef0123456789abcdef01234567
+forest deploy init railway --service SERVICE_ID --environment ENVIRONMENT_ID --print
+forest deploy init betterstack --service trails --namespace staging --container web --print
+```
+
+For a local agent, configure the command `forest mcp serve --root /absolute/path/to/apps`. Enable `--allow-run` only for trusted project code. Live deployment requires `--allow-deploy` with a specific target. A generated GitHub Actions workflow needs a reachable Forest CLI tag or commit that contains these commands.
+
+For scripts and CI, pass a project name to skip the wizard.
+
+```bash
+forest new my-api --module example.org/my-api
 forest dev                        # Pure-Go live reload watcher & auto-rebuild
-forest routes                     # List all HTTP routes across controllers (route:list)
+forest routes                     # Find literal route paths in source, before prefixes
 forest test --race                # Run unit & E2E tests (supports --e2e)
 forest info                       # Display Forest, Go runtime, and module info
 forest g module users             # Generate users_module.go, users_controller.go, users_service.go
 forest g entity product           # Generate ORM entity + typed Col[T] handles + RepositoryModule
 forest g resolver catalog         # Generate code-first GraphQL Resolver (Query + Mutation)
 forest g microservice billing     # Generate Microservice RPC + EventPattern handler
-forest g controller orders        # Generate a typed HTTP controller
-forest g service billing          # Generate an injectable service provider
+forest g service orders           # Generate an injectable service provider
+forest g controller orders        # Generate a controller that uses OrdersService
 forest g guard tenant             # Generate a custom forest.Guard
 forest g interceptor timing       # Generate a custom forest.Interceptor
 forest g job send-email           # Generate a typed queue job & handler

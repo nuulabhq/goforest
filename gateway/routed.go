@@ -315,7 +315,7 @@ func (rm *RoutedModel) executeWithFailover(ctx context.Context, op string, input
 			continue
 		}
 		elapsedMs := float64(time.Since(start).Microseconds()) / 1000.0
-		tokens := usage.TotalTokens
+		tokens := usage.AccountedTokens()
 		if deferUsage {
 			tokens = 0
 		}
@@ -456,6 +456,9 @@ func (rm *RoutedModel) StreamWithTools(ctx context.Context, req core.ModelReques
 			if err != nil {
 				return core.Usage{}, false, err
 			}
+			if events == nil {
+				return core.Usage{}, false, errors.New("gateway: provider returned nil event stream")
+			}
 			out = rm.trackStream(ctx, tgt.provider, pc.CostPer1K, events)
 			return core.Usage{}, true, nil
 		}
@@ -471,6 +474,9 @@ func (rm *RoutedModel) StreamWithTools(ctx context.Context, req core.ModelReques
 			chunks, err := client.StreamChat(ctx, msgs, opts...)
 			if err != nil {
 				return core.Usage{}, false, err
+			}
+			if chunks == nil {
+				return core.Usage{}, false, errors.New("gateway: provider returned nil text stream")
 			}
 			out = rm.trackStream(ctx, tgt.provider, pc.CostPer1K, textToEvents(ctx, chunks))
 			return core.Usage{}, true, nil
@@ -501,18 +507,32 @@ func (rm *RoutedModel) trackStream(ctx context.Context, provider string, costPer
 	start := time.Now()
 	go func() {
 		var streamErr error
-		first, done := true, false
+		first := true
 		defer close(ch)
-		defer func() { // runs before close(ch): the span is final when readers see the end
+		finish := func() {
 			if span != nil {
 				span.SetAttr(trace.AttrLatencyMs, float64(time.Since(start).Microseconds())/1000)
-				if streamErr == nil && !done {
-					streamErr = ctx.Err()
-				}
 				span.End(streamErr)
+				span = nil
 			}
-		}()
-		for ev := range events {
+		}
+		defer finish()
+		for {
+			var ev core.ModelStreamEvent
+			select {
+			case <-ctx.Done():
+				streamErr = ctx.Err()
+				return
+			case item, ok := <-events:
+				if !ok {
+					streamErr = ctx.Err()
+					if streamErr == nil {
+						streamErr = errors.New("gateway: stream ended without a final response")
+					}
+					return
+				}
+				ev = item
+			}
 			if first && (ev.TextDelta != "" || ev.Response != nil) {
 				first = false
 				span.SetAttr("ttft_ms", float64(time.Since(start).Microseconds())/1000)
@@ -521,11 +541,8 @@ func (rm *RoutedModel) trackStream(ctx context.Context, provider string, costPer
 				streamErr = ev.Err
 			}
 			if ev.Response != nil {
-				done = true
 				if span != nil {
-					u := ev.Response.Usage
-					span.SetUsage(u.InputTokens, u.OutputTokens, u.TotalTokens)
-					span.SetAttr(trace.AttrCostUSD, estimateCost(u.TotalTokens, costPer1K))
+					recordAttemptUsage(span, ev.Response.Usage, costPer1K)
 					setResponse(ctx, ev.Response)
 				}
 				g := rm.gateway
@@ -535,14 +552,22 @@ func (rm *RoutedModel) trackStream(ctx context.Context, provider string, costPer
 					st = &ProviderStats{}
 					g.stats[provider] = st
 				}
-				g.addTokensLocked(provider, st, ev.Response.Usage.TotalTokens)
+				g.addTokensLocked(provider, st, ev.Response.Usage.AccountedTokens())
 				g.mu.Unlock()
+			}
+			// Wait can return immediately after this send, before the provider
+			// closes its channel. Make terminal usage and status visible first.
+			terminal := ev.Response != nil || ev.Err != nil
+			if terminal {
+				finish()
 			}
 			select {
 			case ch <- ev:
-			case <-ctx.Done():
-				for range events {
+				if terminal {
+					return
 				}
+			case <-ctx.Done():
+				streamErr = ctx.Err()
 				return
 			}
 		}

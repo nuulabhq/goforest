@@ -1,15 +1,17 @@
 # Testing & Live-TCP E2E
 
-Forest ships two complementary testing layers so you can validate both isolated modules in microseconds and complete distributed systems over real TCP sockets:
+Choose the smallest boundary that exercises the behavior you need. Verify a controller and its dependencies in memory. Use a real client when cookies, redirects, an upgraded connection or the deployed gateway are part of the contract.
 
 | Package | Transport | Best For |
 | --- | --- | --- |
-| `github.com/nuulabhq/goforest/testing` (`foresttest`) | In-memory `httptest` | Fast unit & module integration tests with NestJS-style DI overrides |
+| `github.com/nuulabhq/goforest/testing` (`foresttest`) | In-memory `httptest` | Exercise routing, binding, guards and application providers with local fixtures |
 | `github.com/nuulabhq/goforest/e2e` | Real TCP server (`e2e.Start`) or live staging URL (`e2e.Remote`) | Full-stack HTTP, cookies, GraphQL, WebSocket, SSE, async queues, JUnit CI scenarios, load tests, and hybrid AI E2E agents |
 
 ---
 
 ## 1. Fast Module Testing (`testing/` — `foresttest`)
+
+[Exercise HTTP requests and sessions](/docs/testing-e2e/http-tests).
 
 `foresttest.New` creates an isolated `*foresttest.TestApp` that automatically registers `t.Cleanup` to run `app.Close`. Before the first request (or `.Start()`), swap any DI provider with `foresttest.OverrideValue[T]` or `ta.OverrideProvider(...)`:
 
@@ -24,6 +26,27 @@ import (
 	foresttest "github.com/nuulabhq/goforest/testing"
 )
 
+type Order struct {
+	SKU string `json:"sku" validate:"required"`
+	Qty int    `json:"qty" validate:"required,min=1"`
+}
+
+func OrdersModule() *forest.Module {
+	return forest.NewModule("orders").Controllers(func(mailer *mail.Mailer) forest.ControllerFunc {
+		return func(r *forest.Router) {
+			r.POST("/orders", forest.Handle(func(c *forest.Ctx, in Order) (map[string]string, error) {
+				err := mailer.Send(c.Context(), mail.Message{
+					To: []string{"buyer@acme.test"}, Subject: "Order Confirmed", Text: in.SKU,
+				})
+				if err != nil {
+					return nil, err
+				}
+				return map[string]string{"id": "order-1", "status": "confirmed"}, nil
+			}))
+		}
+	})
+}
+
 func TestCreateOrder(t *testing.T) {
 	fakeMail := mail.NewFakeDriver()
 	mailer := mail.New(fakeMail, "noreply@test.local")
@@ -33,7 +56,7 @@ func TestCreateOrder(t *testing.T) {
 		OrdersModule(),
 	})
 
-	// Replace real provider before app bootstrap (NestJS overrideProvider equivalent)
+	// Select a driver the test can inspect before the controller is constructed.
 	foresttest.OverrideValue(ta, mailer)
 
 	var created struct {
@@ -42,19 +65,22 @@ func TestCreateOrder(t *testing.T) {
 	}
 
 	ta.Post("/orders").
-		Bearer("test-token").
-		Header("X-Tenant-ID", "acme").
 		JSON(map[string]any{"sku": "AXE-01", "qty": 2}).
 		Do().
 		ExpectStatus(201).
 		ExpectHeaderContains("Content-Type", "application/json").
 		DecodeJSON(&created)
 
+	if created.ID != "order-1" || created.Status != "confirmed" {
+		t.Fatalf("unexpected receipt: %+v", created)
+	}
 	if !fakeMail.HasSentTo("buyer@acme.test", "Order Confirmed") {
 		t.Fatal("expected confirmation email to be sent")
 	}
 }
 ```
+
+Save the complete example as `orders_test.go` in a Go module with Forest installed and run `go test -v orders_test.go`. The fixed order ID and recipient keep this test focused on the response and outbound message. The driver records the message locally. To try a rejection, start a fresh test with `qty: 0` and assert `422` with no recorded mail.
 
 ### `foresttest` Fluent API
 
@@ -66,7 +92,7 @@ func TestCreateOrder(t *testing.T) {
 
 ## 2. Live-TCP End-to-End Suite (`e2e/`)
 
-Unlike in-memory recorders, `e2e.Start(t, app)` binds a real ephemeral TCP listener with an HTTP cookie jar so redirects, hijackable WebSockets, SSE streams, timeouts, TLS/CORS headers, and connection pooling behave identically to production. Use `e2e.Remote(t, "https://staging.example.com")` to run the exact same test suite against a deployed environment.
+`e2e.Start(t, app)` bootstraps the app and opens an HTTP server on an available loopback port. It creates a Go client with a cookie jar and registers cleanup. Use `e2e.StartHandler` for a handler you own or `e2e.Remote(t, baseURL)` to reach an existing deployment. The local suite uses plain HTTP. TLS, proxy behavior and browser enforcement of cross-origin rules need separate checks.
 
 ```go
 suite := e2e.Start(t, app,
@@ -75,17 +101,17 @@ suite := e2e.Start(t, app,
 	e2e.WithGraphQLPath("/graphql"),
 )
 
-// Validate the auto-generated OpenAPI 3.1 schema
+// Check the endpoint, OpenAPI 3.1.0 version and paths object.
 suite.AssertOpenAPIValid()
 ```
 
 ### Auth Personas & Cookie Jars
 
-Each `*e2e.Suite` maintains its own `http.CookieJar`. Clone isolated client personas without mutating the parent suite:
+Each `*e2e.Suite` maintains its own cookie jar. Clones get a fresh jar and a copy of the parent’s default headers. Start with an anonymous base so derived clients do not inherit another user’s credentials.
 
 ```go
 admin := suite.AsJWT(jwtSvc, auth.Claims{Subject: "usr_admin", Roles: []string{"admin"}})
-apiClient := suite.AsAPIKey("sk_live_demo")
+apiClient := suite.AsAPIKey(testAPIKey)
 member := suite.AsBearer(accessToken)
 anon := suite.Clone() // fresh isolated cookie jar
 ```
@@ -144,12 +170,13 @@ Test real RFC 6455 WebSockets and `text/event-stream` endpoints over live TCP:
 
 ```go
 // WebSocket
-ws := admin.WebSocket("/ws?user_id=u1")
+ws := admin.WebSocket("/ws")
 defer ws.Close()
 
-ws.SendJSON(map[string]any{"event": "join", "room": "presence-support", "ack_id": "1"})
+ws.SendJSON(map[string]any{"event": "join", "room": "support", "ack_id": "1"})
 var ack map[string]any
 ws.ExpectJSON(&ack, 2*time.Second)
+if ack["ack_id"] != "1" { t.Fatalf("unexpected join reply: %v", ack) }
 
 // Server-Sent Events
 sse := admin.SSE("/api/events/stream")
@@ -168,7 +195,9 @@ e2e.Eventually(t, 5*time.Second, 25*time.Millisecond, func() error {
 	if err != nil {
 		return err
 	}
-	if status, _ := e2e.EvalJSONPath(mustJSON(resp.Body), "$.status"); status != "completed" {
+	var body map[string]any
+	if err := json.Unmarshal(resp.Body, &body); err != nil { return err }
+	if status, _ := e2e.EvalJSONPath(body, "$.status"); status != "completed" {
 		return fmt.Errorf("still %v", status)
 	}
 	return nil
@@ -184,33 +213,42 @@ e2e.Consistently(t, 300*time.Millisecond, 50*time.Millisecond, func() error {
 
 ## 3. Multi-Step Scenarios & CI Reports
 
-`e2e.NewScenario` organizes complex user journeys into timed steps with guaranteed `Defer` cleanup and exports standard JSON or JUnit XML reports for GitHub Actions / GitLab CI:
+[Test asynchronous scenarios](/docs/testing-e2e/scenarios) with bounded waits.
+
+`e2e.NewScenario` executes ordered steps and calls the registered cleanup functions in reverse order. Return errors from steps so Forest can identify the first failure. A failing step calls `t.Fatalf`, so report export after `Run` only executes on success. Capture `go test -json` as a separate CI artifact for failures.
 
 ```go
 report := e2e.NewScenario(t, "Checkout Journey").
 	Step("Create cart", func() error {
-		member.Post("/api/cart").JSON(map[string]any{"sku": "SAW-1"}).Do().ExpectCreated()
+		res, err := member.Post("/api/cart").JSON(map[string]any{"sku": "SAW-1"}).DoErr()
+		if err != nil { return err }
+		if res.Status != 201 { return fmt.Errorf("cart returned %d", res.Status) }
 		return nil
 	}).
 	Step("Complete payment", func() error {
-		member.Post("/api/checkout").Do().ExpectOK().ExpectJSONPath("$.paid", true)
+		res, err := member.Post("/api/checkout").DoErr()
+		if err != nil { return err }
+		var receipt struct { Paid bool `json:"paid"` }
+		if err := json.Unmarshal(res.Body, &receipt); err != nil { return err }
+		if res.Status != 200 || !receipt.Paid { return fmt.Errorf("checkout incomplete") }
 		return nil
 	}).
 	Defer(func() {
 		// Runs even if an earlier step fails
-		admin.Delete("/api/test-fixtures").Do()
+		cleanupTestCart() // remove only the test-owned fixture
 	}).
 	Run()
 
-_ = report.WriteJUnitXML("reports/checkout-junit.xml")
-_ = report.WriteJSON("reports/checkout.json")
+if err := os.MkdirAll("reports", 0755); err != nil { t.Fatal(err) }
+if err := report.WriteJUnitXML("reports/checkout-junit.xml"); err != nil { t.Fatal(err) }
+if err := report.WriteJSON("reports/checkout.json"); err != nil { t.Fatal(err) }
 ```
 
 ---
 
 ## 4. Concurrent Live-TCP Load Testing (`LoadTest`)
 
-Assert throughput and tail latency SLAs right inside your Go test suite:
+Run a bounded concurrency check against an isolated service. Choose latency thresholds for the test environment. The client and server can compete for the same CPU on a loopback run, so interpret results in that context.
 
 ```go
 res := suite.LoadTest(e2e.LoadConfig{
@@ -239,9 +277,9 @@ t.Logf("RPS=%.0f p50=%s p95=%s p99=%s", res.RPS, res.P50, res.P95, res.P99)
 `suite.Agent(llm, cfg)` combines natural-language authoring with deterministic CI execution:
 
 1. **First run (Authoring)**: `agent.Act(ctx, goal)` uses your LLM to plan HTTP steps against the live app, executes them, and writes the exact recorded HTTP steps into `.forest/e2e-cache/`.
-2. **Subsequent & CI runs (Zero-LLM Replay)**: `agent.Act(ctx, goal)` replays the cached actions directly over TCP with **zero LLM calls**, zero latency overhead, and zero API cost.
-3. **Strict CI Mode (`StrictCache: true` or `FOREST_E2E_STRICT_CACHE=1`)**: Fails fast if a recording is missing or broken so CI never unexpectedly invokes an LLM.
-4. **Self-Healing (`SelfHeal: true`)**: When an API contract evolves locally, the agent automatically re-invokes the LLM to repair and update the cached recording.
+2. A successful replay of `agent.Act(ctx, goal)` executes the recorded HTTP operations without a planning model call. The operations still run against the target and can create real records.
+3. For CI, enable `StrictCache: true` or `FOREST_E2E_STRICT_CACHE=1`. A missing or broken `Act` recording fails the test. The separate `Assert` and `Explore` methods require a model. Keep these out of replay-only runs.
+4. Outside strict mode, `SelfHeal: true` allows a model to propose replacement actions when a cached replay fails. Review the updated recording for changed expectations and sensitive request contents before sharing it.
 
 ```go
 ag := suite.Agent(model, e2e.AgentConfig{
@@ -265,7 +303,3 @@ exploreRep, err := ag.Explore(ctx, "Probe edge cases on ticket creation and pagi
 
 - **Eject to pure Go**: Call `e2e.ExportGoTest("TestTicketLifecycle", rec)` on any `*e2e.ReplayRecording` from `ag.Cache().Load(goal)` to generate a standalone, zero-AI Go E2E test file.
 - **Expose E2E to Coding Agents**: Call `e2e.NewMCPServer(suite, ".forest/e2e-cache")` to mount an MCP server that lets Claude Code, Cursor, or CI agents run live E2E flows, inspect responses, and author cached recordings interactively.
-
----
-
-**Previous**: [AI SDK, RAG, Workflows & MCP](10-ai-workflows-mcp.md) · **Next**: [Observability & Benchmarks](12-observability-benchmarks.md)

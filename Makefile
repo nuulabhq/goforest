@@ -1,8 +1,8 @@
-VERSION ?= v0.5.0
+VERSION ?= v0.6.0-dev
 COMMIT  ?= $(shell git rev-parse --short HEAD 2>/dev/null || echo dev)
 LDFLAGS := -s -w -X github.com/nuulabhq/goforest/version.Version=$(VERSION) -X github.com/nuulabhq/goforest/version.Commit=$(COMMIT)
 
-.PHONY: build test test-examples bench cli docs-dev docs-build docs-serve clean
+.PHONY: build test test-examples bench cli release-preview docs-dev docs-build docs-serve clean
 
 build:
 	go build ./...
@@ -18,6 +18,9 @@ bench:
 
 cli:
 	CGO_ENABLED=0 go build -trimpath -ldflags "$(LDFLAGS)" -o bin/forest ./cmd/forest
+
+release-preview:
+	bash .github/release-preview.sh
 
 docs-dev:
 	cd docs && pnpm dev

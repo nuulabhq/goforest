@@ -1,0 +1,37 @@
+package main
+
+import (
+    "bytes"
+    "embed"
+    "html/template"
+
+    "github.com/nuulabhq/goforest"
+)
+
+//go:embed web/index.html web/assets
+var site embed.FS
+
+func websiteModule() *forest.Module {
+    page:=template.Must(template.ParseFS(site,"web/index.html"))
+    stylesheet,err:=site.ReadFile("web/assets/site.css")
+    if err!=nil {panic(err)}
+    script,_:=site.ReadFile("web/assets/app.js")
+    return forest.NewModule("website").SkipGlobalPrefix().Controllers(forest.ControllerFunc(func(r *forest.Router){
+        r.GET("/",func(c *forest.Ctx)error{
+            var out bytes.Buffer
+            if err:=page.Execute(&out,struct{
+                Name string
+                Interactive bool
+            }{c.Query("name"),len(script)>0});err!=nil{return err}
+            return c.HTML(200,out.String())
+        })
+        r.GET("/site.css",func(c *forest.Ctx)error{
+            return c.Bytes(200,"text/css; charset=utf-8",stylesheet)
+        })
+        if len(script)>0{
+            r.GET("/app.js",func(c *forest.Ctx)error{
+                return c.Bytes(200,"text/javascript; charset=utf-8",script)
+            })
+        }
+    }))
+}

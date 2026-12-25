@@ -1,5 +1,7 @@
 // Package auth provides pure-Go JWT authentication, PBKDF2 password hashing,
 // API key verification, and NestJS-style RBAC guards for Forest.
+// Use TenantGuard after authentication to scope Forest routes. For simple
+// header or session checks see forest.HeaderGuard and forest.TenantSession.
 package auth
 
 import (
@@ -45,6 +47,9 @@ func (p *Principal) HasRole(role string) bool {
 
 // PrincipalFromCtx retrieves the authenticated Principal from Ctx.
 func PrincipalFromCtx(ctx *forest.Ctx) (*Principal, bool) {
+	if ctx == nil {
+		return nil, false
+	}
 	return forest.GetAs[*Principal](ctx, principalCtxKey)
 }
 

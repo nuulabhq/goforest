@@ -1,12 +1,43 @@
 # Reliability & Standalone Applications
 
-Forest includes a complete cloud-native **Reliability** suite (Resilience, Idempotency Keys, Transactional Outbox & Consumer Inbox, Distributed Locks with fencing tokens, and Kubernetes-ready Health Checks) alongside headless **Standalone Applications** (`CreateApplicationContext`, `ModuleRef`, `LazyModuleLoader`, and full shutdown hooks).
+A permit application needs different safeguards at each step. Use a bounded retry policy for reading conditions, an idempotency key for a repeated submission and an outbox for recording the downstream notification. A command or worker can run those same services without mounting HTTP routes.
 
----
+For a one-shot task, register your application service, resolve it once, call the operation and close Forest even when it fails.
+
+```go
+package example
+
+import (
+	"context"
+	"errors"
+
+	"github.com/nuulabhq/goforest"
+)
+
+type Reconcile func(context.Context) error
+
+func Run(ctx context.Context, task Reconcile) (err error) {
+	module := forest.NewModule("permits").Providers(forest.Value(task))
+	app, err := forest.CreateApplicationContext(ctx, []*forest.Module{module})
+	if err != nil {
+		return err
+	}
+	defer func() { err = errors.Join(err, app.Close(nil)) }()
+	reconcile, err := forest.Resolve[Reconcile](app.Container())
+	if err != nil {
+		return err
+	}
+	return reconcile(ctx)
+}
+```
+
+Pass an existing method such as `permits.Reconcile` to `Run`. The function returns after the task and cleanup finish. For a process that repeatedly consumes jobs, use the [standalone worker lifecycle](/docs/reliability-standalone/standalone-jobs) and decide how it should handle concurrent runs.
 
 ## 1. Standalone Applications (`forest`)
 
-Run your Forest DI container, modules, and lifecycle hooks **without opening any network port** — ideal for CLI tools, scheduled CRON runners, queue workers, and serverless handlers.
+[Observe the shutdown sequence](/docs/reliability-standalone/graceful-shutdown) and readiness changes.
+
+A [standalone job](/docs/reliability-standalone/standalone-jobs) runs dependency injection and lifecycle hooks without mounting the Forest HTTP server. A module that starts its own listener can still open a port. These examples assume named task and reporting modules supplied by your application.
 
 ```go
 ctx := context.Background()
@@ -19,10 +50,11 @@ app, err := forest.CreateApplicationContext(ctx, []*forest.Module{
 if err != nil {
 	log.Fatal(err)
 }
-defer app.Close(ctx)
+defer app.Close(nil)
 
 // Strict module-scoped lookup (app.select(TasksModule).get(TasksService, { strict: true })):
 tasksRef, err := app.Select("tasks")
+if err != nil { return err }
 tasksSvc, err := forest.GetFrom[*TasksService](tasksRef, true)
 
 // Request/Transient scoped resolution outside HTTP:
@@ -40,12 +72,14 @@ For long-running headless workers/daemons that stay alive until `SIGINT` / `SIGT
 
 ```go
 app := forest.New([]*forest.Module{WorkerModule}, forest.WithStandalone(true))
-log.Fatal(app.RunStandaloneSignals()) // triggers BeforeShutdown -> OnModuleDestroy -> OnAppShutdown(sig)
+return app.RunStandaloneSignals() // returns after cleanup
 ```
 
 ---
 
 ## 2. Resilience Policies (`resilience/`)
+
+[Test retries and timeouts](/docs/reliability-standalone/retries) against a failing dependency.
 
 Package `github.com/nuulabhq/goforest/resilience` implements **Timeout**, **Retry** (exponential backoff + jitter), **Circuit Breaker** (Closed / Open / Half-Open with consecutive count and failure-ratio thresholds), **Bulkhead** concurrency isolation, **Fallback**, and speculative **Hedging**.
 
@@ -84,7 +118,9 @@ quote, err := resilience.ExecuteWithFallback(ctx, policy, fetchCarrierQuote, fla
 
 ## 3. Idempotency Keys (`idempotency/`)
 
-Package `github.com/nuulabhq/goforest/idempotency` implements the IETF `Idempotency-Key` specification with atomic in-flight locks (`409 Conflict` + `Retry-After`), SHA-256 request payload fingerprinting (`422 Unprocessable Entity` on mismatch), exact status/header/body replay (`Idempotent-Replayed: true`), optional **AES-256-GCM receipt encryption**, and Memory / Redis / SQL stores.
+[Replay a write with the same key](/docs/reliability-standalone/idempotency).
+
+The [idempotency interceptor](/reference/idempotency#Interceptor) reserves a key, compares request fingerprints and stores a response for later retries. An in-flight duplicate receives `409` and a changed fingerprint receives `422`. Authenticate and scope each key to its owner before allowing replay. Add a unique database constraint to guard against a crash between committing the write and saving the receipt.
 
 ```go
 store := idempotency.NewSQLStore(sqlDB, true) // PostgreSQL (or NewRedisStore / NewMemoryStore)
@@ -109,18 +145,21 @@ receipt, replayed, err := idempotency.Once(ctx, store, "order:"+orderID, input, 
 
 ## 4. Transactional Outbox & Consumer Inbox (`outbox/`)
 
-Package `github.com/nuulabhq/goforest/outbox` solves the dual-write problem by writing domain events inside the exact same SQL transaction as your business tables, then relaying them asynchronously with `FOR UPDATE SKIP LOCKED` leasing, exponential backoff, and a Dead-Letter Queue (`ListDead` / `ReplayDead`).
+Write the order and its event in one SQL transaction, then publish the event from a relay. The [outbox and inbox guide](/docs/reliability-standalone/outbox-inbox) shows the complete transaction, retries and recovery steps. PostgreSQL claims use `FOR UPDATE SKIP LOCKED`.
 
 ```go
 store := outbox.NewSQLStore(sqlDB, true)
-_ = store.AutoMigrate(ctx)
+if err := store.AutoMigrate(ctx); err != nil { return err }
 
-// Inside your database transaction:
-tx, _ := sqlDB.BeginTx(ctx, nil)
-// ... INSERT INTO orders ...
-msg, _ := outbox.NewMessage("order.created", order, outbox.WithKey(order.ID))
-_ = store.EnqueueTx(ctx, tx, msg)
-_ = tx.Commit()
+// Inside the order creation function:
+tx, err := sqlDB.BeginTx(ctx, nil)
+if err != nil { return err }
+defer tx.Rollback()
+if err := saveOrder(ctx, tx, order); err != nil { return err }
+msg, err := outbox.NewMessage("order.created", order, outbox.WithKey(order.ID))
+if err != nil { return err }
+if err := store.EnqueueTx(ctx, tx, msg); err != nil { return err }
+if err := tx.Commit(); err != nil { return err }
 
 // Background relay (auto-started/stopped via outbox.Module(relay)):
 relay := outbox.NewRelay(outbox.RelayConfig{
@@ -129,8 +168,10 @@ relay := outbox.NewRelay(outbox.RelayConfig{
 	BatchSize: 50,
 })
 
-// Consumer-side Idempotent Inbox guarantees effectively-once side effects:
-inbox := outbox.NewInbox(outbox.NewSQLInboxStore(sqlDB, true))
+// In the consuming service, initialize the inbox table during setup.
+seen := outbox.NewSQLInboxStore(sqlDB, true)
+if err := seen.AutoMigrate(ctx); err != nil { return err }
+inbox := outbox.NewInbox(seen)
 processed, err := inbox.ProcessOnce(ctx, "billing-consumer", msg.ID, func(ctx context.Context) error {
 	return issueInvoice(ctx, msg.Payload)
 })
@@ -140,7 +181,7 @@ processed, err := inbox.ProcessOnce(ctx, "billing-consumer", msg.ID, func(ctx co
 
 ## 5. Distributed Locks (`lock/`)
 
-Package `github.com/nuulabhq/goforest/lock` coordinates exclusive access across horizontally scaled instances with **monotonic fencing tokens**, background **lease auto-renewal watchdogs**, automatic **lease-loss context cancellation**, and Memory / Redis / SQL / PostgreSQL advisory-lock (`pg_try_advisory_lock`) backends.
+Use [leases](/docs/reliability-standalone/locks) to limit overlap while a job runs. Pick a shared store for multiple replicas. When a stale write must be rejected, compare the fencing token in the storage update itself. The memory and PostgreSQL advisory adapters generate process-local tokens.
 
 ```go
 mgr := lock.NewManager(lock.NewRedisStore(redisClient)) // or NewSQLStore / NewPostgresAdvisoryStore / NewMemoryStore
@@ -152,23 +193,19 @@ err := mgr.WithLock(ctx, "inventory:"+sku, func(lockCtx context.Context, lease *
 }, lock.WithTTL(15*time.Second), lock.WithWait(3*time.Second), lock.WithAutoRenew(true))
 
 // Scheduled job wrappers (NestJS @OnOneInstance() & @WithoutOverlapping()):
-sched.Every(5*time.Minute, "nightly-billing",
-	lock.WithoutOverlapping(mgr, "nightly-billing", runBilling),
-)
+if err := sched.Every("billing", 5*time.Minute,
+	lock.WithoutOverlapping(mgr, "billing", runBilling),
+); err != nil { return err }
 ```
 
 ---
 
 ## 6. Health Checks & Observe MCP
 
-- **Zero-Downtime Readiness:** During `app.Close()` / `CloseWithSignal()`, `GET /ready` immediately flips to `503 Service Unavailable {"status":"shutting_down"}` so load balancers drain traffic cleanly.
+- During `CloseWithSignal` the built-in readiness handler returns `503` with `{"status":"shutting_down"}` while requests can still reach it. Configure your load balancer to check this endpoint and allow time for draining.
 - **Built-in Indicators:** `forest.DBHealthCheck`, `forest.PingHealthCheck`, `forest.DiskHealthCheck`, `forest.MemoryHealthCheck`, `forest.GoroutineHealthCheck`, `forest.HTTPPingHealthCheck`, `observe.ORMHealthCheck`, and `observe.RedisHealthCheck`.
-- **Observe MCP Server:** Expose live production analytics, per-operation latency, trace waterfalls, recent errors, and the DI module graph to Claude Code / Cursor / IDE agents with one line:
+- Register Observe tools on an authorized MCP server to query application telemetry. Configure the collector and limit access to operational data before exposing the tools.
 
 ```go
 observe.RegisterMCPTools(mcpServer, observeCollector, app)
 ```
-
----
-
-**Previous**: [23 Real-World Example Apps](14-examples.md) · **Home**: [Getting Started](01-getting-started.md)

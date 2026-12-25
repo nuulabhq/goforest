@@ -1,0 +1,62 @@
+package main
+
+import (
+    "fmt"
+    {{if eq .Auth "jwt"}}"time"{{end}}
+
+    "github.com/nuulabhq/goforest"
+    "github.com/nuulabhq/goforest/auth"
+    "github.com/nuulabhq/goforest/config"
+)
+
+type credentials struct {
+{{if eq .Auth "jwt"}}
+    User string `env:"LOGIN_USER"`
+    Password string `env:"LOGIN_PASSWORD"`
+    Secret string `env:"JWT_SECRET"`
+{{else}}
+    APIKey string `env:"API_KEY"`
+{{end}}
+}
+
+{{if eq .Auth "jwt"}}
+type loginRequest struct {
+    User string `json:"user" validate:"required"`
+    Password string `json:"password" validate:"required"`
+}
+{{end}}
+
+func mountAuth(app *forest.App) error {
+    cfg, err := config.Load[credentials]()
+    if err != nil { return err }
+    r := app.Router()
+    {{if eq .Auth "jwt"}}
+    if cfg.User == "" || len(cfg.Password) < 16 || len(cfg.Secret) < 32 {
+        return fmt.Errorf("set LOGIN_USER, LOGIN_PASSWORD (16+ bytes) and JWT_SECRET (32+ bytes)")
+    }
+    tokens, err := auth.NewJWT(auth.JWTConfig{Secret:cfg.Secret, Issuer:{{printf "%q" .Name}}, TTL:15*time.Minute})
+    if err != nil { return err }
+    // This starter has one operator. Replace this lookup with your user repository for multiple accounts.
+    digest, err := auth.HashPassword(cfg.Password)
+    if err != nil { return err }
+    r.POST("/login", forest.Handle(func(c *forest.Ctx, in loginRequest) (map[string]string, error) {
+        if !auth.VerifyPassword(in.Password, digest) || in.User != cfg.User {
+            return nil, forest.Unauthorized("invalid credentials")
+        }
+        token, err := tokens.Sign(auth.Claims{Subject:cfg.User})
+        if err != nil { return nil, err }
+        c.SetHeader("Cache-Control", "no-store")
+        return map[string]string{"access_token":token},nil
+    })).Use(forest.RateLimit(forest.RateLimitConfig{Requests:10, Window:time.Minute}))
+    guard := auth.JWTGuard(tokens)
+    {{else}}
+    if len(cfg.APIKey) < 32 { return fmt.Errorf("set API_KEY (32+ bytes)") }
+    guard := auth.APIKeyGuard(cfg.APIKey)
+    {{end}}
+    r.GET("/me", func(c *forest.Ctx) error {
+        p, ok := auth.PrincipalFromCtx(c)
+        if !ok { return forest.Unauthorized("missing identity") }
+        return c.OK(map[string]string{"subject":p.Subject})
+    }).Guards(guard)
+    return nil
+}

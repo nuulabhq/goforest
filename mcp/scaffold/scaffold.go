@@ -1,5 +1,5 @@
 // Package scaffold generates a ready-to-run MCP server project built on
-// pkg/mcp. `forest mcp new <name>` uses it.
+// mcp. `forest mcp new <name>` uses it.
 package scaffold
 
 import (
@@ -12,6 +12,8 @@ import (
 	"sort"
 	"strings"
 	"text/template"
+
+	"github.com/nuulabhq/goforest/version"
 )
 
 // Options describe the project to generate.
@@ -26,10 +28,18 @@ type Options struct {
 
 var namePattern = regexp.MustCompile(`^[a-z][a-z0-9-]{1,62}$`)
 
+// ValidateName checks a server name before rendering or writing a starter.
+func ValidateName(name string) error {
+	if !namePattern.MatchString(name) {
+		return fmt.Errorf("scaffold: invalid name %q (use 2–63 lowercase letters, digits or dashes, starting with a letter)", name)
+	}
+	return nil
+}
+
 // Files renders the project as a map of relative path → contents.
 func Files(o Options) (map[string]string, error) {
-	if !namePattern.MatchString(o.Name) {
-		return nil, fmt.Errorf("scaffold: invalid name %q (lowercase letters, digits and dashes)", o.Name)
+	if err := ValidateName(o.Name); err != nil {
+		return nil, err
 	}
 	if o.Module == "" {
 		o.Module = o.Name
@@ -97,7 +107,9 @@ func Title(name string) string {
 var templates = map[string]string{
 	"go.mod": `module [[.Module]]
 
-go 1.26
+go 1.26.0
+
+require github.com/nuulabhq/goforest v` + version.Dependency() + `
 `,
 
 	"main.go": `// Command [[.Name]] is an MCP server. Run it over stdio for local clients
@@ -142,7 +154,7 @@ func main() {
 
 	mux := http.NewServeMux()
 	mux.Handle("/mcp", srv.Handler(&mcp.HTTPOptions{BearerToken: os.Getenv("MCP_TOKEN")}))
-	log.Printf("[[.Name]] listening on http://localhost%s/mcp", *addr)
+	log.Printf("[[.Name]] serving /mcp on %s", *addr)
 	server := &http.Server{Addr: *addr, Handler: mux}
 	go func() {
 		<-ctx.Done()
@@ -230,27 +242,52 @@ func TestTools(t *testing.T) {
 }
 `,
 
+	"AGENTS.md": `# Working on [[.Name]]
+
+After changing the module layout, run forest context --agents to refresh the managed summary.
+
+This Go 1.26+ project exposes Forest MCP tools. Run forest context --json from the project root to inspect its structure without launching the server.
+
+Run forest doctor --json to check the module and source. Use forest api mcp.AddTool --json to verify the tool signature against the declared dependency. Check replacements or workspace overrides before selecting a version.
+
+## Add a tool
+
+- Start with registerTools in tools.go. Define JSON-tagged input and output types, describe each argument and validate inputs before any side effect.
+- Keep names and schemas compatible with existing clients. Use mcp.ReadOnly() only for operations that leave state unchanged.
+- Test the tool in tools_test.go with a local client. Cover valid input, invalid input and downstream failures. Keep credentials and raw private data out of fixtures and logs.
+
+## Test and run
+
+- Run go mod tidy after dependency changes, format changed files with gofmt and run go test ./...
+- Run go run . for stdio. Keep stdout exclusively for protocol messages. Send logs to stderr.
+- For local HTTP use go run . -http 127.0.0.1:3333 and connect to /mcp. Set MCP_TOKEN in the server environment to require a bearer token. Use HTTPS and authentication when hosting remotely.
+- Rebuild with go build -o bin/[[.Name]] . after changes if your client launches the binary.
+`,
+
 	"README.md": `# [[.Name]]
 
 [[.Description]]
 
-Built with [Forest](https://github.com/nuulabhq/goforest)'s ` + "`pkg/mcp`" + `.
+Built with [Forest](https://github.com/nuulabhq/goforest)'s ` + "`mcp`" + ` package.
 
 ## Run
 
 ` + "```bash" + `
 go mod tidy
 go test ./...
+go build -o bin/[[.Name]] .
 go run .              # stdio
-go run . -http :3333  # http://localhost:3333/mcp (set MCP_TOKEN to require a bearer token)
+go run . -http 127.0.0.1:3333  # http://127.0.0.1:3333/mcp (set MCP_TOKEN to require a bearer token)
 ` + "```" + `
 
 ## Connect a client
 
+Choose one transport. The stdio examples launch the compiled binary directly. Replace /absolute/path/to/bin/[[.Name]] with its full path on your machine.
+
 **Claude Code**
 
 ` + "```bash" + `
-claude mcp add [[.Name]] -- go run /path/to/[[.Name]]
+claude mcp add [[.Name]] -- /absolute/path/to/bin/[[.Name]]
 ` + "```" + `
 
 **Claude Desktop / Cursor** (` + "`mcpServers`" + ` in the client's config)
@@ -258,7 +295,7 @@ claude mcp add [[.Name]] -- go run /path/to/[[.Name]]
 ` + "```json" + `
 {
   "mcpServers": {
-    "[[.Name]]": { "command": "go", "args": ["run", "/path/to/[[.Name]]"] }
+    "[[.Name]]": { "command": "/absolute/path/to/bin/[[.Name]]" }
   }
 }
 ` + "```" + `
@@ -267,20 +304,24 @@ claude mcp add [[.Name]] -- go run /path/to/[[.Name]]
 
 ` + "```toml" + `
 [mcp_servers.[[.Name]]]
-command = "go"
-args = ["run", "/path/to/[[.Name]]"]
+command = "/absolute/path/to/bin/[[.Name]]"
 ` + "```" + `
 
 **OpenAI Responses API** (remote; deploy with ` + "`-http`" + ` behind HTTPS)
 
 ` + "```json" + `
-{ "type": "mcp", "server_label": "[[.Name]]", "server_url": "https://your-host/mcp", "require_approval": "never" }
+{ "type": "mcp", "server_label": "[[.Name]]", "server_url": "https://your-host/mcp" }
 ` + "```" + `
 
-**Forest** (aggregate it with other servers behind one gateway)
+**Forest** (from a Go application with a context named ctx)
 
-` + "```bash" + `
-forest mcp add [[.Name]] --command go --args run,/path/to/[[.Name]]
+` + "```go" + `
+client, err := mcp.Connect(ctx, mcp.ServerConfig{
+    Name: "[[.Name]]",
+    Command: "/absolute/path/to/bin/[[.Name]]",
+})
+if err != nil { return err }
+defer client.Close()
 ` + "```" + `
 
 ## Add a tool
@@ -289,6 +330,7 @@ Edit ` + "`tools.go`" + `: define input/output structs and call ` + "`mcp.AddToo
 `,
 
 	".gitignore": `/[[.Name]]
+/bin/
 *.test
 .env
 ._*

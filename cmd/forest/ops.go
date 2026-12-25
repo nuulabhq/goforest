@@ -4,6 +4,7 @@ import (
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
+	"encoding/json"
 	"fmt"
 	"go/ast"
 	"go/parser"
@@ -15,6 +16,7 @@ import (
 	"path/filepath"
 	"runtime"
 	"sort"
+	"strconv"
 	"strings"
 	"syscall"
 	"time"
@@ -56,14 +58,16 @@ func newInfoCmd() *cobra.Command {
 /* ───────────────────────── forest routes (artisan route:list) ───────────────────────── */
 
 type discoveredRoute struct {
-	Method string
-	Path   string
-	File   string
-	Line   int
+	Method  string `json:"method"`
+	Path    string `json:"path"`
+	Handler string `json:"handler,omitempty"`
+	File    string `json:"file"`
+	Line    int    `json:"line"`
 }
 
 func newRoutesCmd() *cobra.Command {
 	var dir string
+	var asJSON bool
 	cmd := &cobra.Command{
 		Use:   "routes",
 		Short: "Inspect and print HTTP routes defined in Go controllers (artisan route:list)",
@@ -72,21 +76,60 @@ func newRoutesCmd() *cobra.Command {
 			if err != nil {
 				return err
 			}
-			out := cmd.OutOrStdout()
-			if len(routes) == 0 {
-				fmt.Fprintln(out, "No Forest routes found.")
-				return nil
+			if asJSON {
+				return json.NewEncoder(cmd.OutOrStdout()).Encode(routes)
 			}
-			fmt.Fprintf(out, "%-8s %-36s %s\n", "METHOD", "PATH", "SOURCE")
-			fmt.Fprintln(out, strings.Repeat("-", 76))
-			for _, rt := range routes {
-				fmt.Fprintf(out, "%-8s %-36s %s:%d\n", rt.Method, rt.Path, rt.File, rt.Line)
-			}
+			fmt.Fprintln(cmd.OutOrStdout(), routeTable(routes))
 			return nil
 		},
 	}
 	cmd.Flags().StringVarP(&dir, "dir", "d", ".", "Directory to scan for Forest controllers")
+	cmd.Flags().BoolVar(&asJSON, "json", false, "Write literal route declarations as a JSON array")
 	return cmd
+}
+
+func routeTable(routes []discoveredRoute) string {
+	if len(routes) == 0 {
+		return "No Forest routes found."
+	}
+	var out strings.Builder
+	fmt.Fprintf(&out, "%-8s %-36s %-24s %s\n", "METHOD", "PATH", "SOURCE", "HANDLER")
+	out.WriteString(strings.Repeat("-", 88))
+	for _, rt := range routes {
+		// Keep each entry on one line, even for escaped literals.
+		path := strconv.Quote(rt.Path)
+		fmt.Fprintf(&out, "\n%-8s %-36s %-24s %s", rt.Method, path[1:len(path)-1], fmt.Sprintf("%s:%d", rt.File, rt.Line), rt.Handler)
+	}
+	return strings.TrimRight(out.String(), " ")
+}
+
+// Describe the handler as written, including single-argument adapters such as
+// wrap(s.List). Never serialize literals, closure bodies or arbitrary arguments.
+func routeHandler(expr ast.Expr) string {
+	switch x := ast.Unparen(expr).(type) {
+	case *ast.Ident:
+		return x.Name
+	case *ast.SelectorExpr:
+		if id, ok := x.X.(*ast.Ident); ok {
+			return id.Name + "." + x.Sel.Name
+		}
+	case *ast.FuncLit:
+		return "func"
+	case *ast.IndexExpr:
+		return routeHandler(x.X)
+	case *ast.IndexListExpr:
+		return routeHandler(x.X)
+	case *ast.CallExpr:
+		if name := routeHandler(x.Fun); name != "" {
+			if len(x.Args) == 1 {
+				if arg := routeHandler(x.Args[0]); arg != "" {
+					return name + "(" + arg + ")"
+				}
+			}
+			return name + "(...)"
+		}
+	}
+	return ""
 }
 
 func scanProjectRoutes(rootDir string) ([]discoveredRoute, error) {
@@ -94,7 +137,7 @@ func scanProjectRoutes(rootDir string) ([]discoveredRoute, error) {
 		"GET": true, "POST": true, "PUT": true, "PATCH": true, "DELETE": true, "OPTIONS": true, "HEAD": true,
 	}
 	fset := token.NewFileSet()
-	var routes []discoveredRoute
+	routes := []discoveredRoute{}
 
 	err := filepath.WalkDir(rootDir, func(p string, d fs.DirEntry, err error) error {
 		if err != nil {
@@ -107,10 +150,10 @@ func scanProjectRoutes(rootDir string) ([]discoveredRoute, error) {
 			}
 			return nil
 		}
-		if !strings.HasSuffix(p, ".go") || strings.HasSuffix(p, "_test.go") {
+		if !d.Type().IsRegular() || !strings.HasSuffix(p, ".go") || strings.HasSuffix(p, "_test.go") {
 			return nil
 		}
-		f, err := parser.ParseFile(fset, p, nil, 0)
+		f, err := parser.ParseFile(fset, p, nil, parser.SkipObjectResolution)
 		if err != nil {
 			return nil
 		}
@@ -118,26 +161,50 @@ func scanProjectRoutes(rootDir string) ([]discoveredRoute, error) {
 		if err != nil {
 			rel = p
 		}
+		alias := forestImportAlias(f)
 		ast.Inspect(f, func(n ast.Node) bool {
 			call, ok := n.(*ast.CallExpr)
 			if !ok {
 				return true
 			}
 			sel, ok := call.Fun.(*ast.SelectorExpr)
-			if !ok || !httpMethods[sel.Sel.Name] || len(call.Args) < 2 {
+			if !ok {
 				return true
 			}
-			lit, ok := call.Args[0].(*ast.BasicLit)
+			method, args := sel.Sel.Name, call.Args
+			if id, ok := sel.X.(*ast.Ident); ok && id.Name == alias {
+				for _, entry := range literalResourceRoutes(method, args) {
+					routes = append(routes, discoveredRoute{
+						Method:  entry.method,
+						Path:    entry.path,
+						Handler: routeHandler(entry.handler),
+						File:    filepath.ToSlash(rel),
+						Line:    fset.PositionFor(entry.handler.Pos(), false).Line,
+					})
+				}
+			}
+			if method == "Add" && len(args) == 3 {
+				verb, _ := doctorLiteral(args[0])
+				method, args = strings.ToUpper(verb), args[1:]
+			}
+			if !httpMethods[method] || len(args) != 2 {
+				return true
+			}
+			lit, ok := args[0].(*ast.BasicLit)
 			if !ok || lit.Kind != token.STRING {
 				return true
 			}
-			routePath := strings.Trim(lit.Value, "`\"")
-			pos := fset.Position(call.Pos())
+			routePath, err := strconv.Unquote(lit.Value)
+			if err != nil {
+				return true
+			}
+			pos := fset.PositionFor(call.Pos(), false)
 			routes = append(routes, discoveredRoute{
-				Method: sel.Sel.Name,
-				Path:   routePath,
-				File:   filepath.ToSlash(rel),
-				Line:   pos.Line,
+				Method:  method,
+				Path:    routePath,
+				Handler: routeHandler(args[1]),
+				File:    filepath.ToSlash(rel),
+				Line:    pos.Line,
 			})
 			return true
 		})
@@ -283,12 +350,21 @@ func newTestCmd() *cobra.Command {
 		race    bool
 		verbose bool
 		e2eOnly bool
+		cover   bool
+		agent   bool
 	)
 	cmd := &cobra.Command{
 		Use:   "test [packages...]",
 		Short: "Run Forest unit and E2E tests (wraps go test)",
-		RunE: func(_ *cobra.Command, args []string) error {
+		RunE: func(cmd *cobra.Command, args []string) error {
 			goArgs := []string{"test"}
+			if agent {
+				cmd.SilenceErrors, cmd.SilenceUsage = true, true
+				if verbose {
+					return fmt.Errorf("--agent conflicts with --verbose")
+				}
+				goArgs = append(goArgs, "-json")
+			}
 			if race {
 				goArgs = append(goArgs, "-race")
 			}
@@ -298,19 +374,63 @@ func newTestCmd() *cobra.Command {
 			if e2eOnly {
 				goArgs = append(goArgs, "-run", "E2E")
 			}
+			var profile string
+			if cover {
+				dir, err := os.MkdirTemp("", "forest-cover-*")
+				if err != nil {
+					return err
+				}
+				defer os.RemoveAll(dir)
+				profile = filepath.Join(dir, "coverage.out")
+				goArgs = append(goArgs, "-coverpkg=./...", "-coverprofile="+profile)
+			}
 			if len(args) == 0 {
 				goArgs = append(goArgs, "./...")
 			} else {
 				goArgs = append(goArgs, args...)
 			}
-			c := exec.Command("go", goArgs...)
-			c.Stdout = os.Stdout
-			c.Stderr = os.Stderr
-			return c.Run()
+			c := exec.CommandContext(cmd.Context(), "go", goArgs...)
+			var report testReport
+			if agent {
+				var err error
+				report, err = runAgentTests(c)
+				if err != nil || !cover {
+					if e := json.NewEncoder(cmd.OutOrStdout()).Encode(report); e != nil {
+						return e
+					}
+					return err
+				}
+			} else {
+				c.Stdout = cmd.OutOrStdout()
+				c.Stderr = cmd.ErrOrStderr()
+				if err := c.Run(); err != nil || !cover {
+					return err
+				}
+			}
+			// Go merges overlapping blocks exercised by different test packages.
+			summary := exec.CommandContext(cmd.Context(), "go", "tool", "cover", "-func="+profile)
+			summary.Stderr = cmd.ErrOrStderr()
+			out, err := summary.Output()
+			if err != nil {
+				return err
+			}
+			for line := range strings.Lines(string(out)) {
+				if strings.HasPrefix(line, "total:") {
+					if agent {
+						report.Coverage = strings.TrimSpace(strings.TrimPrefix(line, "total:"))
+						return json.NewEncoder(cmd.OutOrStdout()).Encode(report)
+					}
+					_, err := fmt.Fprintln(cmd.OutOrStdout(), strings.Join(strings.Fields(line), " "))
+					return err
+				}
+			}
+			return fmt.Errorf("go tool cover did not report statement coverage")
 		},
 	}
+	cmd.Flags().BoolVar(&agent, "agent", false, "Write compact JSON counts and bounded failure diagnostics")
 	cmd.Flags().BoolVar(&race, "race", true, "Enable Go race detector")
 	cmd.Flags().BoolVarP(&verbose, "verbose", "v", false, "Verbose test output")
 	cmd.Flags().BoolVar(&e2eOnly, "e2e", false, "Run only E2E tests (-run E2E)")
+	cmd.Flags().BoolVar(&cover, "cover", false, "Report aggregate statement coverage across ./... without keeping a profile")
 	return cmd
 }

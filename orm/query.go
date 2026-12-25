@@ -4,7 +4,6 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
-	"math"
 	"reflect"
 	"strings"
 	"time"
@@ -115,6 +114,7 @@ type QueryBuilder[T any] struct {
 	omitCols    map[string]bool
 	joins       []string
 	wheres      []whereClause
+	seek        Expr // applied to the whole filter, including any OR branches
 	groupBy     []string
 	havingExpr  string
 	havingArgs  []any
@@ -423,6 +423,18 @@ func (q *QueryBuilder[T]) ToSQL() (string, []any) {
 }
 
 func (q *QueryBuilder[T]) buildSelectSQL(countOnly bool) (string, []any) {
+	if countOnly && (len(q.groupBy) > 0 || q.havingExpr != "") {
+		// Preserve projected aliases referenced by HAVING. Without a projection,
+		// selecting every model column would violate strict GROUP BY rules.
+		grouped := *q
+		if len(grouped.selectCols) == 0 {
+			grouped.selectCols = []string{"COUNT(*) AS group_size"}
+		}
+		grouped.orders = nil
+		grouped.hasLimit, grouped.hasOffset, grouped.forUpdate = false, false, false
+		sql, args := grouped.buildSelectSQL(false)
+		return "SELECT COUNT(*) FROM (" + sql + ") forest_groups", args
+	}
 	d := q.engine.dialect
 	var b strings.Builder
 	var args []any
@@ -580,7 +592,15 @@ func (q *QueryBuilder[T]) buildWhereClause(startIdx int) (string, []any, int) {
 		}
 	}
 
-	return strings.Join(parts, " "), args, idx
+	filter := strings.Join(parts, " ")
+	if q.seek != nil {
+		sql, bound, next := q.seek.toSQL(d, idx)
+		if filter != "" {
+			sql = "(" + filter + ") AND (" + sql + ")"
+		}
+		return sql, append(args, bound...), next
+	}
+	return filter, args, idx
 }
 
 // All executes the query and returns all matching entities (with Cache, Preload relations & AfterFind hooks).
@@ -662,7 +682,7 @@ func (q *QueryBuilder[T]) FirstOrNil(ctx context.Context) (*T, error) {
 	return item, err
 }
 
-// Count returns the total number of matching rows.
+// Count returns the number of matching rows or groups after HAVING, ignoring paging.
 func (q *QueryBuilder[T]) Count(ctx context.Context) (int64, error) {
 	if q.schemaErr != nil {
 		return 0, q.schemaErr
@@ -683,23 +703,24 @@ func (q *QueryBuilder[T]) Exists(ctx context.Context) (bool, error) {
 
 // Paginate returns a paginated slice along with total counts and page metadata.
 func (q *QueryBuilder[T]) Paginate(ctx context.Context, page, perPage int) (*Page[T], error) {
-	if page < 1 {
-		page = 1
-	}
-	if perPage < 1 {
-		perPage = 20
+	page, perPage, offset, err := pageWindow(page, perPage)
+	if err != nil {
+		return nil, err
 	}
 	total, err := q.Count(ctx)
 	if err != nil {
 		return nil, err
 	}
 	clone := *q
-	clone.Limit(perPage).Offset((page - 1) * perPage)
-	items, err := clone.All(ctx)
+	clone.Limit(perPage).Offset(offset)
+	items, err := clone.pageItems(ctx)
 	if err != nil {
 		return nil, err
 	}
-	totalPages := int(math.Ceil(float64(total) / float64(perPage)))
+	totalPages := 0
+	if total > 0 {
+		totalPages = int(1 + (total-1)/int64(perPage))
+	}
 	return &Page[T]{
 		Items:      items,
 		Total:      total,
@@ -711,14 +732,11 @@ func (q *QueryBuilder[T]) Paginate(ctx context.Context, page, perPage int) (*Pag
 	}, nil
 }
 
-// CursorPaginate performs keyset / cursor pagination (Prisma cursor style) on
-// cursorCol (defaults to primary key). Pass afterCursor == nil for the first page.
+// CursorPaginate follows a unique column in its ORDER BY direction (ascending
+// by default). Pass nil for the first page. For tied keys use KeysetPaginate.
 func (q *QueryBuilder[T]) CursorPaginate(ctx context.Context, cursorCol string, afterCursor any, limit int) (*CursorPage[T], error) {
 	if q.schemaErr != nil {
 		return nil, q.schemaErr
-	}
-	if limit < 1 {
-		limit = 20
 	}
 	if cursorCol == "" {
 		if q.schema.PK == nil {
@@ -726,27 +744,24 @@ func (q *QueryBuilder[T]) CursorPaginate(ctx context.Context, cursorCol string, 
 		}
 		cursorCol = q.schema.PK.Column
 	}
-	colSchema, ok := q.schema.ByColumn[cursorCol]
-	if !ok {
-		return nil, fmt.Errorf("orm: unknown cursor column %q on %s", cursorCol, q.schema.Table)
-	}
-
 	clone := *q
-	if afterCursor != nil {
-		clone.Where(q.engine.dialect.QuoteIdent(cursorCol)+" > ?", afterCursor)
-	}
 	if len(clone.orders) == 0 {
 		clone.OrderBy(cursorCol, Asc)
 	}
-	clone.Limit(limit + 1)
-
-	items, err := clone.All(ctx)
+	order := clone.orders[0]
+	if order.col != cursorCol {
+		return nil, fmt.Errorf("orm: order by cursor column %q first or use KeysetPaginate", cursorCol)
+	}
+	colSchema, err := clone.cursorColumn(order)
 	if err != nil {
 		return nil, err
 	}
-	hasMore := len(items) > limit
-	if hasMore {
-		items = items[:limit]
+	if afterCursor != nil {
+		clone.seek = seekAfter(clone.orders[:1], []any{afterCursor})
+	}
+	items, hasMore, err := clone.lookAhead(ctx, limit)
+	if err != nil {
+		return nil, err
 	}
 	var nextCursor any
 	if hasMore && len(items) > 0 {

@@ -1,12 +1,16 @@
 # Storage, Mail, Notify, CQRS, Flags & i18n
 
-Forest brings the batteries-included developer experience of Laravel and NestJS to pure Go. Every package ships with a global DI `Module(...)` constructor, clean interfaces, and zero-setup in-memory defaults for fast tests.
+A trail closure touches several systems. Load [configuration](/docs/batteries-ecosystem/configuration) at startup, publish a change through [events](/docs/batteries-ecosystem/events), invalidate [cached views](/docs/batteries-ecosystem/cache) and [notify visitors](/docs/batteries-ecosystem/mail-notifications). The chapters use one park service to show which operations can fail independently.
+
+Start with the smallest component that owns your decision. Use a plain function when the caller needs an immediate result. Use an in-process event when several listeners care about the same change. Put work that must survive a restart in a [durable queue](/docs/ai-workflows-mcp/postgres-queues).
 
 ---
 
 ## 1. File Storage (`storage/`)
 
-Package `github.com/nuulabhq/goforest/storage` provides a Laravel Storage / Flysystem-style unified `Disk` interface across local filesystems, memory, and S3-compatible object stores.
+[Test storage locally](/docs/batteries-ecosystem/storage).
+
+Use the same `storage.Disk` interface for temporary drafts, local files and S3-compatible objects. Pick the driver at startup and keep storage keys independent of the backend.
 
 ### Drivers
 
@@ -18,39 +22,33 @@ Package `github.com/nuulabhq/goforest/storage` provides a Laravel Storage / Flys
 
 ### Multi-Disk `Manager` & DI `Module`
 
+Pass the signing secret and [S3 connection settings](/reference/storage#S3Config) from your configuration. Set `Endpoint`, `Region`, `Bucket`, `AccessKeyID` and `SecretAccessKey` for your provider. Enable `ForcePathStyle` if the endpoint expects the bucket in the URL path. Check the startup error before registering the manager.
+
 ```go
-package main
+package example
 
 import (
 	"context"
 	"time"
 
-	"github.com/nuulabhq/goforest"
 	"github.com/nuulabhq/goforest/storage"
 )
 
-func setupStorage() *storage.Manager {
-	local, err := storage.NewLocalDisk("./uploads", "https://cdn.example.com/files", "url-signing-secret")
+func setupStorage(secret string, remote storage.S3Config) (*storage.Manager, error) {
+	local, err := storage.NewLocalDisk("./uploads", "https://cdn.example.com/files", secret)
 	if err != nil {
-		panic(err)
+		return nil, err
 	}
 
-	r2 := storage.NewS3Disk(storage.S3Config{
-		Endpoint:        "https://<account>.r2.cloudflarestorage.com",
-		Region:          "auto",
-		Bucket:          "app-assets",
-		AccessKeyID:     "AKIA...",
-		SecretAccessKey: "secret...",
-		ForcePathStyle:  true, // required for MinIO / custom endpoints
-	})
+	r2 := storage.NewS3Disk(remote)
 
 	return storage.NewManager(local).
 		Register("local", local).
 		Register("r2", r2).
-		Default("r2")
+		Default("r2"), nil
 }
 
-// Register in forest.New([]*forest.Module{ storage.Module(setupStorage()), ... })
+// After startup succeeds, include storage.Module(mgr) in your module list.
 func uploadAvatar(ctx context.Context, mgr *storage.Manager, data []byte) (string, error) {
 	disk := mgr.Disk("r2")
 	if err := disk.PutBytes(ctx, "avatars/u-42.png", data, "image/png"); err != nil {
@@ -66,6 +64,8 @@ For direct browser uploads to S3/R2/MinIO, call `s3Disk.PresignedPutURL("uploads
 
 ## 2. Transactional Mail (`mail/`)
 
+[Send mail and verify notifications](/docs/batteries-ecosystem/mail-notifications).
+
 Package `github.com/nuulabhq/goforest/mail` provides `Mailer`, pure-Go MIME email construction (`BuildMIME`), template rendering, queue integration, and test assertions.
 
 ### Drivers
@@ -78,20 +78,18 @@ Package `github.com/nuulabhq/goforest/mail` provides `Mailer`, pure-Go MIME emai
 
 ### Sending, Templates & Background Queues
 
+Use `os.DirFS(".")` as the last argument if `templates/welcome.html` lives under the working directory. A template such as `<p>Welcome, {{.Name}}!</p>` renders with the supplied name. This example sends the welcome message synchronously and queues a separate digest. If queueing fails, retry just the digest.
+
 ```go
-package emails
+package example
 
 import (
 	"context"
-	"embed"
+	"io/fs"
 
-	"github.com/nuulabhq/goforest"
 	"github.com/nuulabhq/goforest/mail"
 	"github.com/nuulabhq/goforest/queue"
 )
-
-//go:embed templates/*.html
-var tmplFS embed.FS
 
 func setupMail() *mail.Mailer {
 	driver := mail.NewSMTPDriver(mail.SMTPConfig{
@@ -105,7 +103,7 @@ func setupMail() *mail.Mailer {
 }
 
 // Register mail.Module(mailer) in forest.New(...)
-func sendWelcome(ctx context.Context, m *mail.Mailer, q queue.Queue) error {
+func sendWelcome(ctx context.Context, m *mail.Mailer, q queue.Queue, tmplFS fs.FS) error {
 	// 1. Render an html/template directly from fs.FS
 	if err := m.SendTemplate(ctx, tmplFS, "templates/*.html", "welcome.html",
 		map[string]any{"Name": "Ada"},
@@ -167,7 +165,9 @@ err := disp.Send(ctx, notify.Target{
 
 ## 4. CQRS (`cqrs/`)
 
-Package `github.com/nuulabhq/goforest/cqrs` brings NestJS `@nestjs/cqrs` to Go with compile-time generic `CommandBus`, `QueryBus`, `AggregateRoot` domain events, and reactive `SagaBus`.
+[Separate commands and queries](/docs/batteries-ecosystem/cqrs) and compare [event delivery](/docs/batteries-ecosystem/events).
+
+The command bus handles writes. A query bus returns views. An aggregate records events, and a saga can react by dispatching another command. The example below fixes the order ID and response to show wiring. A real application allocates a unique ID and reads the stored order.
 
 ```go
 package orders
@@ -234,6 +234,8 @@ Register `cqrs.Module()` (alongside `events.Module()`) to provide `*cqrs.Command
 
 ## 5. Feature Flags (`flags/`)
 
+[Exercise a feature rollout](/docs/batteries-ecosystem/feature-flags).
+
 Package `github.com/nuulabhq/goforest/flags` is Forest's Laravel Pennant equivalent with deterministic FNV-1a percentage rollouts, allow/deny lists, custom resolvers, and route guards.
 
 ### Precedence Order
@@ -248,36 +250,36 @@ Package `github.com/nuulabhq/goforest/flags` is Forest's Laravel Pennant equival
 ```go
 mgr := flags.NewManager(flags.NewMemoryStore()) // or flags.NewRedisStore(rdb)
 
-_ = mgr.Define(ctx, flags.Rule{
+if err := mgr.Define(ctx, flags.Rule{
 	Key:        "new-checkout",
 	Enabled:    false,
 	RolloutPct: 25,
 	AllowKeys:  []string{"tenant:beta"},
 	DenyKeys:   []string{"tenant:legacy"},
-	Resolver: func(ctx context.Context, subj flags.Subject) (bool, error) {
-		if plan, _ := subj.Attributes["plan"].(string); plan == "enterprise" {
-			return true, nil
-		}
-		return false, nil
-	},
-})
+}); err != nil {
+	return err
+}
 
 // Gate any HTTP route with flags.Guard (returns 404 when inactive)
 r.POST("/checkout/v2", handler).Guards(
 	flags.Guard("new-checkout", func(ctx *forest.Ctx) flags.Subject {
-		return flags.Subject{
-			Key:        "tenant:" + ctx.Header("X-Tenant-ID"),
-			Attributes: map[string]any{"plan": ctx.Header("X-Plan")},
+		// Resolve the tenant from the authenticated request.
+		id := currentTenantID(ctx)
+		if id == "" {
+			return flags.Subject{}
 		}
+		return flags.Subject{Key: "tenant:" + id}
 	}),
 )
 ```
 
-Register `flags.Module(mgr)` to inject `*flags.Manager` globally.
+Register `flags.Module(mgr)` to inject `*flags.Manager` globally. Supply `currentTenantID` from your application. This example lets the percentage decide for tenants outside the two lists. A custom resolver that returns `false, nil` makes a final decision and skips the percentage. Use a separate authorization check for sensitive actions.
 
 ---
 
 ## 6. Localization (`i18n/`)
+
+[Test translated responses](/docs/batteries-ecosystem/i18n).
 
 Package `github.com/nuulabhq/goforest/i18n` supports nested JSON/YAML bundles loaded from `embed.FS`, `Accept-Language` q-value negotiation, `{var}` / `:var` interpolation, and Laravel-style pluralization.
 
@@ -309,9 +311,11 @@ cnt := i18n.TN(ctx, "tickets", 5) // "5 tickets"
 
 ## 7. Typed Configuration (`config/`)
 
+[Validate application settings](/docs/batteries-ecosystem/configuration) during startup.
+
 Package `github.com/nuulabhq/goforest/config` loads YAML/JSON files, `.env` files (with `${VAR:-default}` expansion), and process environment variables into validated Go structs.
 
-**Precedence**: Process Env > `.env` files > YAML/JSON files > struct `default:"..."` tags.
+By default a process value wins over an environment file, which wins over YAML or JSON settings. A struct default fills the remaining gaps.
 
 ```go
 type AppConfig struct {
@@ -343,7 +347,9 @@ app := forest.New([]*forest.Module{
 
 ## 8. Task Scheduling (`schedule/`)
 
-Package `github.com/nuulabhq/goforest/schedule` is a general-purpose `@nestjs/schedule` task scheduler with cron expressions, fixed intervals, one-shot timeouts, overlap protection, runtime controls, and automatic tracing spans.
+[Schedule recurring work](/docs/ai-workflows-mcp/scheduling) and run it on demand.
+
+Use a cron expression for a wall-clock task, an interval for a heartbeat and a timeout for one deferred action. Overlap prevention coordinates calls in this scheduler. If you run multiple replicas, [coordinate their work](/docs/reliability-standalone/locks) separately.
 
 ```go
 schedMod := schedule.Module(func(s *schedule.Scheduler) error {
@@ -363,7 +369,7 @@ schedMod := schedule.Module(func(s *schedule.Scheduler) error {
 
 ## 9. Injectable HTTP Client (`httpclient/`)
 
-Package `github.com/nuulabhq/goforest/httpclient` provides generic typed JSON calls (`Get`, `Post`, `Put`, `Patch`, `Delete`, `DoJSON`) with exponential backoff retries on network/429/5xx errors, request/response interceptors, and automatic W3C `traceparent` propagation.
+[Call another service](/docs/http-controllers/http-client) with `httpclient`. The client provides typed JSON calls (`Get`, `Post`, `Put`, `Patch`, `Delete`, `DoJSON`) with exponential backoff retries on network/429/5xx errors, request/response interceptors, and automatic W3C `traceparent` propagation.
 
 ```go
 // Register in forest.New:
@@ -416,7 +422,3 @@ if err := bus.Emit(ctx, "user.created", UserCreated{ID: "u_1", Email: "ada@examp
 	return err
 }
 ```
-
----
-
-**Previous**: [WebSockets, SSE & Webhooks](08-realtime-webhooks.md) · **Next**: [AI SDK, RAG, Workflows & MCP](10-ai-workflows-mcp.md)

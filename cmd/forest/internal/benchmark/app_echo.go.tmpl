@@ -1,0 +1,23 @@
+package main
+
+import (
+	"log"
+	"net/http"
+
+	"github.com/labstack/echo/v5"
+)
+
+func main() {
+	log.Fatal(http.ListenAndServe("127.0.0.1:8080", newRouter()))
+}
+
+func newRouter() http.Handler {
+	router := echo.New()
+	router.GET("/health", wrap(func(w http.ResponseWriter, _ *http.Request) {
+		w.WriteHeader(http.StatusNoContent)
+	}))
+	// MOUNT
+	return router
+}
+
+func wrap(handler http.HandlerFunc) echo.HandlerFunc { return echo.WrapHandler(handler) }

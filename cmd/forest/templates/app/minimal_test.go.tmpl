@@ -1,0 +1,14 @@
+package main
+
+import (
+ "net/http"
+ "net/http/httptest"
+ "testing"
+)
+
+func TestHello(t *testing.T) {
+ h:=newRouter()
+ w:=httptest.NewRecorder()
+ h.ServeHTTP(w,httptest.NewRequest(http.MethodGet,"/hello",nil))
+ if w.Code!=http.StatusOK||w.Body.String()!="Hello, Forest!" {t.Fatalf("GET /hello returned %d %q",w.Code,w.Body.String())}
+}

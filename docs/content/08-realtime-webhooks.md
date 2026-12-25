@@ -1,15 +1,37 @@
 # WebSockets, SSE & Webhooks
 
-Forest ships 100% pure-Go realtime and webhook primitives with zero third-party WebSocket or webhook dependencies:
+Choose the connection based on who initiates an update. A browser can subscribe to server-sent events for a live status page. A chat room needs a WebSocket because both peers send messages. A warehouse integration can deliver a webhook without keeping a browser or socket open.
 
-- **WebSockets (`forest.WSConn`, `forest.WSHub`, `forest.WSGateway`)** — RFC 6455 connections, room broadcast hubs, typed event handlers, per-message guards, `private-*` / `presence-*` channel authorization, and multi-node horizontal adapters.
-- **Server-Sent Events (`ctx.SSE`)** — Structured `SSEEvent` frames, `Last-Event-ID` resume headers, keepalive comments, and channel streaming via `StreamChannel`.
-- **Inbound Webhooks (`forest.RawBody`, `webhook.VerifyGuard`, `webhook.VerifyInterceptor`)** — Standard Webhooks v1 & GitHub/generic HMAC-SHA256 verification, clock-skew replay protection, zero-downtime secret rotation, and delivery deduplication.
-- **Outbound Webhooks (`webhook.Dispatcher`)** — Dual-signed delivery (`webhook-signature` + `X-Webhook-Signature`), exponential backoff retries on network/429/5xx failures, and bounded audit history.
+For a simple status page, mount an event stream on an existing router. The report source supplies one channel per subscriber and closes it when its context ends.
 
----
+```go
+package example
+
+import (
+	"context"
+	"time"
+
+	"github.com/nuulabhq/goforest"
+)
+
+func MountFeed(r *forest.Router, subscribe func(context.Context) <-chan forest.SSEEvent) {
+	r.GET("/feed", func(c *forest.Ctx) error {
+		stream, err := c.SSE()
+		if err != nil {
+			return err
+		}
+		ctx, cancel := context.WithCancel(c.Context())
+		defer cancel()
+		return stream.StreamChannel(ctx, subscribe(ctx), 15*time.Second)
+	})
+}
+```
+
+Call `MountFeed(app.Router(), feed.Subscribe)` during startup. Send `forest.SSEEvent{Event: "report", Data: "bridge open"}` from the producer. Run `curl -N http://127.0.0.1:8080/feed` to see events as they arrive. Each connection receives a keepalive comment every 15 seconds. For reconnection after a lost network link, [resume with an event ID](/docs/realtime-webhooks/server-sent-events).
 
 ## 1. WebSockets
+
+[Test a real WebSocket handshake](/docs/realtime-webhooks/websockets).
 
 Forest gives you three levels of WebSocket abstraction, all built on its pure-Go RFC 6455 implementation:
 
@@ -36,7 +58,7 @@ r.GET("/ws/raw", func(ctx *forest.Ctx) error {
 	hub.Add(conn)
 	defer hub.Remove(conn)
 
-	room := ctx.Query("room", "lobby")
+	room := ctx.QueryDefault("room", "lobby")
 	hub.Join(conn, room)
 
 	for {
@@ -64,10 +86,10 @@ r.GET("/ws/raw", func(ctx *forest.Ctx) error {
 package chat
 
 import (
-	"fmt"
 	"strings"
 
 	"github.com/nuulabhq/goforest"
+	"github.com/nuulabhq/goforest/auth"
 )
 
 type SendMessageDTO struct {
@@ -78,9 +100,10 @@ type SendMessageDTO struct {
 func NewChatGateway() *forest.WSGateway {
 	gw := forest.NewWSGateway(
 		forest.WithWSOnConnect(func(client *forest.WSClient) {
-			// Inspect HTTP upgrade headers/query via client.Ctx
-			userID := client.Ctx.Query("user_id", "guest")
-			client.Set("user_id", userID)
+			// The HTTP guard authenticated the upgrade request.
+			if p, ok := auth.PrincipalFromCtx(client.Ctx); ok && p.Subject != "" {
+				client.Set("user_id", p.Subject)
+			}
 		}),
 		forest.WithWSOnDisconnect(func(client *forest.WSClient) {
 			// Automatically leaves all joined rooms and emits presence:leave
@@ -96,10 +119,10 @@ func NewChatGateway() *forest.WSGateway {
 				return nil, room == "private-user:"+userID
 			}
 			// Return presence metadata for presence-* rooms
-			if strings.HasPrefix(room, "presence-") {
-				return map[string]any{"user_id": userID, "status": "online"}, true
+			if room == "presence-room:42" {
+				return map[string]any{"status": "online"}, true
 			}
-			return nil, true
+			return nil, false
 		}),
 	)
 
@@ -119,22 +142,26 @@ func NewChatGateway() *forest.WSGateway {
 
 	// Typed + validated event handler
 	forest.OnTyped(gw, "chat:send", func(client *forest.WSClient, req SendMessageDTO) (any, error) {
+		if req.Room != "presence-room:42" {
+			return nil, forest.Forbidden("unknown publishing room")
+		}
 		uid, _ := client.Get("user_id")
 		gw.To(req.Room).Emit("chat:message", map[string]any{
 			"from": uid,
 			"body": req.Body,
 		})
-		return map[string]any{"delivered": true}, nil
+		return map[string]any{"accepted": true}, nil
 	})
 
 	return gw
 }
 ```
 
-Mount the gateway on any `GET` route via `gw.Handler()`:
+Mount the gateway on a guarded GET route. This example assumes every authenticated user may publish to a single shared room. For private teams, check membership in both the channel authorization callback and the custom event handler. Built-in control events run before custom guards.
 
 ```go
-r.GET("/ws", gw.Handler())
+gw := NewChatGateway()
+r.GET("/ws", gw.Handler()).Guards(auth.JWTGuard(tokens))
 ```
 
 ### Built-In Client Protocol & Channels
@@ -170,6 +197,8 @@ Attach it with `forest.WithWSAdapter(adapter)` and start its subscription loop d
 ---
 
 ## 2. Server-Sent Events (SSE)
+
+[Follow a stream of server-sent events](/docs/realtime-webhooks/server-sent-events).
 
 SSE provides lightweight, unidirectional server-to-client streaming over standard HTTP/1.1 or HTTP/2 — ideal for AI token streams, live order tracking, and log tails.
 
@@ -219,6 +248,8 @@ r.GET("/events/stream", func(ctx *forest.Ctx) error {
 
 ## 3. Inbound Webhooks
 
+[Verify a webhook delivery](/docs/realtime-webhooks/inbound-webhooks).
+
 Validating webhook HMAC signatures requires the **exact raw request bytes** before JSON decoding alters whitespace or key ordering.
 
 ### Capturing Raw Bytes with `forest.RawBody`
@@ -256,11 +287,11 @@ type InvoiceEvent struct {
 	InvoiceID string `json:"invoice_id" validate:"required"`
 }
 
-func RegisterWebhookRoutes(r *forest.Router) {
+func RegisterWebhookRoutes(r *forest.Router, secrets []string, githubSecret string) {
 	dedupe := webhook.NewMemoryDedupeStore()
 
 	verifyCfg := webhook.VerifyConfig{
-		Secrets:   []string{"whsec_Y3VycmVudC1zZWNyZXQ=", "whsec_cHJldmlvdXMtc2VjcmV0"},
+		Secrets:   secrets,
 		Tolerance: 5 * time.Minute,
 		Dedupe:    dedupe,
 		DedupeTTL: 15 * time.Minute,
@@ -282,7 +313,7 @@ func RegisterWebhookRoutes(r *forest.Router) {
 	})).
 		Use(forest.RawBody()).
 		Guards(webhook.VerifyGuard(webhook.VerifyConfig{
-			Secrets:         []string{"gh-webhook-secret"},
+			Secrets:         []string{githubSecret},
 			SignatureHeader: "X-Hub-Signature-256",
 			Dedupe:          dedupe,
 		}))
@@ -296,16 +327,25 @@ func RegisterWebhookRoutes(r *forest.Router) {
 
 ### Triggering Jobs & Workflows Directly (`webhook.Module`)
 
-If you want incoming webhooks to enqueue background jobs or start durable workflows automatically, mount `webhook.Module(secret)` and register routes on `*webhook.WebhookHandler`:
+For a fixed mapping from paths to jobs, [webhook.Module](/reference/webhook#Module) mounts `POST /webhooks/*hook` at the root of the application. The job action needs a registered `queue.Queue`. The workflow action needs a registered `*workflow.Engine` with the target workflow definition. Add configuration during module initialization so no request arrives before its action is available.
 
 ```go
-h.RegisterJobWebhook("/orders", "order.sync")
-h.RegisterWorkflowWebhook("/onboarding", "customer-onboarding")
+hooks := webhook.Module(secret).OnInit(func(_ context.Context, c *forest.Container) error {
+	h, err := forest.Resolve[*webhook.WebhookHandler](c)
+	if err != nil { return err }
+	h.RegisterJobWebhook("/orders", "order.sync")
+	h.RegisterWorkflowWebhook("/onboarding", "customer-onboarding")
+	return nil
+})
 ```
+
+Include `hooks` in the root modules. A POST to `/webhooks/orders` now queues `order.sync`. With a configured secret this module checks `X-Webhook-Signature`. For Standard Webhooks headers or retry-aware deduplication, use the explicit interceptor route instead. Give the two approaches separate mount paths.
 
 ---
 
 ## 4. Outbound `webhook.Dispatcher`
+
+[Dispatch a webhook to a local receiver](/docs/realtime-webhooks/outbound-webhooks).
 
 `webhook.Dispatcher` delivers signed webhooks to customer endpoints with:
 
@@ -315,7 +355,7 @@ h.RegisterWorkflowWebhook("/onboarding", "customer-onboarding")
 
 ```go
 dispatcher := webhook.NewDispatcher(webhook.DispatcherConfig{
-	Secret:       "whsec_c3VwZXItc2VjcmV0LWtleQ==",
+	Secret:       receiverSecret,
 	MaxRetries:   3,
 	InitialDelay: 250 * time.Millisecond,
 	Timeout:      10 * time.Second,
@@ -331,8 +371,10 @@ rec, err := dispatcher.Dispatch(ctx, webhook.OutgoingWebhook{
 	},
 })
 if err != nil {
-	// rec.Attempts, rec.StatusCode, and rec.Error capture failure details
-	log.Printf("delivery %s failed after %d attempts: %v", rec.ID, rec.Attempts, err)
+	if rec != nil {
+		log.Printf("delivery %s failed after %d attempts", rec.ID, rec.Attempts)
+	}
+	return err
 }
 
 // Inspect recent deliveries for customer dashboards or debugging
@@ -350,9 +392,5 @@ Use `webhook.SignStandard(secret, msgID, ts, body)` and `webhook.SignHMAC(secret
 1. **Always register `forest.RawBody()`** ahead of webhook routes (or let `VerifyGuard` buffer up to `MaxBodyBytes`) so JSON decoders never mutate the signed payload bytes.
 2. **Use `VerifyInterceptor` over `VerifyGuard`** whenever deduplication is enabled so transient 5xx handler failures can be retried cleanly.
 3. **Rotate secrets with zero downtime** by placing both the new and previous signing secrets in `VerifyConfig.Secrets`.
-4. **Use `private-*` / `presence-*` prefixes** on `WSGateway` rooms so Forest enforces `WSChannelAuth` by default — rooms without a registered `WSChannelAuth` callback fail closed with `403 Forbidden`.
-5. **Pass a keepalive duration to `SSEStream.StreamChannel`** (`15*time.Second`–`30*time.Second`) so load balancers and reverse proxies do not close idle streams.
-
----
-
-**Previous**: [Microservices (TCP / gRPC / Redis)](07-microservices.md) · **Next**: [Storage, Mail, Notify, CQRS, Flags & i18n](09-batteries-ecosystem.md)
+4. **Check private joins and custom events separately.** A `private-*` or `presence-*` join requires channel authorization. A custom event handler must still decide where a caller can publish. Keep sensitive information out of presence data.
+5. Choose an SSE keepalive interval below the idle timeout of your proxy and check that events arrive promptly through the deployed gateway.

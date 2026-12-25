@@ -1,471 +1,293 @@
 import * as THREE from 'three'
 import { createLumberjackGopher } from './lumberjack-gopher'
+import { buildLandmarks } from './park-landmarks'
+import { landscape, itinerary, stops, origin, onTrail, trailStops } from './park-terrain'
+import { watercourse } from './park-water'
 
 export type LandmarkId = 'cabin' | 'waterfall' | 'mountain' | 'bridge' | 'zipline' | 'watchtower'
-
 export interface ParkMapOptions {
   canvas: HTMLCanvasElement
   container: HTMLElement
   dark: boolean
   initialLandmark?: LandmarkId
+  scaleAt: (id: LandmarkId) => number
   onSelect: (id: LandmarkId) => void
 }
-
 export interface ParkMapScene {
   focus(id: LandmarkId): void
+  overview(): void
+  greet(): void
   setDark(dark: boolean): void
   dispose(): void
 }
 
-interface LandmarkAnchor {
-  id: LandmarkId
-  pos: THREE.Vector3
-  camOffset: THREE.Vector3
-  group: THREE.Group
-  ring: THREE.Mesh
+const V = THREE.Vector3
+const { lerp, clamp, smoothstep } = THREE.MathUtils
+// Camera offsets and framing targets relative to the foot of each structure.
+const shots: Record<LandmarkId, [eye: THREE.Vector3, aim: THREE.Vector3]> = {
+  cabin: [new V(3.38, 3.36, 8.38), new V(.12, 1.05, .67)],
+  waterfall: [new V(-3.54, 4.2, 12.86), new V(0, 1.06, 2.46)],
+  mountain: [new V(1.16, 1.83, 8.48), new V(0, 1.76, .44)],
+  bridge: [new V(2.34, 3.16, 6.98), new V(0, .92, 0)],
+  zipline: [new V(-2.4, 3.9, 11.54), new V(0, 2.23, .43)],
+  watchtower: [new V(-2.56, 3.83, 9.44), new V(.36, 1.68, .48)],
 }
 
 export function createParkMapScene(opts: ParkMapOptions): ParkMapScene {
   const { canvas, container } = opts
-  const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: true, powerPreference: 'high-performance' })
-  renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2))
-  renderer.setClearColor(0x000000, 0)
-
+  const reduced = matchMedia('(prefers-reduced-motion: reduce)')
+  const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: true })
+  renderer.setPixelRatio(Math.min(devicePixelRatio, 1.75))
+  renderer.shadowMap.enabled = true
+  renderer.shadowMap.type = THREE.PCFShadowMap
+  // Cache the forest's shadow map. Timber has a moving contact shadow.
+  renderer.shadowMap.autoUpdate = false
+  renderer.shadowMap.needsUpdate = true
   const scene = new THREE.Scene()
-  const camera = new THREE.PerspectiveCamera(38, 1, 0.1, 120)
-  camera.position.set(0, 8.5, 13.5)
+  const camera = new THREE.PerspectiveCamera(39, 1.5, .09, 100)
+  const valley = new THREE.Group()
+  const sky = new THREE.HemisphereLight(0xfffbd7, 0xcee8bf, 1.67)
+  const sun = new THREE.DirectionalLight(0xffe2a4, 2.16)
+  sun.position.set(-12, 18, 6)
+  sun.castShadow = true
+  sun.shadow.mapSize.set(2048, 2048)
+  sun.shadow.normalBias = .028
+  sun.shadow.bias = -.00036
+  Object.assign(sun.shadow.camera, { left: -17, right: 17, top: 17, bottom: -17, near: .1, far: 56 })
+  sun.shadow.camera.updateProjectionMatrix()
+  const haze = new THREE.FogExp2(0x9cded3, .016)
+  scene.fog = haze
+  scene.add(valley, sky, sun)
 
-  const hemi = new THREE.HemisphereLight(opts.dark ? 0x6ee7b7 : 0xfffbeb, opts.dark ? 0x061a12 : 0x166534, opts.dark ? 1.3 : 1.75)
-  scene.add(hemi)
-  const dir = new THREE.DirectionalLight(opts.dark ? 0xd1fae5 : 0xffffff, 1.8)
-  dir.position.set(8, 14, 9)
-  scene.add(dir)
-
-  // Celestial Day/Night Sky Props for the National Park
-  const parkSun = new THREE.Mesh(
-    new THREE.SphereGeometry(0.95, 20, 20),
-    new THREE.MeshBasicMaterial({ color: 0xfde047 }),
-  )
-  parkSun.position.set(-7.5, 7.6, -9.5)
-  parkSun.visible = !opts.dark
-  scene.add(parkSun)
-
-  const parkMoon = new THREE.Mesh(
-    new THREE.SphereGeometry(0.78, 20, 20),
-    new THREE.MeshBasicMaterial({ color: 0xfef3c7 }),
-  )
-  parkMoon.position.set(7.2, 7.4, -9.5)
-  parkMoon.visible = opts.dark
-  scene.add(parkMoon)
-
-  const PARK_STARS = 80
-  const pStarPos = new Float32Array(PARK_STARS * 3)
-  for (let i = 0; i < PARK_STARS; i++) {
-    pStarPos[i * 3] = (Math.random() - 0.5) * 30
-    pStarPos[i * 3 + 1] = 3.5 + Math.random() * 9
-    pStarPos[i * 3 + 2] = -8 - Math.random() * 14
-  }
-  const pStarGeo = new THREE.BufferGeometry()
-  pStarGeo.setAttribute('position', new THREE.BufferAttribute(pStarPos, 3))
-  const parkStars = new THREE.Points(
-    pStarGeo,
-    new THREE.PointsMaterial({ color: 0xe2e8f0, size: 0.14, transparent: true, opacity: 0.85 }),
-  )
-  parkStars.visible = opts.dark
-  scene.add(parkStars)
-
-  const island = new THREE.Group()
-  scene.add(island)
-
-  // Floating Forest National Park Base Island
-  const baseMat = new THREE.MeshStandardMaterial({ color: opts.dark ? 0x0f2f21 : 0x7bc793, roughness: 0.92 })
-  const base = new THREE.Mesh(new THREE.CylinderGeometry(8.2, 7.2, 1.2, 24), baseMat)
-  base.position.y = -0.6
-  island.add(base)
-
-  const earth = new THREE.Mesh(
-    new THREE.CylinderGeometry(7.2, 4.6, 1.1, 16),
-    new THREE.MeshStandardMaterial({ color: 0x4b3621, roughness: 0.95 }),
-  )
-  earth.position.y = -1.7
-  island.add(earth)
-
-  // Turquoise Data Lake & River cutting across the island
-  const lake = new THREE.Mesh(
-    new THREE.CircleGeometry(2.1, 24),
-    new THREE.MeshStandardMaterial({
-      color: 0x0ea5e9,
-      emissive: 0x0284c7,
-      emissiveIntensity: 0.35,
-      roughness: 0.25,
-      metalness: 0.2,
-    }),
-  )
-  lake.rotation.x = -Math.PI / 2
-  lake.position.set(-2.3, 0.03, 1.6)
-  island.add(lake)
-
-  const river = new THREE.Mesh(
-    new THREE.BoxGeometry(4.4, 0.05, 0.85),
-    new THREE.MeshStandardMaterial({ color: 0x38bdf8, emissive: 0x0284c7, emissiveIntensity: 0.3, roughness: 0.2 }),
-  )
-  river.position.set(0.2, 0.03, 1.6)
-  island.add(river)
-
-  // Decorative mini pines around the park
-  const pineCoords: [number, number, number][] = [
-    [-5.8, -1.2, 0.85], [-5.2, 3.2, 0.7], [-0.4, -4.6, 0.9], [4.9, -3.5, 0.85],
-    [5.8, 0.6, 0.75], [3.8, 4.6, 0.8], [-1.2, 5.1, 0.72], [-4.4, -4.1, 0.75],
-  ]
-  for (const [px, pz, sc] of pineCoords) {
-    const p = new THREE.Group()
-    p.position.set(px, 0, pz)
-    p.scale.setScalar(sc)
-    const tr = new THREE.Mesh(new THREE.CylinderGeometry(0.1, 0.14, 0.6, 6), new THREE.MeshStandardMaterial({ color: 0x6b4423 }))
-    tr.position.y = 0.3
-    const c1 = new THREE.Mesh(new THREE.ConeGeometry(0.68, 1.2, 6), new THREE.MeshStandardMaterial({ color: 0x166534 }))
-    c1.position.y = 1.05
-    const c2 = new THREE.Mesh(new THREE.ConeGeometry(0.48, 0.9, 6), new THREE.MeshStandardMaterial({ color: 0x15803d }))
-    c2.position.y = 1.65
-    p.add(tr, c1, c2)
-    island.add(p)
-  }
-
-  const anchors: Record<LandmarkId, LandmarkAnchor> = {} as Record<LandmarkId, LandmarkAnchor>
-  const pickables: THREE.Object3D[] = []
-
-  function registerLandmark(id: LandmarkId, pos: THREE.Vector3, camOffset: THREE.Vector3, build: (g: THREE.Group) => void) {
+  const groups = {} as Record<LandmarkId, THREE.Group>
+  for (const id of stops) {
     const group = new THREE.Group()
-    group.position.copy(pos)
-    group.userData.landmarkId = id
-    build(group)
-    group.traverse((obj) => {
-      obj.userData.landmarkId = id
-    })
-    island.add(group)
-
-    // Selection glow ring on ground
-    const ring = new THREE.Mesh(
-      new THREE.RingGeometry(1.15, 1.42, 32),
-      new THREE.MeshBasicMaterial({ color: 0x34d399, side: THREE.DoubleSide, transparent: true, opacity: 0.35 }),
-    )
-    ring.rotation.x = -Math.PI / 2
-    ring.position.set(pos.x, 0.05, pos.z)
-    ring.userData.landmarkId = id
-    island.add(ring)
-
-    pickables.push(group, ring)
-    anchors[id] = { id, pos, camOffset, group, ring }
+    group.position.copy(origin(id))
+    groups[id] = group
+    valley.add(group)
   }
+  const animateLandmarks = buildLandmarks(groups)
+  const breeze = landscape(valley, groups)
+  const water = watercourse(valley, groups.waterfall)
+  for (const id of stops) groups[id].traverse(item => { item.userData.landmarkId = id })
 
-  // 1. Trailhead Cabin (Core, DI & Modules)
-  registerLandmark('cabin', new THREE.Vector3(-4.0, 0, -2.4), new THREE.Vector3(-1.5, 4.6, 5.4), (g) => {
-    const walls = new THREE.Mesh(new THREE.BoxGeometry(1.6, 1.1, 1.3), new THREE.MeshStandardMaterial({ color: 0x8d5524, roughness: 0.85 }))
-    walls.position.y = 0.55
-    const roof = new THREE.Mesh(new THREE.ConeGeometry(1.38, 0.95, 4), new THREE.MeshStandardMaterial({ color: 0x065f46, roughness: 0.75 }))
-    roof.position.y = 1.55
-    roof.rotation.y = Math.PI / 4
-    const win = new THREE.Mesh(
-      new THREE.BoxGeometry(0.45, 0.4, 0.08),
-      new THREE.MeshStandardMaterial({ color: 0xfef08a, emissive: 0xfbbf24, emissiveIntensity: 1.2 }),
-    )
-    win.position.set(0, 0.58, 0.66)
-    const chimney = new THREE.Mesh(new THREE.BoxGeometry(0.28, 0.7, 0.28), new THREE.MeshStandardMaterial({ color: 0x64748b }))
-    chimney.position.set(0.45, 1.55, -0.25)
-    g.add(walls, roof, win, chimney)
+  const timber = createLumberjackGopher()
+  const shadow = new THREE.Mesh(new THREE.CircleGeometry(1, 32),
+    new THREE.MeshBasicMaterial({ transparent: true, opacity: .32, color: 0x1e2016, depthWrite: false }))
+  shadow.rotation.x = -Math.PI / 2
+  timber.root.traverse(item => {
+    item.userData.timber = true
+    item.castShadow = false
   })
+  scene.add(timber.root, shadow)
 
-  // 2. River & Data Waterfall (ORM, 21 Dialects, Data Lakes & NoSQL)
-  const wfParticles: THREE.Mesh[] = []
-  registerLandmark('waterfall', new THREE.Vector3(-2.6, 0, 1.2), new THREE.Vector3(-2.0, 4.4, 5.8), (g) => {
-    const cliff = new THREE.Mesh(new THREE.BoxGeometry(1.9, 2.2, 1.3), new THREE.MeshStandardMaterial({ color: 0x475569, roughness: 0.9 }))
-    cliff.position.set(-0.3, 1.1, -0.7)
-    const cap = new THREE.Mesh(new THREE.BoxGeometry(2.0, 0.25, 1.4), new THREE.MeshStandardMaterial({ color: 0x15803d }))
-    cap.position.set(-0.3, 2.22, -0.7)
-    const stream = new THREE.Mesh(
-      new THREE.BoxGeometry(0.75, 2.1, 0.16),
-      new THREE.MeshStandardMaterial({ color: 0x38bdf8, emissive: 0x0ea5e9, emissiveIntensity: 0.65, transparent: true, opacity: 0.85 }),
-    )
-    stream.position.set(-0.2, 1.05, 0.02)
-    g.add(cliff, cap, stream)
+  // Fireflies after sunset, warm pollen in the daylight.
+  const dust = new THREE.BufferGeometry()
+  const motes = new Float32Array(240 * 3)
+  for (let i = 0; i < motes.length; i += 3) {
+    motes[i] = Math.sin(i * 2.1) * 12
+    motes[i + 1] = 1.1 + 4.7 * Math.abs(Math.sin(i * 27.21))
+    motes[i + 2] = 8 * Math.sin(i * 1.02)
+  }
+  dust.setAttribute('position', new THREE.BufferAttribute(motes, 3))
+  const pollen = new THREE.Points(dust, new THREE.PointsMaterial({
+    color: 0xffef9a, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false,
+  }))
+  scene.add(pollen)
 
-    const dropGeo = new THREE.BoxGeometry(0.14, 0.22, 0.14)
-    const dropMat = new THREE.MeshStandardMaterial({ color: 0x7dd3fc, emissive: 0x38bdf8, emissiveIntensity: 0.7 })
-    for (let i = 0; i < 18; i++) {
-      const d = new THREE.Mesh(dropGeo, dropMat)
-      d.position.set(-0.45 + (i % 5) * 0.14, (i / 18) * 2.1, 0.12 + (i % 2) * 0.06)
-      g.add(d)
-      wfParticles.push(d)
+  let dark = opts.dark
+  let active = opts.initialLandmark ?? 'cabin'
+  let wide = false
+  let yaw = 0, tilt = 0
+  let current = trailStops[itinerary.indexOf(active)]!
+  let start = current, destination = current
+  let duration = 0, departure = 0
+  let waveStart = -10, time = 0, dirty = true
+  const focusPoint = new V(), goal = new V(), aim = new V(), eye = new V(), flight = new V()
+  const Y = new V(0, 1, 0)
+  const sizeAt = (id: LandmarkId) => .47 * Math.sqrt(opts.scaleAt(id))
+  let size = sizeAt(active)
+  function frame() {
+    if (wide) {
+      goal.set(0, 2.78, -.5)
+      eye.set(0, 16.3, 22.2)
+    } else {
+      const [relative, target] = shots[active]
+      goal.copy(groups[active].position).add(target)
+      eye.copy(relative).sub(target)
     }
-  })
-
-  // 3. Granite Mountain Fortress Gate (Auth, Passport, OAuth 2.1 & RBAC)
-  registerLandmark('mountain', new THREE.Vector3(0.4, 0, -3.6), new THREE.Vector3(0.4, 5.2, 5.8), (g) => {
-    const peak = new THREE.Mesh(new THREE.ConeGeometry(2.05, 3.6, 6), new THREE.MeshStandardMaterial({ color: 0x475569, roughness: 0.88 }))
-    peak.position.y = 1.8
-    const snow = new THREE.Mesh(new THREE.ConeGeometry(0.85, 1.3, 6), new THREE.MeshStandardMaterial({ color: 0xf1f5f9, roughness: 0.6 }))
-    snow.position.y = 3.05
-    const pillarL = new THREE.Mesh(new THREE.BoxGeometry(0.32, 1.25, 0.32), new THREE.MeshStandardMaterial({ color: 0x94a3b8 }))
-    pillarL.position.set(-0.55, 0.62, 1.25)
-    const pillarR = pillarL.clone()
-    pillarR.position.x = 0.55
-    const arch = new THREE.Mesh(new THREE.BoxGeometry(1.5, 0.28, 0.36), new THREE.MeshStandardMaterial({ color: 0x94a3b8 }))
-    arch.position.set(0, 1.32, 1.25)
-    const shield = new THREE.Mesh(
-      new THREE.OctahedronGeometry(0.34, 0),
-      new THREE.MeshStandardMaterial({ color: 0x10b981, emissive: 0x10b981, emissiveIntensity: 0.9 }),
-    )
-    shield.position.set(0, 0.72, 1.28)
-    g.add(peak, snow, pillarL, pillarR, arch, shield)
-  })
-
-  // 4. Timber Dam & Stone Bridge (Reliability: Resilience, Idempotency, Outbox & Locks)
-  registerLandmark('bridge', new THREE.Vector3(1.1, 0, 1.6), new THREE.Vector3(1.4, 4.1, 5.4), (g) => {
-    const deck = new THREE.Mesh(new THREE.BoxGeometry(1.65, 0.18, 1.55), new THREE.MeshStandardMaterial({ color: 0x9c6631, roughness: 0.88 }))
-    deck.position.y = 0.52
-    g.add(deck)
-    for (const sx of [-0.68, 0.68]) {
-      for (const sz of [-0.65, 0.65]) {
-        const post = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.1, 0.95, 6), new THREE.MeshStandardMaterial({ color: 0x6b4423 }))
-        post.position.set(sx, 0.48, sz)
-        g.add(post)
-      }
-      const rail = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.12, 1.45), new THREE.MeshStandardMaterial({ color: 0xb07d4b }))
-      rail.position.set(sx, 0.88, 0)
-      g.add(rail)
-    }
-    const beacon = new THREE.Mesh(
-      new THREE.BoxGeometry(0.28, 0.28, 0.28),
-      new THREE.MeshStandardMaterial({ color: 0xfbbf24, emissive: 0xf59e0b, emissiveIntensity: 0.9 }),
-    )
-    beacon.position.set(0, 0.8, -0.68)
-    g.add(beacon)
-  })
-
-  // 5. Canopy Zipline (HTTP, GraphQL DataLoader, WS & Microservices)
-  let zipPacket: THREE.Mesh | null = null
-  registerLandmark('zipline', new THREE.Vector3(4.2, 0, -1.0), new THREE.Vector3(4.0, 4.8, 5.8), (g) => {
-    const towerA = new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.3, 2.5, 7), new THREE.MeshStandardMaterial({ color: 0x7c4a21 }))
-    towerA.position.set(-1.1, 1.25, -0.5)
-    const platA = new THREE.Mesh(new THREE.BoxGeometry(0.9, 0.16, 0.9), new THREE.MeshStandardMaterial({ color: 0x15803d }))
-    platA.position.set(-1.1, 2.52, -0.5)
-
-    const towerB = new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.3, 1.85, 7), new THREE.MeshStandardMaterial({ color: 0x7c4a21 }))
-    towerB.position.set(1.1, 0.92, 0.6)
-    const platB = new THREE.Mesh(new THREE.BoxGeometry(0.9, 0.16, 0.9), new THREE.MeshStandardMaterial({ color: 0x15803d }))
-    platB.position.set(1.1, 1.88, 0.6)
-
-    const lineGeo = new THREE.BufferGeometry().setFromPoints([
-      new THREE.Vector3(-1.1, 2.58, -0.5),
-      new THREE.Vector3(1.1, 1.94, 0.6),
-    ])
-    const cable = new THREE.Line(lineGeo, new THREE.LineBasicMaterial({ color: 0x34d399 }))
-
-    zipPacket = new THREE.Mesh(
-      new THREE.SphereGeometry(0.22, 12, 12),
-      new THREE.MeshStandardMaterial({ color: 0x34d399, emissive: 0x10b981, emissiveIntensity: 1.4 }),
-    )
-    g.add(towerA, platA, towerB, platB, cable, zipPacket)
-  })
-
-  // 6. Fire-Lookout Watchtower (Observe, Tracing, AI & MCP)
-  let lanternBeam: THREE.Group | null = null
-  registerLandmark('watchtower', new THREE.Vector3(3.6, 0, 2.8), new THREE.Vector3(3.8, 5.2, 6.2), (g) => {
-    for (const sx of [-0.45, 0.45]) {
-      for (const sz of [-0.45, 0.45]) {
-        const leg = new THREE.Mesh(new THREE.BoxGeometry(0.12, 2.4, 0.12), new THREE.MeshStandardMaterial({ color: 0x7c4a21 }))
-        leg.position.set(sx, 1.2, sz)
-        g.add(leg)
-      }
-    }
-    const deck = new THREE.Mesh(new THREE.BoxGeometry(1.4, 0.16, 1.4), new THREE.MeshStandardMaterial({ color: 0x9c6631 }))
-    deck.position.y = 2.4
-    const room = new THREE.Mesh(
-      new THREE.BoxGeometry(1.0, 0.78, 1.0),
-      new THREE.MeshStandardMaterial({ color: 0xfef08a, emissive: 0xf59e0b, emissiveIntensity: 0.75 }),
-    )
-    room.position.y = 2.85
-    const roof = new THREE.Mesh(new THREE.ConeGeometry(1.05, 0.65, 4), new THREE.MeshStandardMaterial({ color: 0x065f46 }))
-    roof.position.y = 3.55
-    roof.rotation.y = Math.PI / 4
-
-    lanternBeam = new THREE.Group()
-    lanternBeam.position.y = 2.95
-    const cone = new THREE.Mesh(
-      new THREE.ConeGeometry(0.75, 2.8, 12, 1, true),
-      new THREE.MeshBasicMaterial({ color: 0xfbbf24, transparent: true, opacity: 0.22, side: THREE.DoubleSide, depthWrite: false }),
-    )
-    cone.rotation.z = Math.PI / 2
-    cone.position.x = 1.6
-    lanternBeam.add(cone)
-    g.add(deck, room, roof, lanternBeam)
-  })
-
-  // Mini 3D Lumberjack Gopher who trots to whichever landmark you select!
-  const gopher = createLumberjackGopher(0.46)
-  gopher.root.position.set(-2.9, 0.02, -1.6)
-  island.add(gopher.root)
-
-  let activeId: LandmarkId = opts.initialLandmark || 'waterfall'
-  const desiredCamPos = new THREE.Vector3()
-  const desiredLookAt = new THREE.Vector3()
-  const currentLookAt = new THREE.Vector3(0, 1, 0)
-  const gopherTarget = new THREE.Vector3()
-  let hopTimer = 0
-
+    eye.applyAxisAngle(Y, yaw)
+    eye.y += tilt
+    eye.add(goal)
+    dirty = true
+  }
   function focus(id: LandmarkId) {
-    activeId = id
-    const a = anchors[id]
-    if (!a) return
-    desiredCamPos.copy(a.pos).add(a.camOffset)
-    desiredLookAt.copy(a.pos).add(new THREE.Vector3(0, 1.1, 0))
-    gopherTarget.set(a.pos.x + 1.15, 0.02, a.pos.z + 0.95)
-    hopTimer = 0.001
-
-    for (const key of Object.keys(anchors) as LandmarkId[]) {
-      const mat = anchors[key].ring.material as THREE.MeshBasicMaterial
-      mat.opacity = key === id ? 0.92 : 0.24
-      mat.color.setHex(key === id ? 0xfbbf24 : 0x34d399)
-    }
+    const next = trailStops[itinerary.indexOf(id)]!
+    start = current
+    // Take the shorter arc around the loop, including across its seam.
+    destination = next + Math.round(current - next)
+    duration = Math.abs(destination - start) < .001 ? 0 : .55 + Math.abs(destination - start) * 3.25
+    departure = time
+    active = id
+    wide = false
+    yaw = tilt = 0
+    waveStart = -10
+    frame()
   }
-  focus(activeId)
-  camera.position.copy(desiredCamPos)
-  currentLookAt.copy(desiredLookAt)
-  gopher.root.position.copy(gopherTarget)
-
-  // Raycaster click & hover picking
-  const raycaster = new THREE.Raycaster()
+  function overview() {
+    wide = !wide
+    yaw = tilt = 0
+    frame()
+  }
+  function greet() {
+    waveStart = reduced.matches && waveStart >= 0 ? -10 : time
+    dirty = true
+  }
+  function setDark(night: boolean) {
+    dark = night
+    haze.color.setHex(night ? 0x123046 : 0x9cded3)
+    renderer.setClearColor(night ? 0x122842 : 0x98dfef, 1)
+    sky.color.setHex(night ? 0x97bdf7 : 0xe4faff)
+    sky.groundColor.setHex(night ? 0x436a93 : 0xb7cfec)
+    sky.intensity = night ? .88 : 1.53
+    sun.color.setHex(night ? 0x8ecbff : 0xffebc2)
+    sun.intensity = night ? 1.05 : 2.26
+    pollen.material.size = night ? .051 : .026
+    pollen.material.opacity = night ? .94 : .48
+    dirty = true
+  }
+  setDark(dark)
+  frame()
+  camera.position.copy(eye)
+  focusPoint.copy(goal)
+  const ray = new THREE.Raycaster()
   const pointer = new THREE.Vector2()
-
-  const pickAt = (e: PointerEvent): LandmarkId | null => {
+  const hitTargets = [timber.root, ...Object.values(groups)]
+  function pick(e: PointerEvent) {
     const rect = canvas.getBoundingClientRect()
-    pointer.x = ((e.clientX - rect.left) / Math.max(rect.width, 1)) * 2 - 1
-    pointer.y = -(((e.clientY - rect.top) / Math.max(rect.height, 1)) * 2 - 1)
-    raycaster.setFromCamera(pointer, camera)
-    const hits = raycaster.intersectObjects(pickables, true)
-    for (const hit of hits) {
-      const id = hit.object.userData.landmarkId as LandmarkId | undefined
-      if (id) return id
+    pointer.set((e.clientX - rect.left) / rect.width * 2 - 1, 1 - (e.clientY - rect.top) / rect.height * 2)
+    ray.setFromCamera(pointer, camera)
+    return ray.intersectObjects(hitTargets, true)[0]?.object.userData
+  }
+  let drag: { x: number, y: number, yaw: number, tilt: number, moved: boolean } | undefined
+  function begin(e: PointerEvent) {
+    if (e.button || !e.isPrimary) return
+    drag = { x: e.clientX, y: e.clientY, yaw, tilt, moved: false }
+    canvas.setPointerCapture(e.pointerId)
+  }
+  function move(e: PointerEvent) {
+    if (!drag) {
+      canvas.style.cursor = pick(e) ? 'pointer' : 'grab'
+      return
     }
-    return null
+    const dx = e.clientX - drag.x, dy = e.clientY - drag.y
+    if (!drag.moved && Math.hypot(dx, dy) < 6) return
+    drag.moved = true
+    canvas.style.cursor = 'grabbing'
+    yaw = clamp(drag.yaw - dx * .004, -.57, .57)
+    tilt = clamp(drag.tilt + dy * .012, -.71, 2.5)
+    frame()
   }
-
-  const onClick = (e: PointerEvent) => {
-    const id = pickAt(e)
-    if (id) {
-      focus(id)
-      opts.onSelect(id)
+  function release(e: PointerEvent) {
+    if (drag && !drag.moved && e.type === 'pointerup') {
+      const target = pick(e)
+      if (target?.timber) greet()
+      else if (target?.landmarkId) opts.onSelect(target.landmarkId)
     }
+    drag = undefined
+    canvas.style.cursor = 'grab'
   }
-  const onMove = (e: PointerEvent) => {
-    const id = pickAt(e)
-    canvas.style.cursor = id ? 'pointer' : 'grab'
-  }
-  canvas.addEventListener('pointerup', onClick)
-  canvas.addEventListener('pointermove', onMove)
-
+  canvas.addEventListener('pointerdown', begin)
+  canvas.addEventListener('pointermove', move)
+  canvas.addEventListener('pointerup', release)
+  canvas.addEventListener('pointercancel', release)
   const resize = () => {
-    const w = Math.max(container.clientWidth, 1)
-    const h = Math.max(container.clientHeight, 1)
+    const w = Math.max(container.clientWidth, 1), h = Math.max(container.clientHeight, 1)
     camera.aspect = w / h
     camera.updateProjectionMatrix()
     renderer.setSize(w, h, false)
+    dirty = true
   }
   const ro = new ResizeObserver(resize)
   ro.observe(container)
   resize()
 
-  let visible = true
-  const io = new IntersectionObserver((entries) => {
-    visible = entries[0]?.isIntersecting ?? true
+  let visible = true, raf = 0, last = performance.now()
+  const io = new IntersectionObserver(([entry]) => {
+    visible = entry?.isIntersecting ?? true
+    last = performance.now()
   })
   io.observe(container)
-
-  let disposed = false
-  let last = performance.now()
-  let elapsed = 0
-  let rafId = 0
-
-  const animate = (now: number) => {
-    if (disposed) return
-    rafId = requestAnimationFrame(animate)
-    if (!visible) {
-      last = now
-      return
-    }
-    const dt = Math.min((now - last) / 1000, 0.05)
+  function motionChange() { dirty = true }
+  reduced.addEventListener('change', motionChange)
+  function animate(now: number) {
+    raf = requestAnimationFrame(animate)
+    const still = reduced.matches
+    const dt = still ? 0 : clamp((now - last) / 1000, 0, .28)
     last = now
-    elapsed += dt
-
-    // Smooth camera flight
-    camera.position.lerp(desiredCamPos, 0.06)
-    currentLookAt.lerp(desiredLookAt, 0.08)
-    camera.lookAt(currentLookAt)
-
-    // Gopher trots to active landmark
-    const dist = gopher.root.position.distanceTo(gopherTarget)
-    if (dist > 0.06) {
-      const dirVec = gopherTarget.clone().sub(gopher.root.position)
-      gopher.root.rotation.y = Math.atan2(dirVec.x, dirVec.z)
-      gopher.root.position.lerp(gopherTarget, Math.min(1, dt * 4.2))
-    }
-    if (hopTimer > 0) {
-      hopTimer += dt * 1.4
-      if (hopTimer >= 1) hopTimer = 0
-    }
-    gopher.update(elapsed, dist > 0.15 ? 1.4 : 0.25, hopTimer, 0, 0)
-
-    // Animate waterfall droplets
-    for (const d of wfParticles) {
-      d.position.y -= dt * 2.4
-      if (d.position.y < 0.08) d.position.y = 2.15
-    }
-
-    // Animate zipline light packet
-    if (zipPacket) {
-      const u = (Math.sin(elapsed * 2.2) + 1) * 0.5
-      zipPacket.position.set(
-        THREE.MathUtils.lerp(-1.1, 1.1, u),
-        THREE.MathUtils.lerp(2.58, 1.94, u),
-        THREE.MathUtils.lerp(-0.5, 0.6, u),
-      )
-    }
-
-    // Rotate watchtower lantern beacon
-    if (lanternBeam) {
-      lanternBeam.rotation.y = elapsed * 0.85
-    }
-
-    // Subtle pulse on active ring
-    const activeRing = anchors[activeId]?.ring
-    if (activeRing) {
-      const s = 1 + Math.sin(elapsed * 3.5) * 0.06
-      activeRing.scale.set(s, s, 1)
-    }
-
+    if (!visible || (still && !dirty)) return
+    dirty = false
+    time += dt
+    const progress = still || !duration ? 1 : smoothstep((time - departure) / duration, 0, 1)
+    current = lerp(start, destination, progress)
+    const p = onTrail(current)
+    const moving = progress < 1
+    const ease = still ? 1 : 1 - Math.exp(-dt * 5.8)
+    const lift = Math.sin(progress * Math.PI)
+    // Rise above the canopy for long crossings, then descend beside Timber.
+    aim.copy(goal)
+    if (moving) aim.lerp(p, lift * .86)
+    focusPoint.lerp(aim, ease)
+    flight.copy(eye)
+    if (moving) flight.lerp(p.clone().add(new V(0, 8.1, 8.9)), lift)
+    camera.position.lerp(flight, ease)
+    camera.lookAt(focusPoint)
+    size = lerp(size, sizeAt(active), ease)
+    timber.root.position.copy(p)
+    timber.root.scale.setScalar(size)
+    const direction = moving ? onTrail(current + .001 * Math.sign(destination - start)) : camera.position
+    const face = Math.atan2(direction.x - p.x, direction.z - p.z)
+    const turn = face - timber.root.rotation.y
+    timber.root.rotation.y += Math.atan2(Math.sin(turn), Math.cos(turn)) * (still ? 1 : 1 - Math.exp(-dt * 12))
+    const wave = still ? Number(waveStart >= 0) : Math.sin(Math.PI * clamp((time - waveStart) / 1.34, 0, 1))
+    timber.update(time, moving ? 1 : 0, 0, Math.sin(time * .79) * .18, 0)
+    timber.leftArm.rotation.z = -.16 - wave * (2.25 + .35 * Math.sin(15 * time))
+    timber.body.position.y += still ? 0 : wave * .26
+    shadow.position.copy(p)
+    shadow.position.y += .027
+    shadow.scale.set(size * .93, size * .57, 1)
+    animateLandmarks(time, dark)
+    water(time, dark)
+    breeze(time)
+    pollen.position.set(Math.sin(time * .5) * .67, Math.cos(time) * .2, time % 240 * .005)
     renderer.render(scene, camera)
   }
-  rafId = requestAnimationFrame(animate)
-
+  animate(performance.now())
   return {
-    focus,
-    setDark(dark: boolean) {
-      hemi.color.setHex(dark ? 0x6ee7b7 : 0xfffbeb)
-      hemi.groundColor.setHex(dark ? 0x061a12 : 0x166534)
-      hemi.intensity = dark ? 1.3 : 1.75
-      dir.color.setHex(dark ? 0xd1fae5 : 0xfffbeb)
-      baseMat.color.setHex(dark ? 0x0f2f21 : 0x7bc793)
-      parkSun.visible = !dark
-      parkMoon.visible = dark
-      parkStars.visible = dark
-    },
+    focus, overview, greet, setDark,
     dispose() {
-      disposed = true
-      cancelAnimationFrame(rafId)
-      ro.disconnect()
+      cancelAnimationFrame(raf)
       io.disconnect()
-      canvas.removeEventListener('pointerup', onClick)
-      canvas.removeEventListener('pointermove', onMove)
+      ro.disconnect()
+      reduced.removeEventListener('change', motionChange)
+      canvas.removeEventListener('pointerdown', begin)
+      canvas.removeEventListener('pointermove', move)
+      canvas.removeEventListener('pointerup', release)
+      canvas.removeEventListener('pointercancel', release)
+      const geometries = new Set<THREE.BufferGeometry>()
+      const materials = new Set<THREE.Material>()
+      scene.traverse(node => {
+        if (node instanceof THREE.InstancedMesh) node.dispose()
+        if (!(node instanceof THREE.Mesh || node instanceof THREE.Points)) return
+        geometries.add(node.geometry)
+        for (const mat of [node.material].flat()) materials.add(mat)
+      })
+      geometries.forEach(geo => geo.dispose())
+      materials.forEach(mat => {
+        if ('map' in mat && mat.map instanceof THREE.Texture) mat.map.dispose()
+        mat.dispose()
+      })
+      sun.shadow.dispose()
       renderer.dispose()
     },
   }

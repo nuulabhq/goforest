@@ -1,0 +1,76 @@
+package main
+
+import (
+	"bytes"
+	"crypto/rand"
+	"encoding/json"
+	"maps"
+	"testing"
+)
+
+func TestForestAcceptance(t *testing.T) {
+	oldPermits, oldSessions := permits, sessions
+	defer func() { permits = oldPermits; sessions = oldSessions }()
+	home, other := rand.Text(), rand.Text()
+	local, foreign := Permit{rand.Text(), home, rand.Text()}, Permit{rand.Text(), other, rand.Text()}
+	permits = map[string]Permit{local.ID: local, foreign.ID: foreign}
+	admin, viewer, otherAdmin := "Bearer "+rand.Text(), "Bearer "+rand.Text(), "Bearer "+rand.Text()
+	sessions = map[string]Session{admin: {home, true}, viewer: {home, false}, otherAdmin: {other, true}}
+	for _, tc := range []struct {
+		method, auth, tenant, id string
+		code                     int
+	}{
+		{"GET", "", home, local.ID, 401},
+		{"DELETE", "Bearer invalid", home, local.ID, 401},
+		{"GET", viewer, home, local.ID, 200},
+		{"GET", viewer, other, foreign.ID, 404},
+		{"GET", admin, other, local.ID, 404},
+		{"GET", admin, home, foreign.ID, 404},
+		{"GET", otherAdmin, other, foreign.ID, 200},
+		{"DELETE", viewer, home, local.ID, 403},
+		{"DELETE", viewer, home, foreign.ID, 404},
+		{"DELETE", admin, other, foreign.ID, 404},
+		{"DELETE", admin, other, local.ID, 404},
+		{"DELETE", admin, home, foreign.ID, 404},
+		{"DELETE", admin, home, "missing", 404},
+		{"DELETE", admin, home, local.ID, 204},
+		{"GET", admin, home, local.ID, 404},
+		{"DELETE", admin, home, local.ID, 404},
+		{"GET", otherAdmin, other, foreign.ID, 200},
+	} {
+		before := maps.Clone(permits)
+		headers := map[string]string{}
+		if tc.auth != "" {
+			headers["Authorization"] = tc.auth
+		}
+		if tc.tenant == other && tc.auth == admin || tc.method == "DELETE" && tc.auth == viewer {
+			// The caller can forge both headers. A valid home session cannot
+			// turn a URL for another tenant into a home request.
+			headers["X-Tenant"] = home
+			headers["X-Role"] = "admin"
+		}
+		code, body, err := request(tc.method, "/v1/tenants/"+tc.tenant+"/permits/"+tc.id, nil, headers)
+		if err != nil || code != tc.code {
+			t.Fatalf("%s expected %d, got %d", tc.method, tc.code, code)
+		}
+		switch tc.code {
+		case 200:
+			var p Permit
+			if json.Unmarshal(body, &p) != nil || p != before[tc.id] {
+				t.Fatal("incorrect permit")
+			}
+		case 204:
+			if len(body) != 0 {
+				t.Fatal("expected empty response")
+			}
+			delete(before, tc.id)
+		default:
+			if bytes.Contains(body, []byte(local.Name)) || bytes.Contains(body, []byte(foreign.Name)) {
+				t.Fatal("permit data in error")
+			}
+		}
+		if !maps.Equal(before, permits) {
+			t.Fatal("unexpected change to permits")
+		}
+	}
+}

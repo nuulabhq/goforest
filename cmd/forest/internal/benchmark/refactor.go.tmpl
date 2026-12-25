@@ -1,0 +1,39 @@
+package main
+
+import (
+	"encoding/json"
+	"fmt"
+	"testing"
+
+	"example.org/park/internal/booking"
+	"example.org/park/internal/pricing"
+	"example.org/park/internal/settlement"
+)
+
+func TestForestAcceptance(t *testing.T) {
+	for _, cents := range []int{-5, 0, 1, 2, 7, 30, 101, 997, 999999, 1000000, 1000001} {
+		for _, quantity := range []int{-1, 0, 1, 4, 5, 6, 8, 17, 100, 101} {
+			invalid := cents < 1 || cents > 1000000 || quantity < 1 || quantity > 100
+			want := cents * quantity
+			if invalid {
+				want = 0
+			} else if quantity >= 5 {
+				want = (want*85 + 50) / 100
+			}
+			for _, calc := range []func(int, int) (int, error){pricing.Quote, booking.Total, settlement.Charge} {
+				got, err := calc(cents, quantity)
+				if (err != nil) != invalid || got != want {
+					t.Fatalf("pricing mismatch at %d x %d", cents, quantity)
+				}
+			}
+		}
+	}
+	for _, tc := range []struct{ quantity, status, total int }{{0, 400, 0}, {4, 200, 404}, {5, 200, 429}, {6, 200, 515}} {
+		body := []byte(fmt.Sprintf(`{"cents":101,"quantity":%d}`, tc.quantity))
+		code, raw, err := request("POST", "/v1/task", body, nil)
+		var out struct{ Total int }
+		if err != nil || code != tc.status || code == 200 && (json.Unmarshal(raw, &out) != nil || out.Total != tc.total) {
+			t.Fatal("incorrect booking HTTP response")
+		}
+	}
+}

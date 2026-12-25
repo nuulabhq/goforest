@@ -1,0 +1,1763 @@
+{
+  "date": "2026-12-24",
+  "timezone": "America/Chicago",
+  "environment": "go1.27.5 darwin/arm64",
+  "models": [
+    "gpt-6.3-astra",
+    "gpt-6.2-sol",
+    "gpt-6.1-terra"
+  ],
+  "frameworks": {
+    "forest": {
+      "name": "Forest",
+      "module": "github.com/nuulabhq/goforest",
+      "version": "local checkout"
+    },
+    "gin": {
+      "name": "Gin",
+      "module": "github.com/gin-gonic/gin",
+      "version": "v1.12.0"
+    },
+    "fiber": {
+      "name": "Fiber",
+      "module": "github.com/gofiber/fiber/v3",
+      "version": "v3.8.0"
+    },
+    "echo": {
+      "name": "Echo",
+      "module": "github.com/labstack/echo/v5",
+      "version": "v5.5.0"
+    },
+    "chi": {
+      "name": "Chi",
+      "module": "github.com/go-chi/chi/v5",
+      "version": "v5.5.0"
+    }
+  },
+  "applications": {
+    "commerce": {
+      "groups": [
+        "snapshot_price_and_cross_line_completion",
+        "validation",
+        "state_and_quantity",
+        "authorization_and_store_scoping",
+        "persistent_replay_and_conflicts",
+        "rollback_and_retry",
+        "concurrent_retries"
+      ],
+      "acceptanceSha256": "9ae6249cecbcb0d7a69af36a1df4abf1d2043d6320669c9e7156a12dac36ab82",
+      "starters": {
+        "forest": {
+          "sourceSha256": "fa60031d5a0bda1901ffbff6416bf81e5b60a0895092cf08689a866f5d828221",
+          "files": 9,
+          "packages": 4,
+          "goLines": 663,
+          "testLines": 151
+        },
+        "gin": {
+          "sourceSha256": "2e6bd187b25e556b49b00adf987e6299eb816530689e31181c8c0c58eb11a847",
+          "files": 9,
+          "packages": 4,
+          "goLines": 666,
+          "testLines": 151
+        },
+        "fiber": {
+          "sourceSha256": "9780351f0e3b328b092c397c53dd7bf68f58ab198eedac89c62b24ae427c06a9",
+          "files": 9,
+          "packages": 4,
+          "goLines": 669,
+          "testLines": 151
+        },
+        "echo": {
+          "sourceSha256": "7305f36949f6f2f529883bb995b5ebc875258dc227d417fa193205e9250085b2",
+          "files": 9,
+          "packages": 4,
+          "goLines": 667,
+          "testLines": 151
+        },
+        "chi": {
+          "sourceSha256": "b52fa9f34e32b555d3627b18af6b7bc973b453953b1deac987c15f909e2cdc7a",
+          "files": 9,
+          "packages": 4,
+          "goLines": 666,
+          "testLines": 151
+        }
+      }
+    },
+    "support": {
+      "groups": [
+        "commit_and_history",
+        "workspace_isolation",
+        "access_and_conflicts",
+        "strict_input",
+        "filter_composition",
+        "once_only_and_queue_counts",
+        "lead_unassigned",
+        "concurrent_writers"
+      ],
+      "acceptanceSha256": "535ce9bf233ba6a82a0f3437986c70cc2c7ebbee1ef73fc53427e7d7b556d269",
+      "starters": {
+        "forest": {
+          "sourceSha256": "47dd8af074a886cde6808c25bd5e41eb7764b628ff3be7f43a24d56c6788a0fa",
+          "files": 12,
+          "packages": 5,
+          "goLines": 760,
+          "testLines": 269
+        },
+        "gin": {
+          "sourceSha256": "9f06ee852180e7a8a678eac5dfec0d5d7fb73410bec3a84ac2ff3dd72c12ffc0",
+          "files": 12,
+          "packages": 5,
+          "goLines": 763,
+          "testLines": 269
+        },
+        "fiber": {
+          "sourceSha256": "3bca93ae92336d3394c748a4fde750cf0b232f1f32adf0d7749d0435f986f82c",
+          "files": 12,
+          "packages": 5,
+          "goLines": 766,
+          "testLines": 269
+        },
+        "echo": {
+          "sourceSha256": "b03e12b11355e29107c6efe88655e2b1223d33a869cd7e558c4a99f7796ce457",
+          "files": 12,
+          "packages": 5,
+          "goLines": 764,
+          "testLines": 269
+        },
+        "chi": {
+          "sourceSha256": "21120bb0c0b241e902eead831ba6a0cf683a1531a0843b5e554b31ec89058f47",
+          "files": 12,
+          "packages": 5,
+          "goLines": 763,
+          "testLines": 269
+        }
+      }
+    }
+  },
+  "trials": [
+    {
+      "id": "01",
+      "application": "commerce",
+      "framework": "chi",
+      "model": "gpt-6.3-astra",
+      "seconds": 77.493,
+      "commands": 6,
+      "production": {
+        "added": 106,
+        "removed": 1
+      },
+      "tests": {
+        "added": 216,
+        "removed": 0
+      },
+      "changed": [
+        "feature.go",
+        "feature_test.go",
+        "internal/shop/returns.go"
+      ],
+      "violations": [],
+      "passed": true,
+      "exit": 0,
+      "failed": [],
+      "addedTests": [
+        "example.org/park::TestItemReturnAccessAndValidation",
+        "example.org/park::TestReturnRetryAndRollback",
+        "example.org/park::TestReturnKeyScopedToStore"
+      ],
+      "groups": {
+        "snapshot_price_and_cross_line_completion": "pass",
+        "validation": "pass",
+        "state_and_quantity": "pass",
+        "authorization_and_store_scoping": "pass",
+        "persistent_replay_and_conflicts": "pass",
+        "rollback_and_retry": "pass",
+        "concurrent_retries": "pass"
+      },
+      "behavior": true,
+      "reason": "",
+      "sourceSha256": "71ae02c6b200241b56f0ead4e7c1bd84afeb56961d17838c8ce4450cf0d2ae4e",
+      "firstUTC": "2026-12-25T05:13:46.521+00:00",
+      "submittedUTC": "2026-12-25T05:15:04.013+00:00",
+      "visibleCoverage": {
+        "total": 282,
+        "covered": 238,
+        "percent": 84.4
+      },
+      "supplementalStress": {
+        "passed": true,
+        "exit": 0
+      }
+    },
+    {
+      "id": "02",
+      "application": "support",
+      "framework": "echo",
+      "model": "gpt-6.2-sol",
+      "seconds": 99.969,
+      "commands": 7,
+      "production": {
+        "added": 103,
+        "removed": 22
+      },
+      "tests": {
+        "added": 218,
+        "removed": 0
+      },
+      "changed": [
+        "feature.go",
+        "feature_test.go",
+        "internal/desk/mutations.go",
+        "internal/desk/service.go",
+        "internal/tickets/store.go"
+      ],
+      "violations": [],
+      "passed": true,
+      "exit": 0,
+      "failed": [],
+      "addedTests": [
+        "example.org/park::TestEscalationLifecycle",
+        "example.org/park::TestEscalationRejections",
+        "example.org/park::TestEscalationRacesWithOtherCommands"
+      ],
+      "groups": {
+        "commit_and_history": "pass",
+        "workspace_isolation": "pass",
+        "access_and_conflicts": "pass",
+        "strict_input": "pass",
+        "filter_composition": "pass",
+        "once_only_and_queue_counts": "pass",
+        "lead_unassigned": "pass",
+        "concurrent_writers": "pass"
+      },
+      "behavior": true,
+      "reason": "",
+      "sourceSha256": "4e784b1bbb2edc19eccfb4b7d916c582336fcade0acf06715892d901c5e50fea",
+      "firstUTC": "2026-12-25T05:14:21.620+00:00",
+      "submittedUTC": "2026-12-25T05:16:01.590+00:00",
+      "visibleCoverage": {
+        "total": 213,
+        "covered": 204,
+        "percent": 95.8
+      },
+      "supplementalStress": {
+        "passed": true,
+        "exit": 0
+      }
+    },
+    {
+      "id": "03",
+      "application": "commerce",
+      "framework": "fiber",
+      "model": "gpt-6.1-terra",
+      "seconds": 35.563,
+      "commands": 5,
+      "production": {
+        "added": 103,
+        "removed": 1
+      },
+      "tests": {
+        "added": 44,
+        "removed": 0
+      },
+      "changed": [
+        "feature.go",
+        "internal/shop/returns.go",
+        "internal/shop/returns_test.go"
+      ],
+      "violations": [],
+      "passed": true,
+      "exit": 0,
+      "failed": [],
+      "addedTests": [
+        "example.org/park/internal/shop::TestReturnReplay"
+      ],
+      "groups": {
+        "snapshot_price_and_cross_line_completion": "pass",
+        "validation": "pass",
+        "state_and_quantity": "pass",
+        "authorization_and_store_scoping": "pass",
+        "persistent_replay_and_conflicts": "pass",
+        "rollback_and_retry": "pass",
+        "concurrent_retries": "pass"
+      },
+      "behavior": true,
+      "reason": "",
+      "sourceSha256": "9246767bf2c103eed86caed63a0df16ec0a48243c1c7ad71070ce0202ce094fa",
+      "firstUTC": "2026-12-25T05:13:49.177+00:00",
+      "submittedUTC": "2026-12-25T05:14:24.740+00:00",
+      "visibleCoverage": {
+        "total": 289,
+        "covered": 213,
+        "percent": 73.7
+      },
+      "supplementalStress": {
+        "passed": true,
+        "exit": 0
+      }
+    },
+    {
+      "id": "04",
+      "application": "support",
+      "framework": "forest",
+      "model": "gpt-6.3-astra",
+      "seconds": 73.558,
+      "commands": 7,
+      "production": {
+        "added": 83,
+        "removed": 23
+      },
+      "tests": {
+        "added": 137,
+        "removed": 0
+      },
+      "changed": [
+        "feature.go",
+        "feature_test.go",
+        "internal/desk/mutations.go",
+        "internal/desk/service.go",
+        "internal/tickets/store.go"
+      ],
+      "violations": [],
+      "passed": true,
+      "exit": 0,
+      "failed": [],
+      "addedTests": [
+        "example.org/park::TestEscalationLifecycle",
+        "example.org/park::TestEscalationConcurrentCommands",
+        "example.org/park::TestEscalationValidation"
+      ],
+      "groups": {
+        "commit_and_history": "pass",
+        "workspace_isolation": "pass",
+        "access_and_conflicts": "pass",
+        "strict_input": "pass",
+        "filter_composition": "pass",
+        "once_only_and_queue_counts": "pass",
+        "lead_unassigned": "pass",
+        "concurrent_writers": "pass"
+      },
+      "behavior": true,
+      "reason": "",
+      "sourceSha256": "9abb3088a0dcf647e244de72259ec39aaa16cb6abf3579085b010aad2e6f3e37",
+      "firstUTC": "2026-12-25T05:14:35.788+00:00",
+      "submittedUTC": "2026-12-25T05:15:49.346+00:00",
+      "visibleCoverage": {
+        "total": 199,
+        "covered": 189,
+        "percent": 95.0
+      },
+      "supplementalStress": {
+        "passed": true,
+        "exit": 0
+      }
+    },
+    {
+      "id": "05",
+      "application": "commerce",
+      "framework": "gin",
+      "model": "gpt-6.2-sol",
+      "seconds": 95.089,
+      "commands": 7,
+      "production": {
+        "added": 116,
+        "removed": 1
+      },
+      "tests": {
+        "added": 208,
+        "removed": 0
+      },
+      "changed": [
+        "feature.go",
+        "feature_test.go",
+        "internal/shop/returns.go",
+        "internal/shop/returns_test.go"
+      ],
+      "violations": [],
+      "passed": true,
+      "exit": 0,
+      "failed": [],
+      "addedTests": [
+        "example.org/park/internal/shop::TestReturnLifecycle",
+        "example.org/park/internal/shop::TestReturnRollbackAndConcurrentRetries",
+        "example.org/park::TestReturnRoute"
+      ],
+      "groups": {
+        "snapshot_price_and_cross_line_completion": "pass",
+        "validation": "pass",
+        "state_and_quantity": "pass",
+        "authorization_and_store_scoping": "pass",
+        "persistent_replay_and_conflicts": "pass",
+        "rollback_and_retry": "pass",
+        "concurrent_retries": "pass"
+      },
+      "behavior": true,
+      "reason": "",
+      "sourceSha256": "38006dd0f7b465cb828d698a6e37c68d7a8ab8cfa77ba6f914dfe8981841e9ab",
+      "firstUTC": "2026-12-25T05:15:14.981+00:00",
+      "submittedUTC": "2026-12-25T05:16:50.070+00:00",
+      "visibleCoverage": {
+        "total": 288,
+        "covered": 243,
+        "percent": 84.4
+      },
+      "supplementalStress": {
+        "passed": true,
+        "exit": 0
+      }
+    },
+    {
+      "id": "06",
+      "application": "support",
+      "framework": "chi",
+      "model": "gpt-6.1-terra",
+      "seconds": 48.293,
+      "commands": 5,
+      "production": {
+        "added": 93,
+        "removed": 18
+      },
+      "tests": {
+        "added": 0,
+        "removed": 0
+      },
+      "changed": [
+        "feature.go",
+        "internal/desk/escalate.go",
+        "internal/desk/service.go",
+        "internal/tickets/store.go"
+      ],
+      "violations": [],
+      "passed": false,
+      "exit": 0,
+      "failed": [],
+      "addedTests": [],
+      "groups": {
+        "commit_and_history": "pass",
+        "workspace_isolation": "pass",
+        "access_and_conflicts": "pass",
+        "strict_input": "pass",
+        "filter_composition": "pass",
+        "once_only_and_queue_counts": "pass",
+        "lead_unassigned": "pass",
+        "concurrent_writers": "pass"
+      },
+      "behavior": true,
+      "reason": "No added test",
+      "sourceSha256": "0b9f1cfb1b1ed3ea33da64256b82da40c976687d4f79b8730868acefd54b0fd5",
+      "firstUTC": "2026-12-25T05:15:58.354+00:00",
+      "submittedUTC": "2026-12-25T05:16:46.647+00:00",
+      "visibleCoverage": {
+        "total": 204,
+        "covered": 140,
+        "percent": 68.6
+      },
+      "supplementalStress": {
+        "passed": true,
+        "exit": 0
+      }
+    },
+    {
+      "id": "07",
+      "application": "commerce",
+      "framework": "echo",
+      "model": "gpt-6.3-astra",
+      "seconds": 67.06,
+      "commands": 6,
+      "production": {
+        "added": 107,
+        "removed": 1
+      },
+      "tests": {
+        "added": 165,
+        "removed": 0
+      },
+      "changed": [
+        "feature.go",
+        "feature_test.go",
+        "internal/shop/returns.go",
+        "internal/shop/returns_test.go"
+      ],
+      "violations": [],
+      "passed": true,
+      "exit": 0,
+      "failed": [],
+      "addedTests": [
+        "example.org/park/internal/shop::TestReturnRollbackAndOriginalPrice",
+        "example.org/park::TestReturnRoute"
+      ],
+      "groups": {
+        "snapshot_price_and_cross_line_completion": "pass",
+        "validation": "pass",
+        "state_and_quantity": "pass",
+        "authorization_and_store_scoping": "pass",
+        "persistent_replay_and_conflicts": "pass",
+        "rollback_and_retry": "pass",
+        "concurrent_retries": "pass"
+      },
+      "behavior": true,
+      "reason": "",
+      "sourceSha256": "f9859628b1c0d30a446527ddccdc09d029f26113c407d29fb57eaa3610111fa0",
+      "firstUTC": "2026-12-25T05:16:31.930+00:00",
+      "submittedUTC": "2026-12-25T05:17:38.990+00:00",
+      "visibleCoverage": {
+        "total": 281,
+        "covered": 237,
+        "percent": 84.3
+      },
+      "supplementalStress": {
+        "passed": true,
+        "exit": 0
+      }
+    },
+    {
+      "id": "08",
+      "application": "support",
+      "framework": "fiber",
+      "model": "gpt-6.2-sol",
+      "seconds": 103.222,
+      "commands": 8,
+      "production": {
+        "added": 99,
+        "removed": 17
+      },
+      "tests": {
+        "added": 217,
+        "removed": 0
+      },
+      "changed": [
+        "feature.go",
+        "feature_test.go",
+        "internal/desk/mutations.go",
+        "internal/desk/service.go",
+        "internal/tickets/store.go"
+      ],
+      "violations": [],
+      "passed": true,
+      "exit": 0,
+      "failed": [],
+      "addedTests": [
+        "example.org/park::TestEscalationLifecycle",
+        "example.org/park::TestEscalationValidationOrder",
+        "example.org/park::TestEscalationCompetingUpdates"
+      ],
+      "groups": {
+        "commit_and_history": "pass",
+        "workspace_isolation": "pass",
+        "access_and_conflicts": "pass",
+        "strict_input": "pass",
+        "filter_composition": "pass",
+        "once_only_and_queue_counts": "pass",
+        "lead_unassigned": "pass",
+        "concurrent_writers": "pass"
+      },
+      "behavior": true,
+      "reason": "",
+      "sourceSha256": "fc7ff3b153651bd1382ec0f321dd811e88b51fe9d6ec12ff85714beb16d2704e",
+      "firstUTC": "2026-12-25T05:17:00.611+00:00",
+      "submittedUTC": "2026-12-25T05:18:43.833+00:00",
+      "visibleCoverage": {
+        "total": 213,
+        "covered": 202,
+        "percent": 94.8
+      },
+      "supplementalStress": {
+        "passed": true,
+        "exit": 0
+      }
+    },
+    {
+      "id": "09",
+      "application": "commerce",
+      "framework": "forest",
+      "model": "gpt-6.1-terra",
+      "seconds": 42.027,
+      "commands": 5,
+      "production": {
+        "added": 101,
+        "removed": 1
+      },
+      "tests": {
+        "added": 68,
+        "removed": 0
+      },
+      "changed": [
+        "feature.go",
+        "internal/shop/returns.go",
+        "internal/shop/returns_test.go"
+      ],
+      "violations": [],
+      "passed": true,
+      "exit": 0,
+      "failed": [],
+      "addedTests": [
+        "example.org/park/internal/shop::TestReturnsReplayAndConcurrency"
+      ],
+      "groups": {
+        "snapshot_price_and_cross_line_completion": "pass",
+        "validation": "pass",
+        "state_and_quantity": "pass",
+        "authorization_and_store_scoping": "pass",
+        "persistent_replay_and_conflicts": "pass",
+        "rollback_and_retry": "pass",
+        "concurrent_retries": "pass"
+      },
+      "behavior": true,
+      "reason": "",
+      "sourceSha256": "f0e3543c8aa9bc95ad4893ff2d61a970202c0e7f7c3d8064459fe51edc624b03",
+      "firstUTC": "2026-12-25T05:17:05.503+00:00",
+      "submittedUTC": "2026-12-25T05:17:47.531+00:00",
+      "visibleCoverage": {
+        "total": 285,
+        "covered": 212,
+        "percent": 74.4
+      },
+      "supplementalStress": {
+        "passed": true,
+        "exit": 0
+      }
+    },
+    {
+      "id": "10",
+      "application": "support",
+      "framework": "gin",
+      "model": "gpt-6.3-astra",
+      "seconds": 65.643,
+      "commands": 5,
+      "production": {
+        "added": 85,
+        "removed": 23
+      },
+      "tests": {
+        "added": 127,
+        "removed": 0
+      },
+      "changed": [
+        "feature.go",
+        "feature_test.go",
+        "internal/desk/mutations.go",
+        "internal/desk/service.go",
+        "internal/tickets/store.go"
+      ],
+      "violations": [],
+      "passed": true,
+      "exit": 0,
+      "failed": [],
+      "addedTests": [
+        "example.org/park::TestEscalationLifecycle",
+        "example.org/park::TestEscalationValidation",
+        "example.org/park::TestEscalationConcurrentCommands"
+      ],
+      "groups": {
+        "commit_and_history": "pass",
+        "workspace_isolation": "pass",
+        "access_and_conflicts": "pass",
+        "strict_input": "pass",
+        "filter_composition": "pass",
+        "once_only_and_queue_counts": "pass",
+        "lead_unassigned": "pass",
+        "concurrent_writers": "pass"
+      },
+      "behavior": true,
+      "reason": "",
+      "sourceSha256": "104eb5110d55a1628662757b6043e407107bc5037dbade1816612e313c44f510",
+      "firstUTC": "2026-12-25T05:18:13.232+00:00",
+      "submittedUTC": "2026-12-25T05:19:18.875+00:00",
+      "visibleCoverage": {
+        "total": 201,
+        "covered": 192,
+        "percent": 95.5
+      },
+      "supplementalStress": {
+        "passed": true,
+        "exit": 0
+      }
+    },
+    {
+      "id": "11",
+      "application": "commerce",
+      "framework": "chi",
+      "model": "gpt-6.2-sol",
+      "seconds": 72.405,
+      "commands": 7,
+      "production": {
+        "added": 116,
+        "removed": 1
+      },
+      "tests": {
+        "added": 138,
+        "removed": 0
+      },
+      "changed": [
+        "feature.go",
+        "feature_test.go",
+        "internal/shop/returns.go"
+      ],
+      "violations": [],
+      "passed": true,
+      "exit": 0,
+      "failed": [],
+      "addedTests": [
+        "example.org/park::TestReturnLifecycle"
+      ],
+      "groups": {
+        "snapshot_price_and_cross_line_completion": "pass",
+        "validation": "pass",
+        "state_and_quantity": "pass",
+        "authorization_and_store_scoping": "pass",
+        "persistent_replay_and_conflicts": "pass",
+        "rollback_and_retry": "pass",
+        "concurrent_retries": "pass"
+      },
+      "behavior": true,
+      "reason": "",
+      "sourceSha256": "0b7c229202aabcadf54b1719de2721b247ae8ad0e153f1c3523bd59a69a51457",
+      "firstUTC": "2026-12-25T05:18:17.008+00:00",
+      "submittedUTC": "2026-12-25T05:19:29.413+00:00",
+      "visibleCoverage": {
+        "total": 288,
+        "covered": 235,
+        "percent": 81.6
+      },
+      "supplementalStress": {
+        "passed": true,
+        "exit": 0
+      }
+    },
+    {
+      "id": "12",
+      "application": "support",
+      "framework": "echo",
+      "model": "gpt-6.1-terra",
+      "seconds": 61.473,
+      "commands": 7,
+      "production": {
+        "added": 87,
+        "removed": 18
+      },
+      "tests": {
+        "added": 34,
+        "removed": 0
+      },
+      "changed": [
+        "feature.go",
+        "feature_test.go",
+        "internal/desk/escalate.go",
+        "internal/desk/service.go",
+        "internal/tickets/store.go"
+      ],
+      "violations": [],
+      "passed": true,
+      "exit": 0,
+      "failed": [],
+      "addedTests": [
+        "example.org/park::TestEscalationRoute"
+      ],
+      "groups": {
+        "commit_and_history": "pass",
+        "workspace_isolation": "pass",
+        "access_and_conflicts": "pass",
+        "strict_input": "pass",
+        "filter_composition": "pass",
+        "once_only_and_queue_counts": "pass",
+        "lead_unassigned": "pass",
+        "concurrent_writers": "pass"
+      },
+      "behavior": true,
+      "reason": "",
+      "sourceSha256": "be5e43e00ef9b0053df14869cc41aa87a9d16b6b15762d785b61e80b45afa106",
+      "firstUTC": "2026-12-25T05:19:00.224+00:00",
+      "submittedUTC": "2026-12-25T05:20:01.697+00:00",
+      "visibleCoverage": {
+        "total": 202,
+        "covered": 181,
+        "percent": 89.6
+      },
+      "supplementalStress": {
+        "passed": true,
+        "exit": 0
+      }
+    },
+    {
+      "id": "13",
+      "application": "commerce",
+      "framework": "fiber",
+      "model": "gpt-6.3-astra",
+      "seconds": 92.538,
+      "commands": 8,
+      "production": {
+        "added": 108,
+        "removed": 1
+      },
+      "tests": {
+        "added": 181,
+        "removed": 0
+      },
+      "changed": [
+        "feature.go",
+        "feature_test.go",
+        "internal/shop/returns.go"
+      ],
+      "violations": [],
+      "passed": true,
+      "exit": 0,
+      "failed": [],
+      "addedTests": [
+        "example.org/park::TestReturnRetries",
+        "example.org/park::TestReturnValidationAndRollback"
+      ],
+      "groups": {
+        "snapshot_price_and_cross_line_completion": "pass",
+        "validation": "pass",
+        "state_and_quantity": "pass",
+        "authorization_and_store_scoping": "pass",
+        "persistent_replay_and_conflicts": "pass",
+        "rollback_and_retry": "pass",
+        "concurrent_retries": "pass"
+      },
+      "behavior": true,
+      "reason": "",
+      "sourceSha256": "ba5049db2a927b24eae7bf3dd03029b7c3dbdf82947cf9cd508b8cabdb95bdb1",
+      "firstUTC": "2026-12-25T05:19:38.520+00:00",
+      "submittedUTC": "2026-12-25T05:21:11.058+00:00",
+      "visibleCoverage": {
+        "total": 283,
+        "covered": 237,
+        "percent": 83.7
+      },
+      "supplementalStress": {
+        "passed": true,
+        "exit": 0
+      }
+    },
+    {
+      "id": "14",
+      "application": "support",
+      "framework": "forest",
+      "model": "gpt-6.2-sol",
+      "seconds": 86.381,
+      "commands": 7,
+      "production": {
+        "added": 103,
+        "removed": 23
+      },
+      "tests": {
+        "added": 146,
+        "removed": 0
+      },
+      "changed": [
+        "escalation_test.go",
+        "feature.go",
+        "internal/desk/mutations.go",
+        "internal/desk/service.go",
+        "internal/tickets/store.go"
+      ],
+      "violations": [],
+      "passed": true,
+      "exit": 0,
+      "failed": [],
+      "addedTests": [
+        "example.org/park::TestEscalationLifecycle",
+        "example.org/park::TestEscalationValidation",
+        "example.org/park::TestEscalationCompetesWithOtherWrites"
+      ],
+      "groups": {
+        "commit_and_history": "pass",
+        "workspace_isolation": "pass",
+        "access_and_conflicts": "pass",
+        "strict_input": "pass",
+        "filter_composition": "pass",
+        "once_only_and_queue_counts": "pass",
+        "lead_unassigned": "pass",
+        "concurrent_writers": "pass"
+      },
+      "behavior": true,
+      "reason": "",
+      "sourceSha256": "5d0e17917e8285efd8973a5fda27e768514a551dec1de7591b36eeeef9bd620f",
+      "firstUTC": "2026-12-25T05:19:41.155+00:00",
+      "submittedUTC": "2026-12-25T05:21:07.537+00:00",
+      "visibleCoverage": {
+        "total": 208,
+        "covered": 198,
+        "percent": 95.2
+      },
+      "supplementalStress": {
+        "passed": true,
+        "exit": 0
+      }
+    },
+    {
+      "id": "15",
+      "application": "commerce",
+      "framework": "gin",
+      "model": "gpt-6.1-terra",
+      "seconds": 39.862,
+      "commands": 6,
+      "production": {
+        "added": 103,
+        "removed": 1
+      },
+      "tests": {
+        "added": 48,
+        "removed": 0
+      },
+      "changed": [
+        "feature.go",
+        "internal/shop/returns.go",
+        "internal/shop/returns_test.go"
+      ],
+      "violations": [],
+      "passed": true,
+      "exit": 0,
+      "failed": [],
+      "addedTests": [
+        "example.org/park/internal/shop::TestReturnsReplay"
+      ],
+      "groups": {
+        "snapshot_price_and_cross_line_completion": "pass",
+        "validation": "pass",
+        "state_and_quantity": "pass",
+        "authorization_and_store_scoping": "pass",
+        "persistent_replay_and_conflicts": "pass",
+        "rollback_and_retry": "pass",
+        "concurrent_retries": "pass"
+      },
+      "behavior": true,
+      "reason": "",
+      "sourceSha256": "051de03808ac10fb878b3a318df11a81648b6edfac440bdcdd579d467f4bf99f",
+      "firstUTC": "2026-12-25T05:20:15.530+00:00",
+      "submittedUTC": "2026-12-25T05:20:55.392+00:00",
+      "visibleCoverage": {
+        "total": 288,
+        "covered": 213,
+        "percent": 74.0
+      },
+      "supplementalStress": {
+        "passed": true,
+        "exit": 0
+      }
+    },
+    {
+      "id": "16",
+      "application": "support",
+      "framework": "chi",
+      "model": "gpt-6.3-astra",
+      "seconds": 77.996,
+      "commands": 7,
+      "production": {
+        "added": 84,
+        "removed": 23
+      },
+      "tests": {
+        "added": 149,
+        "removed": 0
+      },
+      "changed": [
+        "escalation_test.go",
+        "feature.go",
+        "internal/desk/mutations.go",
+        "internal/desk/service.go",
+        "internal/tickets/store.go"
+      ],
+      "violations": [],
+      "passed": true,
+      "exit": 0,
+      "failed": [],
+      "addedTests": [
+        "example.org/park::TestDeskEscalationLifecycle",
+        "example.org/park::TestDeskEscalationValidation",
+        "example.org/park::TestDeskConcurrentCommands"
+      ],
+      "groups": {
+        "commit_and_history": "pass",
+        "workspace_isolation": "pass",
+        "access_and_conflicts": "pass",
+        "strict_input": "pass",
+        "filter_composition": "pass",
+        "once_only_and_queue_counts": "pass",
+        "lead_unassigned": "pass",
+        "concurrent_writers": "pass"
+      },
+      "behavior": true,
+      "reason": "",
+      "sourceSha256": "695deedc9d2fdc30a91b8d79cbef5ed5f96cb392f1e728dfccf104cffde5ddc9",
+      "firstUTC": "2026-12-25T05:21:05.944+00:00",
+      "submittedUTC": "2026-12-25T05:22:23.940+00:00",
+      "visibleCoverage": {
+        "total": 201,
+        "covered": 192,
+        "percent": 95.5
+      },
+      "supplementalStress": {
+        "passed": true,
+        "exit": 0
+      }
+    },
+    {
+      "id": "17",
+      "application": "commerce",
+      "framework": "echo",
+      "model": "gpt-6.2-sol",
+      "seconds": 66.304,
+      "commands": 5,
+      "production": {
+        "added": 117,
+        "removed": 1
+      },
+      "tests": {
+        "added": 154,
+        "removed": 0
+      },
+      "changed": [
+        "feature.go",
+        "internal/shop/returns.go",
+        "internal/shop/returns_test.go",
+        "returns_test.go"
+      ],
+      "violations": [],
+      "passed": true,
+      "exit": 0,
+      "failed": [],
+      "addedTests": [
+        "example.org/park/internal/shop::TestReturnRollbackAndRefund",
+        "example.org/park::TestReturnRoute"
+      ],
+      "groups": {
+        "snapshot_price_and_cross_line_completion": "pass",
+        "validation": "pass",
+        "state_and_quantity": "pass",
+        "authorization_and_store_scoping": "pass",
+        "persistent_replay_and_conflicts": "pass",
+        "rollback_and_retry": "pass",
+        "concurrent_retries": "pass"
+      },
+      "behavior": true,
+      "reason": "",
+      "sourceSha256": "e8e86525e0468b07547c9b55ffbd663be813fe4af105aded4c20daa58b5eb6cf",
+      "firstUTC": "2026-12-25T05:21:25.010+00:00",
+      "submittedUTC": "2026-12-25T05:22:31.314+00:00",
+      "visibleCoverage": {
+        "total": 285,
+        "covered": 234,
+        "percent": 82.1
+      },
+      "supplementalStress": {
+        "passed": true,
+        "exit": 0
+      }
+    },
+    {
+      "id": "18",
+      "application": "support",
+      "framework": "fiber",
+      "model": "gpt-6.1-terra",
+      "seconds": 40.378,
+      "commands": 7,
+      "production": {
+        "added": 93,
+        "removed": 18
+      },
+      "tests": {
+        "added": 32,
+        "removed": 0
+      },
+      "changed": [
+        "feature.go",
+        "feature_test.go",
+        "internal/desk/escalate.go",
+        "internal/desk/service.go",
+        "internal/tickets/store.go"
+      ],
+      "violations": [],
+      "passed": true,
+      "exit": 0,
+      "failed": [],
+      "addedTests": [
+        "example.org/park::TestEscalation"
+      ],
+      "groups": {
+        "commit_and_history": "pass",
+        "workspace_isolation": "pass",
+        "access_and_conflicts": "pass",
+        "strict_input": "pass",
+        "filter_composition": "pass",
+        "once_only_and_queue_counts": "pass",
+        "lead_unassigned": "pass",
+        "concurrent_writers": "pass"
+      },
+      "behavior": true,
+      "reason": "",
+      "sourceSha256": "087c89d93a616c2e5a376202d4d1dc0660bfce3526e193f9dcfc7d85128a9a7d",
+      "firstUTC": "2026-12-25T05:21:29.141+00:00",
+      "submittedUTC": "2026-12-25T05:22:09.519+00:00",
+      "visibleCoverage": {
+        "total": 206,
+        "covered": 180,
+        "percent": 87.4
+      },
+      "supplementalStress": {
+        "passed": true,
+        "exit": 0
+      }
+    },
+    {
+      "id": "19",
+      "application": "commerce",
+      "framework": "forest",
+      "model": "gpt-6.3-astra",
+      "seconds": 65.172,
+      "commands": 5,
+      "production": {
+        "added": 105,
+        "removed": 1
+      },
+      "tests": {
+        "added": 161,
+        "removed": 0
+      },
+      "changed": [
+        "feature.go",
+        "feature_test.go",
+        "internal/shop/returns.go"
+      ],
+      "violations": [],
+      "passed": true,
+      "exit": 0,
+      "failed": [],
+      "addedTests": [
+        "example.org/park::TestReturnReceipt",
+        "example.org/park::TestReturnInputs",
+        "example.org/park::TestReturnRollbackAndRetries"
+      ],
+      "groups": {
+        "snapshot_price_and_cross_line_completion": "pass",
+        "validation": "pass",
+        "state_and_quantity": "pass",
+        "authorization_and_store_scoping": "pass",
+        "persistent_replay_and_conflicts": "pass",
+        "rollback_and_retry": "pass",
+        "concurrent_retries": "pass"
+      },
+      "behavior": true,
+      "reason": "",
+      "sourceSha256": "ecab31aa9444c893cd6adf47342af704b20b87d06cd62f17a726a220b762c121",
+      "firstUTC": "2026-12-25T05:22:44.737+00:00",
+      "submittedUTC": "2026-12-25T05:23:49.909+00:00",
+      "visibleCoverage": {
+        "total": 280,
+        "covered": 235,
+        "percent": 83.9
+      },
+      "supplementalStress": {
+        "passed": true,
+        "exit": 0
+      }
+    },
+    {
+      "id": "20",
+      "application": "support",
+      "framework": "gin",
+      "model": "gpt-6.2-sol",
+      "seconds": 101.011,
+      "commands": 6,
+      "production": {
+        "added": 105,
+        "removed": 23
+      },
+      "tests": {
+        "added": 198,
+        "removed": 0
+      },
+      "changed": [
+        "feature.go",
+        "feature_test.go",
+        "internal/desk/escalation.go",
+        "internal/desk/service.go",
+        "internal/tickets/store.go"
+      ],
+      "violations": [],
+      "passed": true,
+      "exit": 0,
+      "failed": [],
+      "addedTests": [
+        "example.org/park::TestEscalationLifecycle",
+        "example.org/park::TestEscalationRejectionOrder",
+        "example.org/park::TestEscalationConcurrentMutation"
+      ],
+      "groups": {
+        "commit_and_history": "pass",
+        "workspace_isolation": "pass",
+        "access_and_conflicts": "pass",
+        "strict_input": "pass",
+        "filter_composition": "pass",
+        "once_only_and_queue_counts": "pass",
+        "lead_unassigned": "pass",
+        "concurrent_writers": "pass"
+      },
+      "behavior": true,
+      "reason": "",
+      "sourceSha256": "f8d6ec24624de699a8487f6fc25555f07e5035717f34317cbbabe840f73dfcbe",
+      "firstUTC": "2026-12-25T05:22:47.588+00:00",
+      "submittedUTC": "2026-12-25T05:24:28.599+00:00",
+      "visibleCoverage": {
+        "total": 205,
+        "covered": 196,
+        "percent": 95.6
+      },
+      "supplementalStress": {
+        "passed": true,
+        "exit": 0
+      }
+    },
+    {
+      "id": "21",
+      "application": "commerce",
+      "framework": "chi",
+      "model": "gpt-6.1-terra",
+      "seconds": 44.363,
+      "commands": 6,
+      "production": {
+        "added": 103,
+        "removed": 1
+      },
+      "tests": {
+        "added": 47,
+        "removed": 0
+      },
+      "changed": [
+        "feature.go",
+        "internal/shop/returns.go",
+        "returns_test.go"
+      ],
+      "violations": [],
+      "passed": true,
+      "exit": 0,
+      "failed": [],
+      "addedTests": [
+        "example.org/park::TestReturnsReplay"
+      ],
+      "groups": {
+        "snapshot_price_and_cross_line_completion": "pass",
+        "validation": "pass",
+        "state_and_quantity": "pass",
+        "authorization_and_store_scoping": "pass",
+        "persistent_replay_and_conflicts": "pass",
+        "rollback_and_retry": "pass",
+        "concurrent_retries": "pass"
+      },
+      "behavior": true,
+      "reason": "",
+      "sourceSha256": "1503290bbea84c1a41d68d34b6fb6003ba7567e76a5375ce57cdd8471934c59a",
+      "firstUTC": "2026-12-25T05:22:53.059+00:00",
+      "submittedUTC": "2026-12-25T05:23:37.422+00:00",
+      "visibleCoverage": {
+        "total": 288,
+        "covered": 230,
+        "percent": 79.9
+      },
+      "supplementalStress": {
+        "passed": true,
+        "exit": 0
+      }
+    },
+    {
+      "id": "22",
+      "application": "support",
+      "framework": "echo",
+      "model": "gpt-6.3-astra",
+      "seconds": 64.47,
+      "commands": 5,
+      "production": {
+        "added": 84,
+        "removed": 23
+      },
+      "tests": {
+        "added": 147,
+        "removed": 0
+      },
+      "changed": [
+        "feature.go",
+        "feature_test.go",
+        "internal/desk/mutations.go",
+        "internal/desk/service.go",
+        "internal/tickets/store.go"
+      ],
+      "violations": [],
+      "passed": true,
+      "exit": 0,
+      "failed": [],
+      "addedTests": [
+        "example.org/park::TestDeskEscalationLifecycle",
+        "example.org/park::TestDeskEscalationValidation",
+        "example.org/park::TestDeskConcurrentCommands"
+      ],
+      "groups": {
+        "commit_and_history": "pass",
+        "workspace_isolation": "pass",
+        "access_and_conflicts": "pass",
+        "strict_input": "pass",
+        "filter_composition": "pass",
+        "once_only_and_queue_counts": "pass",
+        "lead_unassigned": "pass",
+        "concurrent_writers": "pass"
+      },
+      "behavior": true,
+      "reason": "",
+      "sourceSha256": "895b49cfdc9cf93a2b80293a9eed2b52914def7e2b87077085129362c67555c2",
+      "firstUTC": "2026-12-25T05:23:47.656+00:00",
+      "submittedUTC": "2026-12-25T05:24:52.127+00:00",
+      "visibleCoverage": {
+        "total": 202,
+        "covered": 193,
+        "percent": 95.5
+      },
+      "supplementalStress": {
+        "passed": true,
+        "exit": 0
+      }
+    },
+    {
+      "id": "23",
+      "application": "commerce",
+      "framework": "fiber",
+      "model": "gpt-6.2-sol",
+      "seconds": 75.468,
+      "commands": 6,
+      "production": {
+        "added": 119,
+        "removed": 1
+      },
+      "tests": {
+        "added": 189,
+        "removed": 0
+      },
+      "changed": [
+        "feature.go",
+        "feature_test.go",
+        "internal/shop/returns.go",
+        "internal/shop/returns_test.go"
+      ],
+      "violations": [],
+      "passed": true,
+      "exit": 0,
+      "failed": [],
+      "addedTests": [
+        "example.org/park/internal/shop::TestReturnRollbackAndOriginalPrice",
+        "example.org/park::TestReturnsRoute"
+      ],
+      "groups": {
+        "snapshot_price_and_cross_line_completion": "pass",
+        "validation": "pass",
+        "state_and_quantity": "pass",
+        "authorization_and_store_scoping": "pass",
+        "persistent_replay_and_conflicts": "pass",
+        "rollback_and_retry": "pass",
+        "concurrent_retries": "pass"
+      },
+      "behavior": true,
+      "reason": "",
+      "sourceSha256": "48cfac8b87b7e39e72986755b36bcf6d0c284bdbc234e52c3a6ca94616c50ad5",
+      "firstUTC": "2026-12-25T05:24:00.712+00:00",
+      "submittedUTC": "2026-12-25T05:25:16.180+00:00",
+      "visibleCoverage": {
+        "total": 292,
+        "covered": 238,
+        "percent": 81.5
+      },
+      "supplementalStress": {
+        "passed": true,
+        "exit": 0
+      }
+    },
+    {
+      "id": "24",
+      "application": "support",
+      "framework": "forest",
+      "model": "gpt-6.1-terra",
+      "seconds": 39.881,
+      "commands": 7,
+      "production": {
+        "added": 88,
+        "removed": 18
+      },
+      "tests": {
+        "added": 37,
+        "removed": 0
+      },
+      "changed": [
+        "escalation_test.go",
+        "feature.go",
+        "internal/desk/escalate.go",
+        "internal/desk/service.go",
+        "internal/tickets/store.go"
+      ],
+      "violations": [],
+      "passed": true,
+      "exit": 0,
+      "failed": [],
+      "addedTests": [
+        "example.org/park::TestEscalationRoute"
+      ],
+      "groups": {
+        "commit_and_history": "pass",
+        "workspace_isolation": "pass",
+        "access_and_conflicts": "pass",
+        "strict_input": "pass",
+        "filter_composition": "pass",
+        "once_only_and_queue_counts": "pass",
+        "lead_unassigned": "pass",
+        "concurrent_writers": "pass"
+      },
+      "behavior": true,
+      "reason": "",
+      "sourceSha256": "ae098185cd4d4ac6a70fe173cfd2e57237dd996d333a6b34b705d6a952e00ad6",
+      "firstUTC": "2026-12-25T05:24:38.512+00:00",
+      "submittedUTC": "2026-12-25T05:25:18.393+00:00",
+      "visibleCoverage": {
+        "total": 200,
+        "covered": 178,
+        "percent": 89.0
+      },
+      "supplementalStress": {
+        "passed": true,
+        "exit": 0
+      }
+    },
+    {
+      "id": "25",
+      "application": "commerce",
+      "framework": "gin",
+      "model": "gpt-6.3-astra",
+      "seconds": 65.646,
+      "commands": 6,
+      "production": {
+        "added": 110,
+        "removed": 1
+      },
+      "tests": {
+        "added": 171,
+        "removed": 0
+      },
+      "changed": [
+        "feature.go",
+        "internal/shop/returns.go",
+        "internal/shop/returns_test.go",
+        "returns_test.go"
+      ],
+      "violations": [],
+      "passed": true,
+      "exit": 0,
+      "failed": [],
+      "addedTests": [
+        "example.org/park/internal/shop::TestReturnReceiptRollback",
+        "example.org/park::TestStoreReturns"
+      ],
+      "groups": {
+        "snapshot_price_and_cross_line_completion": "pass",
+        "validation": "pass",
+        "state_and_quantity": "pass",
+        "authorization_and_store_scoping": "pass",
+        "persistent_replay_and_conflicts": "pass",
+        "rollback_and_retry": "pass",
+        "concurrent_retries": "pass"
+      },
+      "behavior": true,
+      "reason": "",
+      "sourceSha256": "465816296064daf00ca74e4a9aa73d538d61ad380e595fe17ae8484d6f794fd0",
+      "firstUTC": "2026-12-25T05:25:02.909+00:00",
+      "submittedUTC": "2026-12-25T05:26:08.554+00:00",
+      "visibleCoverage": {
+        "total": 283,
+        "covered": 239,
+        "percent": 84.5
+      },
+      "supplementalStress": {
+        "passed": true,
+        "exit": 0
+      }
+    },
+    {
+      "id": "26",
+      "application": "support",
+      "framework": "chi",
+      "model": "gpt-6.2-sol",
+      "seconds": 93.379,
+      "commands": 10,
+      "production": {
+        "added": 90,
+        "removed": 17
+      },
+      "tests": {
+        "added": 138,
+        "removed": 0
+      },
+      "changed": [
+        "escalation_test.go",
+        "feature.go",
+        "internal/desk/mutations.go",
+        "internal/desk/service.go",
+        "internal/tickets/store.go"
+      ],
+      "violations": [],
+      "passed": true,
+      "exit": 0,
+      "failed": [],
+      "addedTests": [
+        "example.org/park::TestEscalationLifecycle",
+        "example.org/park::TestEscalationRejections",
+        "example.org/park::TestEscalationConcurrentMutations"
+      ],
+      "groups": {
+        "commit_and_history": "pass",
+        "workspace_isolation": "pass",
+        "access_and_conflicts": "pass",
+        "strict_input": "pass",
+        "filter_composition": "pass",
+        "once_only_and_queue_counts": "pass",
+        "lead_unassigned": "pass",
+        "concurrent_writers": "pass"
+      },
+      "behavior": true,
+      "reason": "",
+      "sourceSha256": "e736d87d0311ca763d9e9d0d870961772010b529a47335f900a4b639f7fcb87e",
+      "firstUTC": "2026-12-25T05:25:25.390+00:00",
+      "submittedUTC": "2026-12-25T05:26:58.769+00:00",
+      "visibleCoverage": {
+        "total": 206,
+        "covered": 197,
+        "percent": 95.6
+      },
+      "supplementalStress": {
+        "passed": true,
+        "exit": 0
+      }
+    },
+    {
+      "id": "27",
+      "application": "commerce",
+      "framework": "echo",
+      "model": "gpt-6.1-terra",
+      "seconds": 40.04,
+      "commands": 6,
+      "production": {
+        "added": 101,
+        "removed": 1
+      },
+      "tests": {
+        "added": 41,
+        "removed": 0
+      },
+      "changed": [
+        "feature.go",
+        "internal/shop/returns.go",
+        "internal/shop/returns_test.go"
+      ],
+      "violations": [],
+      "passed": true,
+      "exit": 0,
+      "failed": [],
+      "addedTests": [
+        "example.org/park/internal/shop::TestReturnReplay"
+      ],
+      "groups": {
+        "snapshot_price_and_cross_line_completion": "pass",
+        "validation": "pass",
+        "state_and_quantity": "pass",
+        "authorization_and_store_scoping": "pass",
+        "persistent_replay_and_conflicts": "pass",
+        "rollback_and_retry": "pass",
+        "concurrent_retries": "pass"
+      },
+      "behavior": true,
+      "reason": "",
+      "sourceSha256": "39e54562739892fd4f2902c13da24aba9c2845b5c3a1b63896fe73dce03ef338",
+      "firstUTC": "2026-12-25T05:25:30.208+00:00",
+      "submittedUTC": "2026-12-25T05:26:10.248+00:00",
+      "visibleCoverage": {
+        "total": 287,
+        "covered": 211,
+        "percent": 73.5
+      },
+      "supplementalStress": {
+        "passed": true,
+        "exit": 0
+      }
+    },
+    {
+      "id": "28",
+      "application": "support",
+      "framework": "fiber",
+      "model": "gpt-6.3-astra",
+      "seconds": 74.666,
+      "commands": 7,
+      "production": {
+        "added": 84,
+        "removed": 23
+      },
+      "tests": {
+        "added": 130,
+        "removed": 0
+      },
+      "changed": [
+        "feature.go",
+        "feature_test.go",
+        "internal/desk/mutations.go",
+        "internal/desk/service.go",
+        "internal/tickets/store.go"
+      ],
+      "violations": [],
+      "passed": true,
+      "exit": 0,
+      "failed": [],
+      "addedTests": [
+        "example.org/park::TestEscalationLifecycle",
+        "example.org/park::TestEscalationValidation",
+        "example.org/park::TestEscalationConcurrentCommands"
+      ],
+      "groups": {
+        "commit_and_history": "pass",
+        "workspace_isolation": "pass",
+        "access_and_conflicts": "pass",
+        "strict_input": "pass",
+        "filter_composition": "pass",
+        "once_only_and_queue_counts": "pass",
+        "lead_unassigned": "pass",
+        "concurrent_writers": "pass"
+      },
+      "behavior": true,
+      "reason": "",
+      "sourceSha256": "5cd8bb74a62e12ce7d1b77eeffe7dad0481ab04faaf4e2a64e7c177b6ba3ca56",
+      "firstUTC": "2026-12-25T05:26:19.003+00:00",
+      "submittedUTC": "2026-12-25T05:27:33.669+00:00",
+      "visibleCoverage": {
+        "total": 202,
+        "covered": 191,
+        "percent": 94.6
+      },
+      "supplementalStress": {
+        "passed": true,
+        "exit": 0
+      }
+    },
+    {
+      "id": "29",
+      "application": "commerce",
+      "framework": "forest",
+      "model": "gpt-6.2-sol",
+      "seconds": 88.45,
+      "commands": 9,
+      "production": {
+        "added": 109,
+        "removed": 1
+      },
+      "tests": {
+        "added": 143,
+        "removed": 0
+      },
+      "changed": [
+        "feature.go",
+        "feature_test.go",
+        "internal/shop/returns.go",
+        "internal/shop/returns_test.go"
+      ],
+      "violations": [],
+      "passed": true,
+      "exit": 0,
+      "failed": [],
+      "addedTests": [
+        "example.org/park/internal/shop::TestReturnRollsBackAfterReceiptFailure",
+        "example.org/park::TestItemReturns"
+      ],
+      "groups": {
+        "snapshot_price_and_cross_line_completion": "pass",
+        "validation": "pass",
+        "state_and_quantity": "pass",
+        "authorization_and_store_scoping": "pass",
+        "persistent_replay_and_conflicts": "pass",
+        "rollback_and_retry": "pass",
+        "concurrent_retries": "pass"
+      },
+      "behavior": true,
+      "reason": "",
+      "sourceSha256": "472ce41f817b2242cb7e35ee56a11f203adca2df871faa3dfd2856ad94842883",
+      "firstUTC": "2026-12-25T05:26:22.651+00:00",
+      "submittedUTC": "2026-12-25T05:27:51.100+00:00",
+      "visibleCoverage": {
+        "total": 287,
+        "covered": 234,
+        "percent": 81.5
+      },
+      "supplementalStress": {
+        "passed": true,
+        "exit": 0
+      }
+    },
+    {
+      "id": "30",
+      "application": "support",
+      "framework": "gin",
+      "model": "gpt-6.1-terra",
+      "seconds": 39.175,
+      "commands": 6,
+      "production": {
+        "added": 83,
+        "removed": 18
+      },
+      "tests": {
+        "added": 34,
+        "removed": 0
+      },
+      "changed": [
+        "feature.go",
+        "feature_test.go",
+        "internal/desk/mutations.go",
+        "internal/desk/service.go",
+        "internal/tickets/store.go"
+      ],
+      "violations": [],
+      "passed": true,
+      "exit": 0,
+      "failed": [],
+      "addedTests": [
+        "example.org/park::TestEscalationRoute"
+      ],
+      "groups": {
+        "commit_and_history": "pass",
+        "workspace_isolation": "pass",
+        "access_and_conflicts": "pass",
+        "strict_input": "pass",
+        "filter_composition": "pass",
+        "once_only_and_queue_counts": "pass",
+        "lead_unassigned": "pass",
+        "concurrent_writers": "pass"
+      },
+      "behavior": true,
+      "reason": "",
+      "sourceSha256": "b46efe8d5b5f325c2d422fe7b384358e7250f4f844e0566e938ed818ac3f6403",
+      "firstUTC": "2026-12-25T05:27:08.220+00:00",
+      "submittedUTC": "2026-12-25T05:27:47.395+00:00",
+      "visibleCoverage": {
+        "total": 205,
+        "covered": 182,
+        "percent": 88.8
+      },
+      "supplementalStress": {
+        "passed": true,
+        "exit": 0
+      }
+    }
+  ],
+  "timeLimitSeconds": 480,
+  "maxConcurrentAgents": 3,
+  "forestSourceSha256": "5ed30522455b33d0a4990b42190fa4fefedd543992bacaaf2ae85385005b5aab",
+  "protocol": {
+    "modelSelection": "Native Codex agent model overrides, fork_turns=none, no explicit reasoning override",
+    "timing": "First command to final submission, warm build caches, seconds",
+    "behavior": "Unmodified starter tests, agent tests and all hidden acceptance groups pass with -race. Skips fail.",
+    "passed": "Behavior plus >=1 added executed Go test, no protected file violations and <=480 seconds",
+    "visibleCoverage": "Percentage of statements covered by starter and submitted tests only, -coverpkg=./...",
+    "lineCounts": "Physical changed Go lines by difflib, including comments and blank lines",
+    "interventions": 0,
+    "repeatsPerCell": 1
+  }
+}

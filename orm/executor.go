@@ -80,6 +80,7 @@ type Engine struct {
 	exec               Executor
 	replicas           []Executor
 	replicaSeq         atomic.Uint64
+	migrationGate      chan struct{}
 	cacheStore         cache.Store
 	dialect            Dialect
 	logger             *slog.Logger
@@ -123,6 +124,7 @@ func New(exec Executor, dialect Dialect, opts ...EngineOption) *Engine {
 	}
 	e := &Engine{
 		exec:               exec,
+		migrationGate:      make(chan struct{}, 1),
 		dialect:            dialect,
 		logger:             slog.Default(),
 		slowQueryThreshold: 200 * time.Millisecond,
@@ -278,7 +280,11 @@ func (e *Engine) querySQL(ctx context.Context, table, op, query string, args ...
 	start := time.Now()
 	err := e.runMiddleware(ctx, QueryEvent{Table: table, Operation: op, SQL: query, Args: args}, func(c context.Context) error {
 		var qErr error
-		rows, qErr = e.readExecutor(c).Query(c, query, args...)
+		target := e.activeExecutor(c)
+		if op != "migrate_status" {
+			target = e.readExecutor(c)
+		}
+		rows, qErr = target.Query(c, query, args...)
 		return qErr
 	})
 	e.observeQuery(table, op, query, time.Since(start), err)
@@ -431,8 +437,17 @@ func (r *pgxRowsAdapter) Close() error           { r.rows.Close(); return nil }
 
 /* ───────────────────────── database/sql Adapter ───────────────────────── */
 
+// Both *sql.DB and *sql.Conn implement this contract. Session locks must
+// stay on the same connection for the full migration, including transactions.
+type sqlDatabase interface {
+	ExecContext(context.Context, string, ...any) (sql.Result, error)
+	QueryContext(context.Context, string, ...any) (*sql.Rows, error)
+	QueryRowContext(context.Context, string, ...any) *sql.Row
+	BeginTx(context.Context, *sql.TxOptions) (*sql.Tx, error)
+	Close() error
+}
 type sqlDBExecutor struct {
-	db *sql.DB
+	db sqlDatabase
 }
 
 func (s *sqlDBExecutor) Exec(ctx context.Context, query string, args ...any) (ExecResult, error) {
@@ -508,8 +523,8 @@ func (r *sqlRowAdapter) Scan(dest ...any) error {
 
 type sqlRowsAdapter struct{ rows *sql.Rows }
 
-func (r *sqlRowsAdapter) Next() bool               { return r.rows.Next() }
+func (r *sqlRowsAdapter) Next() bool                 { return r.rows.Next() }
 func (r *sqlRowsAdapter) Columns() ([]string, error) { return r.rows.Columns() }
-func (r *sqlRowsAdapter) Scan(dest ...any) error   { return r.rows.Scan(dest...) }
-func (r *sqlRowsAdapter) Err() error               { return r.rows.Err() }
-func (r *sqlRowsAdapter) Close() error             { return r.rows.Close() }
+func (r *sqlRowsAdapter) Scan(dest ...any) error     { return r.rows.Scan(dest...) }
+func (r *sqlRowsAdapter) Err() error                 { return r.rows.Err() }
+func (r *sqlRowsAdapter) Close() error               { return r.rows.Close() }

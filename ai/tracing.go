@@ -93,7 +93,7 @@ func endModelSpan(span *trace.Span, resp *core.ModelResponse, err error) {
 		return
 	}
 	if resp != nil {
-		span.SetUsage(resp.Usage.InputTokens, resp.Usage.OutputTokens, resp.Usage.TotalTokens)
+		span.SetModelUsage(resp.Usage)
 		attrs := map[string]any{"finish_reason": resp.FinishReason}
 		if resp.Provider != "" {
 			attrs[trace.AttrProvider] = resp.Provider
@@ -136,9 +136,7 @@ func endEmbedSpan(span *trace.Span, usage core.Usage, model, provider string, er
 	if span == nil {
 		return
 	}
-	if usage.TotalTokens > 0 || usage.InputTokens > 0 {
-		span.SetUsage(usage.InputTokens, usage.OutputTokens, usage.TotalTokens)
-	}
+	span.SetModelUsage(usage)
 	if model != "" {
 		span.SetAttr(trace.AttrModel, model)
 	}

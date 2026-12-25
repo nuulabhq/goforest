@@ -1,0 +1,28 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>PROJECT_TITLE · Forest</title>
+  <link rel="stylesheet" href="/site.css">
+  {{if .Interactive}}<script defer src="/app.js"></script>{{end}}
+</head>
+<body>
+  <main>
+    <header><b>Forest<span>ϟ</span></b><span>PROJECT_NAME</span></header>
+    <section>
+      <p class="kicker">Your first route</p>
+      <h1>Meet Timber.</h1>
+      <p>Send a greeting to your new Forest application.</p>
+      <div id="greeting">
+        <form action="/" method="get">
+          <label for="name">Your name</label>
+          <div><input required minlength="2" maxlength="60" id="name" name="name" value="{{.Name}}" placeholder="Ranger"><button>Say hello</button></div>
+        </form>
+        <output aria-live="polite">{{if .Name}}Timber, {{.Name}}! Welcome to Forest.{{end}}</output>
+      </div>
+    </section>
+    <footer><a href="/docs">Explore the API ↗</a><a href="/health">Service health ↗</a></footer>
+  </main>
+</body>
+</html>

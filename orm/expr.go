@@ -55,10 +55,10 @@ func (c Col[T]) quoted(d Dialect) string {
 }
 
 // Asc returns an ascending OrderExpr for this column.
-func (c Col[T]) Asc() OrderExpr { return OrderExpr{Column: c.name, Dir: Asc} }
+func (c Col[T]) Asc() OrderExpr { return OrderExpr{Table: c.table, Column: c.name, Dir: Asc} }
 
 // Desc returns a descending OrderExpr for this column.
-func (c Col[T]) Desc() OrderExpr { return OrderExpr{Column: c.name, Dir: Desc} }
+func (c Col[T]) Desc() OrderExpr { return OrderExpr{Table: c.table, Column: c.name, Dir: Desc} }
 
 // Eq matches `col = val`.
 func (c Col[T]) Eq(val T) Expr { return binExpr{col: c.table, name: c.name, op: "=", val: val} }

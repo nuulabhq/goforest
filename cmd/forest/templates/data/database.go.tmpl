@@ -1,0 +1,132 @@
+package main
+
+import (
+	"context"
+	"database/sql"
+	"fmt"
+	"os"
+	"time"
+
+	{{if eq .Database "sqlite" -}}
+	_ "modernc.org/sqlite"
+	{{- else if eq .Database "postgres" -}}
+	_ "github.com/jackc/pgx/v5/stdlib"
+	{{- else -}}
+	"github.com/go-sql-driver/mysql"
+	{{- end}}
+
+	"github.com/nuulabhq/goforest"
+	{{- if not .SQL}}
+	"github.com/nuulabhq/goforest/orm"
+	{{- end}}
+)
+
+func openDatabase(ctx context.Context) (*{{if .SQL}}sql.DB{{else}}orm.Engine{{end}}, func(), error) {
+	dsn := os.Getenv("DATABASE_URL")
+	{{- if eq .Database "sqlite"}}
+	if dsn == "" {
+		dsn = "file:forest.db?_pragma=foreign_keys(1)&_pragma=busy_timeout(5000)"
+	}
+	pool, err := sql.Open("sqlite", dsn)
+	if err != nil {
+		return nil, nil, err
+	}
+	pool.SetMaxOpenConns(1)
+	{{- else if eq .Database "postgres"}}
+	if dsn == "" {
+		return nil, nil, fmt.Errorf("set DATABASE_URL to a PostgreSQL connection string")
+	}
+	pool, err := sql.Open("pgx", dsn)
+	if err != nil {
+		return nil, nil, err
+	}
+	{{- else}}
+	cfg, err := mysql.ParseDSN(dsn)
+	if err != nil || cfg.DBName == "" {
+		return nil, nil, fmt.Errorf("set DATABASE_URL to a MySQL DSN such as user:pass@tcp(localhost:3306)/dbname")
+	}
+	// Migration timestamps scan into time.Time, even when the DSN omits parseTime.
+	cfg.ParseTime = true
+	connector, err := mysql.NewConnector(cfg)
+	if err != nil {
+		return nil, nil, err
+	}
+	pool := sql.OpenDB(connector)
+	{{- end}}
+
+	ctx, cancel := context.WithTimeout(ctx, 10*time.Second)
+	defer cancel()
+	closeDB := func() { _ = pool.Close() }
+	if err := pool.PingContext(ctx); err != nil {
+		closeDB()
+		return nil, nil, fmt.Errorf("connect to {{.Database}}: %w", err)
+	}
+	return {{if .SQL}}pool{{else}}orm.NewSQL(pool, orm.{{.Dialect}}{}){{end}}, closeDB, nil
+}
+
+type Trail struct {
+	ID   int64  `orm:"primaryKey" json:"id"`
+	Name string `json:"name"`
+}
+
+type TrailQuery struct {
+	Page    int `query:"page" default:"1" validate:"required,min=1,max=1000000"`
+	PerPage int `query:"per_page" default:"20" validate:"required,min=1,max=100"`
+}
+
+func mountDatabase(app *forest.App, db *{{if .SQL}}sql.DB{{else}}orm.Engine{{end}}) {
+	app.Container().Register(forest.Value(db){{if not .SQL}}, orm.ForFeature[Trail](){{end}})
+	forest.WithHealthChecks(forest.HealthCheck("database", func(ctx context.Context) error {
+		ctx, cancel := context.WithTimeout(ctx, 2*time.Second)
+		defer cancel()
+		if err := db.{{if .SQL}}PingContext{{else}}Ping{{end}}(ctx); err != nil {
+			return fmt.Errorf("database unavailable")
+		}
+		return nil
+	}))(app)
+	{{- if .SQL}}
+	app.Router().GET("/trails", forest.Handle(func(c *forest.Ctx, query TrailQuery) (*TrailPage, error) {
+		return listTrails(c.Context(), db, query)
+	})).Summary("List trails by page")
+	{{- else}}
+	app.Router().GET("/trails", forest.Handle(func(c *forest.Ctx, query TrailQuery) (*orm.Page[Trail], error) {
+		return orm.Query[Trail](db).OrderBy("id", orm.Asc).Paginate(c.Context(), query.Page, query.PerPage)
+	})).Summary("List trails by page")
+	{{- end}}
+}
+{{if .SQL}}
+type TrailPage struct {
+	Items []Trail `json:"items"`
+	Page int `json:"page"`
+	PerPage int `json:"per_page"`
+	Total int64 `json:"total"`
+	TotalPages int64 `json:"total_pages"`
+	HasNext bool `json:"has_next"`
+	HasPrev bool `json:"has_prev"`
+}
+
+func listTrails(ctx context.Context, db *sql.DB, q TrailQuery) (*TrailPage, error) {
+	page := &TrailPage{Items: []Trail{}, Page: q.Page, PerPage: q.PerPage}
+	if err := db.QueryRowContext(ctx, "SELECT COUNT(*) FROM trails").Scan(&page.Total); err != nil {
+		return nil, err
+	}
+	page.TotalPages = (page.Total + int64(q.PerPage) - 1) / int64(q.PerPage)
+	page.HasNext = int64(q.Page) < page.TotalPages
+	page.HasPrev = q.Page > 1
+
+	const query = "SELECT id, name FROM trails ORDER BY id LIMIT {{if eq .Database "postgres"}}$1 OFFSET $2{{else}}? OFFSET ?{{end}}"
+	rows, err := db.QueryContext(ctx, query, q.PerPage, (q.Page-1)*q.PerPage)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var trail Trail
+		if err := rows.Scan(&trail.ID, &trail.Name); err != nil {
+			return nil, err
+		}
+		page.Items = append(page.Items, trail)
+	}
+	return page, rows.Err()
+}
+{{end}}

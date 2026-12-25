@@ -3,6 +3,7 @@ package core
 import (
 	"context"
 	"encoding/json"
+	"math"
 )
 
 // ToolCall represents a native model-issued tool invocation.
@@ -70,6 +71,23 @@ type Usage struct {
 	InputTokens      int `json:"input_tokens"`
 	OutputTokens     int `json:"output_tokens"`
 	TotalTokens      int `json:"total_tokens"`
+}
+
+// AccountedTokens returns the provider total or the sum of its input and
+// output counts. Zero means no usable measurement. Cache and reasoning
+// counts may overlap these counts and are never added a second time.
+func (u Usage) AccountedTokens() int {
+	in, out, total := u.InputTokens, u.OutputTokens, u.TotalTokens
+	if in < 0 || out < 0 || total < 0 || in > math.MaxInt-out {
+		return 0
+	}
+	if total == 0 {
+		total = in + out
+	}
+	if total == 0 || total < in+out {
+		return 0
+	}
+	return total
 }
 
 // Add returns the element-wise sum of two Usage values.

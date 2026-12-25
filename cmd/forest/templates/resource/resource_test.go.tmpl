@@ -1,0 +1,79 @@
+package {{.Package}}
+
+import (
+	{{- if .Validation}}
+	"strings"
+	{{- end}}
+	"testing"
+
+	"github.com/nuulabhq/goforest"
+	foresttest "github.com/nuulabhq/goforest/testing"
+)
+
+func Test{{.Name}}Resource(t *testing.T) {
+	{{- if .Tenant}}
+	const path = "/tenants/north{{.Collection}}"
+	closed := forest.New([]*forest.Module{Module()})
+	defer closed.Close(t.Context())
+	foresttest.TestResource(t, closed, foresttest.ResourceCase{Method: "GET", Path: path, Status: 401})
+
+	// These credentials only exist in this test fixture.
+	module := WithTenant(func(c *forest.Ctx) (string, error) {
+		switch c.Header("Authorization") {
+		case "Bearer fixture-one":
+			return "north", nil
+		case "Bearer fixture-two":
+			return "south", nil
+		default:
+			return "", forest.Unauthorized("missing credentials")
+		}
+	})
+	headers := map[string]string{"Authorization": "Bearer fixture-one"}
+	{{- else}}
+	const path = "{{.Collection}}"
+	module := Module()
+	var headers map[string]string
+	{{- end}}
+	app := forest.New([]*forest.Module{module})
+	defer app.Close(t.Context())
+	foresttest.TestResource(t, app,
+		{{- if .Tenant}}
+		foresttest.ResourceCase{Method: "POST", Path: path, Body: "{", Status: 401},
+		{{- end}}
+		foresttest.ResourceCase{Method: "POST", Path: path, Headers: headers, Body: `{"id":1,"name":"Oak"}`, Status: 400},
+		{{- if .Validation}}
+		foresttest.ResourceCase{Method: "POST", Path: path, Headers: headers, Body: `{"name":" "}`, Status: 400},
+		{{- end}}
+		foresttest.ResourceCase{Method: "POST", Path: path, Headers: headers, Body: `{"name":"Oak"}`, Status: 201, Contains: `"id":1`},
+		foresttest.ResourceCase{Method: "GET", Path: path + "/1", Headers: headers, Status: 200, Contains: "Oak"},
+		foresttest.ResourceCase{Method: "GET", Path: path, Headers: headers, Status: 200, Contains: "Oak"},
+		{{- if .Pagination}}
+		foresttest.ResourceCase{Method: "GET", Path: path + "?per_page=101", Headers: headers, Status: 400},
+		foresttest.ResourceCase{Method: "GET", Path: path + "?page=2&per_page=1", Headers: headers, Status: 200, Contains: `"items":[]`},
+		{{- end}}
+		{{- if .Validation}}
+        foresttest.ResourceCase{Method: "PUT", Path: path + "/1", Headers: headers, Body: `{"name":"  ` + strings.Repeat("木", 120) + `  "}`, Status: 200, Contains: `"name":"`+strings.Repeat("木",120)+`"`},
+        foresttest.ResourceCase{Method: "PUT", Path: path + "/1", Headers: headers, Body: `{"name":"` + strings.Repeat("木", 121) + `"}`, Status: 400},
+        {{- end}}
+        foresttest.ResourceCase{Method: "PUT", Path: path + "/1", Headers: headers, Body: `{"name":"Ash"}`, Status: 200, Contains: "Ash"},
+	)
+	{{- if .Tenant}}
+	const other = "/tenants/south{{.Collection}}"
+	south := map[string]string{"Authorization": "Bearer fixture-two"}
+	foresttest.TestResource(t, app,
+		foresttest.ResourceCase{Method: "GET", Path: path + "/1", Headers: south, Status: 404},
+		foresttest.ResourceCase{Method: "GET", Path: other + "/1", Headers: south, Status: 404},
+		foresttest.ResourceCase{Method: "PUT", Path: path + "/1", Headers: south, Body: "{", Status: 404},
+		foresttest.ResourceCase{Method: "DELETE", Path: other + "/1", Headers: south, Status: 404},
+		foresttest.ResourceCase{Method: "POST", Path: other, Headers: south, Body: `{"name":"Elm"}`, Status: 201, Contains: `"id":1`},
+		foresttest.ResourceCase{Method: "GET", Path: path + "/1", Headers: headers, Status: 200, Contains: "Ash"},
+	)
+	{{- end}}
+	foresttest.TestResource(t, app,
+		foresttest.ResourceCase{Method: "DELETE", Path: path + "/1", Headers: headers, Status: 204},
+		foresttest.ResourceCase{Method: "GET", Path: path + "/1", Headers: headers, Status: 404},
+		{{- if .Tenant}}
+		foresttest.ResourceCase{Method: "GET", Path: other + "/1", Headers: south, Status: 200, Contains: "Elm"},
+		{{- end}}
+	)
+}

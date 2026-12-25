@@ -1,0 +1,134 @@
+package main
+
+import (
+	"database/sql"
+	"encoding/json"
+	"errors"
+	"testing"
+)
+
+func TestForestAcceptance(t *testing.T) {
+	ctx := t.Context()
+	db, err := sql.Open("sqlite", ":memory:")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	db.SetMaxOpenConns(1)
+	exec := func(query string) {
+		t.Helper()
+		if _, err := db.ExecContext(ctx, query); err != nil {
+			t.Fatal(err)
+		}
+	}
+	type queryer interface{ QueryRow(string, ...any) *sql.Row }
+	check := func(q queryer, query string, want int) {
+		t.Helper()
+		var n int
+		if err := q.QueryRow(query).Scan(&n); err != nil || n != want {
+			t.Fatalf("expected %d, got %d for %s (%v)", want, n, query, err)
+		}
+	}
+	exec(`PRAGMA foreign_keys=ON;
+CREATE TABLE notes(value INTEGER NOT NULL);
+INSERT INTO notes VALUES(27);
+CREATE TABLE trails (id INTEGER PRIMARY KEY, park TEXT NOT NULL, name TEXT NOT NULL, km INTEGER NOT NULL);
+INSERT INTO trails VALUES(93,'  Moon ','Cairn',4),(5,'Oak','Cairn',0),(81,'MOON','  Ridge ',13);
+PRAGMA user_version=1;`)
+	v1 := func() {
+		t.Helper()
+		check(db, "PRAGMA user_version", 1)
+		check(db, "SELECT count(*) FROM sqlite_master WHERE type='table' AND name NOT IN ('notes','trails') AND name NOT LIKE 'sqlite_%'", 0)
+		check(db, "SELECT count(*) FROM trails WHERE id=93 AND km=4 AND park='  Moon ' AND name='Cairn'", 1)
+		check(db, "SELECT count(*) FROM pragma_table_info('trails')", 4)
+		check(db, "SELECT value FROM notes", 27)
+	}
+	v2 := func(q queryer) {
+		t.Helper()
+		check(q, "PRAGMA user_version", 2)
+		check(q, "SELECT count(*) FROM parks", 2)
+		check(q, "SELECT count(*) FROM parks WHERE code IN ('moon','oak')", 2)
+		check(q, "SELECT count(*) FROM trails", 3)
+		check(q, "SELECT count(*) FROM pragma_table_info('trails') WHERE name IN ('park','km')", 0)
+		check(q, `SELECT count(*) FROM trails WHERE
+(id=93 AND park_code='moon' AND name='Cairn' AND metres=4000) OR
+(id=5 AND park_code='oak' AND name='Cairn' AND metres=0) OR
+(id=81 AND park_code='moon' AND name='  Ridge ' AND metres=13000)`, 3)
+		check(q, "SELECT value FROM notes", 27)
+	}
+	// Faults after the schema swap must leave the original table usable.
+	stop := errors.New("reject staged upgrade")
+	calls := 0
+	err = migrateTrails(ctx, db, func(tx *sql.Tx) error {
+		calls++
+		v2(tx)
+		return stop
+	})
+	if !errors.Is(err, stop) || calls != 1 {
+		t.Fatal("expected a single veto before commit", err)
+	}
+	v1()
+	check(db, "SELECT count(*) FROM trails", 3)
+	for _, bad := range []string{"' ', 'Ash', 1", "'Birch', 'Ash', -1", "' moon', 'Cairn', 8"} {
+		exec("INSERT INTO trails VALUES(105," + bad + ")")
+		if migrateTrails(ctx, db, nil) == nil {
+			t.Fatal("accepted invalid legacy data")
+		}
+		v1()
+		check(db, "SELECT count(*) FROM trails", 4)
+		exec("DELETE FROM trails WHERE id=105")
+	}
+	if err := migrateTrails(ctx, db, func(tx *sql.Tx) error { calls++; v2(tx); return nil }); err != nil || calls != 2 {
+		t.Fatal("retry must verify the staged data once and commit", err)
+	}
+	v2(db)
+	for _, invalid := range []string{
+		"INSERT INTO parks(code) VALUES('')",
+		"INSERT INTO parks(code) VALUES(NULL)",
+		"INSERT INTO parks(code) VALUES('moon')",
+		"INSERT INTO trails(id,park_code,name,metres) VALUES(12,'oak','Cairn',6)",
+		"INSERT INTO trails(id,park_code,name,metres) VALUES(12,'unknown','Creek',6)",
+		"INSERT INTO trails(id,park_code,name,metres) VALUES(12,'oak','Creek',-6)",
+		"INSERT INTO trails(id,park_code,name,metres) VALUES(12,NULL,'Creek',6)",
+		"INSERT INTO trails(id,park_code,name,metres) VALUES(12,'oak',NULL,6)",
+		"INSERT INTO trails(id,park_code,name,metres) VALUES(12,'oak','Creek',NULL)",
+		"INSERT INTO trails(id,park_code,name,metres) VALUES(5,'oak','Creek',6)",
+	} {
+		if _, err := db.ExecContext(ctx, invalid); err == nil {
+			t.Fatal("missing v2 constraint", invalid)
+		}
+	}
+	exec("UPDATE trails SET metres=811 WHERE id=81")
+	if err := migrateTrails(ctx, db, func(*sql.Tx) error { t.Fatal("replayed v2 hook"); return nil }); err != nil {
+		t.Fatal(err)
+	}
+	check(db, "SELECT metres FROM trails WHERE id=81", 811)
+	exec("PRAGMA user_version=7")
+	if migrateTrails(ctx, db, nil) == nil {
+		t.Fatal("accepted unknown schema")
+	}
+	check(db, "PRAGMA user_version", 7)
+	check(db, "SELECT metres FROM trails WHERE id=81", 811)
+
+	code, body, err := request("POST", "/v1/task", []byte(`{"trails":[{"id":44,"park":" Rain ","name":"Falls","km":7},{"id":3,"park":"RAIN","name":"Bridge","km":2}]}`), map[string]string{"Content-Type": "application/json"})
+	var response struct {
+		Version int
+		Trails  []struct {
+			ID     int
+			Park   string `json:"park_code"`
+			Name   string
+			Metres int
+		}
+	}
+	if err != nil || code != 200 || json.Unmarshal(body, &response) != nil || response.Version != 2 || len(response.Trails) != 2 {
+		t.Fatal("invalid migration response", code, err)
+	}
+	a, b := response.Trails[0], response.Trails[1]
+	if a.ID != 3 || a.Name != "Bridge" || a.Park != "rain" || a.Metres != 2000 || b.ID != 44 || b.Name != "Falls" || b.Park != "rain" || b.Metres != 7000 {
+		t.Fatal("incorrect migrated trails")
+	}
+	code, _, err = request("POST", "/v1/task", []byte(`{"trails":[{"id":1,"park":"Oak","name":"Pine","km":-4}]}`), map[string]string{"Content-Type": "application/json"})
+	if err != nil || code != 422 {
+		t.Fatal("expected rejection of invalid data", code, err)
+	}
+}
