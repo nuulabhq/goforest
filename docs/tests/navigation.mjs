@@ -1,7 +1,9 @@
 // Exercise routes that change state after hydration, including the WebGL map.
 import assert from 'node:assert/strict'
+import { readFileSync } from 'node:fs'
 import { chromium } from 'playwright'
 
+const stable = 'v' + JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8')).version
 const base = process.env.DOCS_URL || 'http://localhost:4500'
 const browser = await chromium.launch({ args: ['--enable-unsafe-swiftshader'] })
 const page = await browser.newPage({ baseURL: base, viewport: { width: 1440, height: 940 }, reducedMotion: 'reduce' })
@@ -160,24 +162,26 @@ try {
   await page.setViewportSize({ width: 1440, height: 940 })
   await page.locator('select[aria-label="Documentation version"]:visible').selectOption('v0.4.0')
   await page.waitForURL('**/versions/v0.4.0' + aiPath)
+  // Nuxt updates the URL before the previous chapter has finished unmounting.
+  await page.getByText(/Archived for v0\.4\.0/).waitFor()
   assert.equal(await chapters.count(), 0, 'Newest chapters must stay out of archived releases')
   const picker = page.locator('select[aria-label="Documentation version"]:visible')
-  await picker.selectOption('v0.5.0')
-  await page.waitForURL('**/versions/v0.5.0' + aiPath)
+  await picker.selectOption(stable)
+  await page.waitForURL('**/versions/' + stable + aiPath)
   await page.getByText(/is the stable release/).waitFor()
   const version = new URL(await page.locator('#guide-outline a[href^="/llms.txt"]').getAttribute('href'), base)
-  assert.equal(version.searchParams.get('version'), 'v0.5.0')
+  assert.equal(version.searchParams.get('version'), stable)
   const revision = version.searchParams.get('revision')
   assert.match(revision, /^[a-f0-9]{40}$/)
   await page.context().grantPermissions(['clipboard-read', 'clipboard-write'])
   await page.getByRole('button', { name: 'Copy Page Markdown' }).click()
   const markdown = await page.evaluate(() => navigator.clipboard.readText())
-  assert.ok(markdown.startsWith('<!-- Forest v0.5.0 · ' + revision))
-  assert.ok(markdown.includes('/versions/v0.5.0' + aiPath))
+  assert.ok(markdown.startsWith('<!-- Forest ' + stable + ' · ' + revision))
+  assert.ok(markdown.includes('/versions/' + stable + aiPath))
   await page.getByRole('button', { name: 'Search trails' }).click()
   await page.getByPlaceholder(/Find a guide/).fill('forest.New')
   await page.getByRole('button').filter({ hasText: 'forest.New' }).first().click()
-  await page.waitForURL('**/versions/v0.5.0/reference/forest#New')
+  await page.waitForURL('**/versions/' + stable + '/reference/forest#New')
   await page.locator('#New a[href*="/blob/' + revision + '/"]').filter({ hasText: 'View source' }).waitFor()
   await picker.selectOption('checkout')
   await page.waitForURL(url => url.pathname === '/reference/forest' && url.hash === '#New')
