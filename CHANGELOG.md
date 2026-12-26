@@ -2,6 +2,12 @@
 
 All notable changes to **Forest** (`github.com/nuulabhq/goforest`) are documented in this file.
 
+## [v0.6.1] — 2026-12-25
+
+- Windows x64 users can now build Forest applications and run the CLI. The disk health check queries the space available to the current Windows user, including disk quotas. The macOS and Linux checks continue to use the existing filesystem API.
+- Download the Windows executable, both macOS builds or both Linux builds. The release workflow runs the packaged Windows executable on a native runner and verifies a generated starter before publication.
+- Install the CLI with `go install github.com/nuulabhq/goforest/cmd/forest@v0.6.1`. For an existing application, run `go get github.com/nuulabhq/goforest@v0.6.1` in its module. Go 1.26.0 or later is required.
+
 ## [v0.6.0] — 2026-12-25
 
 Install the CLI with `go install github.com/nuulabhq/goforest/cmd/forest@v0.6.0`. Update an existing Go module with `go get github.com/nuulabhq/goforest@v0.6.0`. Both require Go 1.26.0 or later.

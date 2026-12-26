@@ -4,7 +4,7 @@ Build a small trail directory with SQLite and a Vue greeting form. Sign in as it
 
 ## Start with net/http
 
-With the v0.6.0 CLI, use the third wizard option or create the smallest starter directly.
+With the v0.6.1 CLI, use the third wizard option or create the smallest starter directly.
 
 ```bash
 forest new cedar --starter minimal --module example.org/cedar --verify
@@ -20,7 +20,7 @@ Run `forest new ../cedar-next --starter minimal --forest-dir "$PWD" --verify` fr
 
 ## Create a working service
 
-Use the [v0.6.0 CLI](/docs/cli-deployment#1-installing-the-forest-cli). A v0.5.0 CLI only accepts the project name and Go module path.
+Use the [v0.6.1 CLI](/docs/cli-deployment#1-installing-the-forest-cli). A v0.5.0 CLI only accepts the project name and Go module path.
 
 ```bash
 forest new trail-guide --module example.org/team/trail-guide \

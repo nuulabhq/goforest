@@ -4,7 +4,7 @@
 # examples/, docs/, reference/, and *_test.go are excluded via .dockerignore.
 FROM golang:1.26-alpine AS builder
 
-ARG VERSION=v0.6.0-dev
+ARG VERSION=v0.6.1-dev
 ARG COMMIT=unknown
 
 WORKDIR /src

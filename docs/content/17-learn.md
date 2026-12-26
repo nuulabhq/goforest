@@ -2,7 +2,7 @@
 
 Build a small HTTP API that records the length of a hike. Start with an empty list, save a trail, reject a bad edit, then prove the original trail survived. The same request types will describe the API in your browser.
 
-You need **Go 1.26.0 or later**, two terminals and `curl`. This guide uses **Forest v0.6.0**. The database runs in memory. You can leave the CLI, Docker and database drivers out of this project.
+You need **Go 1.26.0 or later**, two terminals and `curl`. This guide uses **Forest v0.6.1**. The database runs in memory. You can leave the CLI, Docker and database drivers out of this project.
 
 - **Following along in a new project?** Start at step 1. Each step builds on the files from the previous step.
 - **Working in the Forest checkout?** Run `go run ./docs/tutorial` for the finished service and `go test -v ./docs/tutorial` for the checks. Try the requests below without editing the files.
@@ -18,7 +18,7 @@ Create an empty directory for your application. Run all subsequent Go commands i
 mkdir trail-log
 cd trail-log
 go mod init example.com/trail-log
-go get github.com/nuulabhq/goforest@v0.6.0
+go get github.com/nuulabhq/goforest@v0.6.1
 ```
 
 Save this as `main.go`. The package path ends in `goforest` and its Go package name is `forest`.
@@ -250,7 +250,7 @@ Look for `--- PASS: TestTrailLog` and `ok`. [e2e.Start](/reference/e2e#Start) st
 
 Keep your existing `http.Server` and `http.ServeMux`. A Forest app implements `http.Handler`, so you can move one family of routes at a time.
 
-1. Run `go get github.com/nuulabhq/goforest@v0.6.0` in your current Go module. If you're following the tutorial, the dependency is already there.
+1. Run `go get github.com/nuulabhq/goforest@v0.6.1` in your current Go module. If you're following the tutorial, the dependency is already there.
 2. Reuse `Trail`, `newApp` and `trails.go` from steps 1–4 in your server package. Keep your original `main` function and remove the tutorial's `log` import if it goes unused.
 3. Register the two patterns below on your mux before accepting traffic. Run [Bootstrap](/reference/forest#App.Bootstrap) once at startup and [Close](/reference/forest#App.Close) after your server has drained its requests. Your existing server owns the listener and shutdown signals.
 

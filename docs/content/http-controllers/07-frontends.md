@@ -4,7 +4,7 @@ Run one Forest API and display its greeting in a browser, a server-rendered page
 
 ## Start the API
 
-Use the [v0.6.0 CLI](/docs/cli-deployment#start-with-the-project-wizard) in a directory where you can create a project. Leave this terminal running.
+Use the [v0.6.1 CLI](/docs/cli-deployment#start-with-the-project-wizard) in a directory where you can create a project. Leave this terminal running.
 
 ```bash
 forest new trail-api

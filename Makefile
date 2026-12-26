@@ -1,4 +1,4 @@
-VERSION ?= v0.6.0-dev
+VERSION ?= v0.6.1-dev
 COMMIT  ?= $(shell git rev-parse --short HEAD 2>/dev/null || echo dev)
 LDFLAGS := -s -w -X github.com/nuulabhq/goforest/version.Version=$(VERSION) -X github.com/nuulabhq/goforest/version.Commit=$(COMMIT)
 

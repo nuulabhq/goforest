@@ -193,7 +193,7 @@ A failing stage returns its partial result and wraps the error with its zero-bas
 
 Read the results by name and inspect each `RunResult.Error`. `RunSelected` skips unregistered names, so verify every mandatory reviewer contributed before acting. If you need a single choice, define the allowed answers first and use a consensus strategy that matches your rules. Free-form versions of “approved” are difficult to count reliably.
 
-For a review that can send the draft back to the editor, follow [typed agent networks](/docs/ai-workflows-mcp/agent-networks). Run the [routing and trace tests](https://github.com/nuulabhq/goforest/blob/v0.6.0/agent/trace_test.go) from the Forest checkout.
+For a review that can send the draft back to the editor, follow [typed agent networks](/docs/ai-workflows-mcp/agent-networks). Run the [routing and trace tests](https://github.com/nuulabhq/goforest/blob/v0.6.1/agent/trace_test.go) from the Forest checkout.
 
 ```bash
 go test -count=1 -v ./agent -run '^Test(Trace_ToolErrorAndRouting|HierarchicalSupervisor_SpawnsSubAgent)$'

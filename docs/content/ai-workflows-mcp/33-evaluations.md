@@ -144,7 +144,7 @@ Use distinct fake models for each variant so their response queues remain indepe
 
 For a retrieval assistant, score source selection independently of answer wording. A fluent answer based on an obsolete handbook should fail the [retrieval check](/docs/ai-workflows-mcp/retrieval).
 
-Run the [framework evaluation test](https://github.com/nuulabhq/goforest/blob/v0.6.0/eval/eval_test.go) from the checkout, then inspect a realistic request in the [support agent application](/examples/16_ai_support_agent).
+Run the [framework evaluation test](https://github.com/nuulabhq/goforest/blob/v0.6.1/eval/eval_test.go) from the checkout, then inspect a realistic request in the [support agent application](/examples/16_ai_support_agent).
 
 ```bash
 go test -count=1 -v ./eval -run '^TestGatesAndPolicy$'

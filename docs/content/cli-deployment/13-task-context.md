@@ -1,6 +1,6 @@
 # Give an agent just the context it needs
 
-Find a route, its service and its tests without loading the whole application into a prompt. These commands are available in the v0.6.0 CLI and the development build. Existing applications can keep their published Forest dependency.
+Find a route, its service and its tests without loading the whole application into a prompt. These commands are available in the v0.6.1 CLI and the development build. Existing applications can keep their published Forest dependency.
 
 ## Find the code for a change
 

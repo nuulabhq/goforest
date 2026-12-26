@@ -161,7 +161,7 @@ The default extraction limit is 50 facts. Reconciliation considers up to five ca
 - `Invalidate` retires a fact without erasing its history. An invalidated item cannot be updated as a current fact. Use `History` to inspect changes.
 - For an unexpected empty result, check scope first, then the date and filters. A keyword-only engine cannot reliably connect unrelated wording.
 
-Run the [engine tests](https://github.com/nuulabhq/goforest/blob/v0.6.0/memory/engine_test.go) in the Forest checkout.
+Run the [engine tests](https://github.com/nuulabhq/goforest/blob/v0.6.1/memory/engine_test.go) in the Forest checkout.
 
 ```bash
 go test -count=1 -v ./memory -run '^Test(ScopeIsolation|ManualUpdateAndInvalidate|WithoutLLMOrEmbedder|HybridRanking)$'

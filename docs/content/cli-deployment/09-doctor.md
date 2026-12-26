@@ -4,7 +4,7 @@ Find missing modules, constructor dependencies and duplicate routes before start
 
 ## Find a missing route
 
-Use the [v0.6.0 CLI](/docs/cli-deployment#1-installing-the-forest-cli). Run the following in a scratch directory. The last two commands deliberately leave the permits module disconnected and ask Doctor to find it.
+Use the [v0.6.1 CLI](/docs/cli-deployment#1-installing-the-forest-cli). Run the following in a scratch directory. The last two commands deliberately leave the permits module disconnected and ask Doctor to find it.
 
 ```bash
 forest new park --module example.org/park
@@ -51,7 +51,7 @@ The command writes the report to standard output even when a finding fails the c
 
 Read `schema_version`, `ok`, `errors`, `warnings` and `truncated` before processing `diagnostics`. Group findings by `code`. Use `file` and `line` for editor links. Show `evidence` and `fix` to the reviewer. The `check` string is a suggestion for a trusted workspace. Doctor never executes it.
 
-On a [read-only MCP connection](/docs/cli-deployment/agent-cli), send `{"project":"park","strict":true,"docs_version":"v0.6.0"}` to `forest_doctor`. Findings return as data, so a successful tool call can still have `ok: false`. If the guide differs from the dependency or a workspace overrides it, verify the [exact API](/docs/cli-deployment/api-lookup).
+On a [read-only MCP connection](/docs/cli-deployment/agent-cli), send `{"project":"park","strict":true,"docs_version":"v0.6.1"}` to `forest_doctor`. Findings return as data, so a successful tool call can still have `ok: false`. If the guide differs from the dependency or a workspace overrides it, verify the [exact API](/docs/cli-deployment/api-lookup).
 
 ## Check local starter settings
 

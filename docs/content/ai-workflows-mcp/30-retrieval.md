@@ -173,7 +173,7 @@ An omitted store uses process-local memory. [NewPGVectorStore](/reference/rag#Ne
 
 An `embedding count mismatch` means the batch produced a different number of vectors than chunks. An `invalid embedding` can mean empty or inconsistent vector dimensions. Inspect chunk counts, IDs and dimensions before logging user content.
 
-Run the [retrieval tests](https://github.com/nuulabhq/goforest/blob/v0.6.0/rag/extras_test.go) from the Forest checkout.
+Run the [retrieval tests](https://github.com/nuulabhq/goforest/blob/v0.6.1/rag/extras_test.go) from the Forest checkout.
 
 ```bash
 go test -count=1 -v ./rag -run '^Test(Search|FileLoaderAndSmartChunkers|CohereVoyageRerankersAndRRF)$'

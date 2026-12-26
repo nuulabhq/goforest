@@ -5,7 +5,7 @@ root=$(pwd)
 tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT
 export GOWORK=off
-tag=${CANDIDATE:-v0.6.0}
+tag=${CANDIDATE:-v0.6.1}
 [[ "$tag" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]] || exit 2
 module=github.com/nuulabhq/goforest
 CGO_ENABLED=0 go build -trimpath -ldflags "-s -w -X $module/version.Version=$tag" -o "$tmp/forest" ./cmd/forest

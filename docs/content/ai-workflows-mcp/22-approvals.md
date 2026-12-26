@@ -197,7 +197,7 @@ Inside the tool, obtain `key, ok := ai.ApprovalEffectKey(ctx)` and use that key 
 
 ## Verify restart and rejection behavior
 
-Run the [ledger regression test](https://github.com/nuulabhq/goforest/blob/v0.6.0/ai/gaps_test.go) from the framework checkout.
+Run the [ledger regression test](https://github.com/nuulabhq/goforest/blob/v0.6.1/ai/gaps_test.go) from the framework checkout.
 
 ```bash
 go test -count=1 -v ./ai -run '^TestDurableApprovalLedgerAcrossRestarts$'

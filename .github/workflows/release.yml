@@ -6,10 +6,10 @@ on:
       - "v*"
 
 permissions:
-  contents: write
+  contents: read
 
 jobs:
-  release:
+  build:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -46,6 +46,57 @@ jobs:
               ./cmd/forest
           done
           (cd dist && sha256sum * > checksums.txt)
+      - uses: actions/upload-artifact@v4
+        with:
+          name: forest-cli
+          path: dist/
+          if-no-files-found: error
+          retention-days: 3
+
+  windows:
+    needs: build
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+      - uses: actions/download-artifact@v4
+        with:
+          name: forest-cli
+          path: dist
+      - name: Check disk space and run the packaged CLI on Windows
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $PSNativeCommandUseErrorActionPreference = $true
+          go test -count=1 -run '^TestDiskHealthCheck$' .
+          $name = "forest_$($env:GITHUB_REF_NAME)_windows_amd64.exe"
+          $exe = Join-Path $env:GITHUB_WORKSPACE "dist/$name"
+          $hash = (Get-FileHash -Algorithm SHA256 $exe).Hash.ToLowerInvariant()
+          if ((Get-Content dist/checksums.txt) -cnotcontains "$hash  $name") { throw 'Windows checksum mismatch' }
+          $version = & $exe version
+          Write-Output $version
+          if (!$version.StartsWith("Forest $env:GITHUB_REF_NAME ")) { throw 'Unexpected CLI version' }
+          Set-Location $env:RUNNER_TEMP
+          & $exe new cedar --module example.org/cedar --starter minimal --forest-dir $env:GITHUB_WORKSPACE --verify
+
+  release:
+    needs: windows
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: forest-cli
+          path: dist
+      - name: Verify all five release downloads
+        working-directory: dist
+        run: |
+          test "$(wc -l < checksums.txt)" -eq 5
+          sha256sum --check --strict checksums.txt
       - name: Extract the matching changelog entry
         run: |
           awk -v tag="$GITHUB_REF_NAME" '

@@ -14,7 +14,7 @@ Search for the stable part of the message. For example, in `forest: DI initializ
 
 If a failure crosses process boundaries, capture the response status, a request or trace ID and the time of the failure. [Follow a trace in Observe](/docs/observability-benchmarks/observe) to locate the operation that recorded the error. Remove tokens and private payloads before sharing logs.
 
-The checks below target Forest v0.6.0. Run commands that refer to `./orm`, `./mcp` or other Forest packages from the framework checkout. Run commands that inspect your dependency version in your application directory.
+The checks below target Forest v0.6.1. Run commands that refer to `./orm`, `./mcp` or other Forest packages from the framework checkout. Run commands that inspect your dependency version in your application directory.
 
 ## Toolchain, CLI and ports
 

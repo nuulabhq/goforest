@@ -4,7 +4,7 @@ Build an orders module with five HTTP operations, strict request decoding, numbe
 
 ## Preview the orders module
 
-Install the [v0.6.0 CLI](/docs/cli-deployment#1-installing-the-forest-cli) and start in a directory where `shop` does not exist. The generated application uses the same Forest release as the CLI.
+Install the [v0.6.1 CLI](/docs/cli-deployment#1-installing-the-forest-cli) and start in a directory where `shop` does not exist. The generated application uses the same Forest release as the CLI.
 
 ```bash
 forest new shop --module example.org/shop
@@ -14,7 +14,7 @@ go list -m github.com/nuulabhq/goforest
 forest generate resource Order --tenant --pagination --validation --tests --dry-run
 ```
 
-Look for `github.com/nuulabhq/goforest v0.6.0` in the module listing. The preview leaves the project unchanged.
+Look for `github.com/nuulabhq/goforest v0.6.1` in the module listing. The preview leaves the project unchanged.
 
 ```text
   In-memory CRUD at /tenants/:tenant/orders. order.Module() denies all requests until you use order.WithTenant(verifiedTenant).

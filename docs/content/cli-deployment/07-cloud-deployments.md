@@ -4,7 +4,7 @@ Preview an exact release, send it to an existing service and follow the rollout.
 
 ## Preview a release offline
 
-Use the [v0.6.0 CLI](/docs/cli-deployment#1-installing-the-forest-cli). The v0.5.0 CLI predates these commands. Try a plan with a sample service ID and commit. This works without a project, credentials or a network connection.
+Use the [v0.6.1 CLI](/docs/cli-deployment#1-installing-the-forest-cli). The v0.5.0 CLI predates these commands. Try a plan with a sample service ID and commit. This works without a project, credentials or a network connection.
 
 ```bash
 forest deploy render --service srv-trails \

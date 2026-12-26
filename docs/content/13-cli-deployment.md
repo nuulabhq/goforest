@@ -4,23 +4,23 @@ Use [the project wizard](#start-with-the-project-wizard) or [script the same set
 
 [Connect Codex, Claude Code or Cursor](/docs/cli-deployment/editor-mcp) and [choose the CLI permissions for your coding assistant](/docs/cli-deployment/agent-cli). For releases, [deploy to Railway, Render or Better Stack Cloud](/docs/cli-deployment/cloud-deployments) from the terminal or after a push to GitHub.
 
-With the v0.6.0 CLI, [find the code for one change](/docs/cli-deployment/task-context), [diagnose an app before starting it](/docs/cli-deployment/doctor), [look up a signature and working example for the installed version](/docs/cli-deployment/api-lookup) or [measure an agent on eight Forest tasks and five cross-framework tasks](/docs/cli-deployment/coding-benchmark).
+With the v0.6.1 CLI, [find the code for one change](/docs/cli-deployment/task-context), [diagnose an app before starting it](/docs/cli-deployment/doctor), [look up a signature and working example for the installed version](/docs/cli-deployment/api-lookup) or [measure an agent on eight Forest tasks and five cross-framework tasks](/docs/cli-deployment/coding-benchmark).
 
 ---
 
 ## 1. Installing the `forest` CLI
 
-Install the release that matches your target application. Forest v0.6.0 includes the wizard, automatic module registration and the application console.
+Install the release that matches your target application. Forest v0.6.1 includes the wizard, automatic module registration and the application console.
 
 ```bash
-go install github.com/nuulabhq/goforest/cmd/forest@v0.6.0
+go install github.com/nuulabhq/goforest/cmd/forest@v0.6.1
 command -v forest
 forest new --help
 ```
 
 Look for `new [name]` and the `--database` flag. Run `forest version` to confirm the installed release. If the binary is missing from your `PATH`, check [the installation steps](/docs/getting-started#installation).
 
-The v0.6.0 CLI pins Forest v0.6.0 in new projects. Installing the CLI leaves existing applications unchanged. If your project came from the v0.5.0 generator, check for its old v0.1.0 dependency and [review the upgrade steps](/docs/upgrading) before changing it.
+The v0.6.1 CLI pins Forest v0.6.1 in new projects. Installing the CLI leaves existing applications unchanged. If your project came from the v0.5.0 generator, check for its old v0.1.0 dependency and [review the upgrade steps](/docs/upgrading) before changing it.
 
 ### Start with the project wizard
 
@@ -89,7 +89,7 @@ With the default choices the HTTP application starts without a database. It incl
 
 ## 2. CLI Command Reference
 
-These commands describe Forest v0.6.0. Use `forest help` to see which commands your installed binary supports.
+These commands describe Forest v0.6.1. Use `forest help` to see which commands your installed binary supports.
 
 | Command | What it does | Key options |
 | --- | --- | --- |
@@ -218,7 +218,7 @@ Forest builds static `CGO_ENABLED=0` binaries onto `gcr.io/distroless/static-deb
 # syntax=docker/dockerfile:1
 FROM golang:1.26-alpine AS builder
 
-ARG VERSION=v0.6.0
+ARG VERSION=v0.6.1
 ARG COMMIT=unknown
 
 WORKDIR /src
@@ -260,9 +260,9 @@ Build a production image with version metadata stamped at compile time:
 
 ```bash
 docker build \
-  --build-arg VERSION=v0.6.0 \
+  --build-arg VERSION=v0.6.1 \
   --build-arg COMMIT=$(git rev-parse --short HEAD) \
-  -t forest-app:v0.6.0 .
+  -t forest-app:v0.6.1 .
 ```
 
 ---

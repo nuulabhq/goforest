@@ -5,7 +5,7 @@ go 1.26.0
 require (
 	github.com/go-sql-driver/mysql v1.11.0
 	github.com/jackc/pgx/v5 v5.13.0
-	github.com/nuulabhq/goforest v0.6.0
+	github.com/nuulabhq/goforest v0.6.1
 	github.com/redis/go-redis/v9 v9.24.1
 	modernc.org/sqlite v1.64.0
 )

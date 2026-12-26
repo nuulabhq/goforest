@@ -12,7 +12,7 @@ Build a directory with one public record, then call it from a second Go process.
 mkdir park-directory
 cd park-directory
 go mod init example.org/park-directory
-go get github.com/nuulabhq/goforest@v0.6.0
+go get github.com/nuulabhq/goforest@v0.6.1
 mkdir lookup
 ```
 
@@ -272,7 +272,7 @@ Use `AddToolWithContext` when an operation needs the authenticated user or a pro
 
 `CallToolJSON` reports both protocol errors and tool failures as Go errors. It prefers structured content and falls back to parsing the returned text. When a decoder fails, inspect the underlying result using `CallTool` and check `IsError` before trying to decode again.
 
-Run the [protocol regression tests](https://github.com/nuulabhq/goforest/blob/v0.6.0/mcp/mcp_test.go) from the Forest checkout. These use local test servers.
+Run the [protocol regression tests](https://github.com/nuulabhq/goforest/blob/v0.6.1/mcp/mcp_test.go) from the Forest checkout. These use local test servers.
 
 ```bash
 go test -count=1 -v ./mcp -run '^Test(TypedServerAndClientRoundTrip|RegistryExportAndImport)$'

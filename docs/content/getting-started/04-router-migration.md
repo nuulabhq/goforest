@@ -6,7 +6,7 @@ Keep your current server, middleware and clients. Replace one route with a Fores
 
 Take a public endpoint such as `GET /trails/cedar`. Before changing it, save the expected status, body and headers for an existing trail and a missing one. For a protected endpoint, include an unauthenticated request and an authorized request for a different tenant.
 
-In the application, add Forest with `go get github.com/nuulabhq/goforest@v0.6.0`. Save the code below in `trails.go`. Adjust the package name to match your project. This example uses an in-memory result so you can try the route before connecting your existing service.
+In the application, add Forest with `go get github.com/nuulabhq/goforest@v0.6.1`. Save the code below in `trails.go`. Adjust the package name to match your project. This example uses an in-memory result so you can try the route before connecting your existing service.
 
 ```go
 package trails

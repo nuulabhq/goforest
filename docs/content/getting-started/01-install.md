@@ -33,17 +33,17 @@ go version
 go env GOMOD GOWORK GOTOOLCHAIN
 ```
 
-These guides use Go 1.26.0 or later and Forest v0.6.0. `GOMOD` identifies the module Go will edit. `GOWORK` tells you whether a workspace can supply local versions of its dependencies. If either points to a parent project you didn't intend to change, move to a directory outside that tree before starting.
+These guides use Go 1.26.0 or later and Forest v0.6.1. `GOMOD` identifies the module Go will edit. `GOWORK` tells you whether a workspace can supply local versions of its dependencies. If either points to a parent project you didn't intend to change, move to a directory outside that tree before starting.
 
 ```bash
 mkdir trail-check
 cd trail-check
 go mod init example.com/trail-check
-go get github.com/nuulabhq/goforest@v0.6.0
+go get github.com/nuulabhq/goforest@v0.6.1
 go list -m github.com/nuulabhq/goforest
 ```
 
-Look for `github.com/nuulabhq/goforest v0.6.0`. The package declares its Go name as `forest`, so the import ends in `goforest` and the call in your code starts with `forest.New`. Check in both `go.mod` and `go.sum` alongside the code that imports Forest.
+Look for `github.com/nuulabhq/goforest v0.6.1`. The package declares its Go name as `forest`, so the import ends in `goforest` and the call in your code starts with `forest.New`. Check in both `go.mod` and `go.sum` alongside the code that imports Forest.
 
 ## Run the probes locally
 
@@ -128,13 +128,32 @@ If the test runner reports `no tests to run`, check the filename and the test fu
 Run the CLI directly for a one-off command, or install it if you intend to use it frequently.
 
 ```bash
-go run github.com/nuulabhq/goforest/cmd/forest@v0.6.0 version
-go install github.com/nuulabhq/goforest/cmd/forest@v0.6.0
+go run github.com/nuulabhq/goforest/cmd/forest@v0.6.1 version
+go install github.com/nuulabhq/goforest/cmd/forest@v0.6.1
 command -v forest
 forest version
 ```
 
-Look for `release 0.6.0`. If the first command works and the shell cannot find `forest`, print `go env GOBIN`. When it is empty the binary normally lives under `$(go env GOPATH)/bin`. Add the appropriate directory to your shell's `PATH`. Check `command -v forest` again to detect an older executable earlier on the path.
+Look for `release 0.6.1`. If the first command works and the shell cannot find `forest`, print `go env GOBIN`. When it is empty the binary normally lives under `$(go env GOPATH)/bin`. Add the appropriate directory to your shell's `PATH`. Check `command -v forest` again to detect an older executable earlier on the path.
+
+## Windows x64
+
+Install Go 1.26.0 or later. From a directory where you keep your projects, use PowerShell to install the CLI, confirm its version and test a new project.
+
+```powershell
+go install github.com/nuulabhq/goforest/cmd/forest@v0.6.1
+$bin = go env GOBIN
+if (-not $bin) { $bin = Join-Path (go env GOPATH) 'bin' }
+$forest = Join-Path $bin 'forest.exe'
+& $forest version
+& $forest new cedar --module example.org/cedar --starter minimal --verify
+Set-Location cedar
+go run .
+```
+
+Expect `Forest v0.6.1` and a passing test before the server starts. Stop it with Ctrl+C. Choose another project name if `cedar` exists.
+
+You can also download [the Windows x64 executable](https://github.com/nuulabhq/goforest/releases/download/v0.6.1/forest_v0.6.1_windows_amd64.exe) and [the checksums](https://github.com/nuulabhq/goforest/releases/download/v0.6.1/checksums.txt). Compare the output of `Get-FileHash .\forest_v0.6.1_windows_amd64.exe -Algorithm SHA256` with its entry in `checksums.txt` before running it. For an existing application, [upgrade the Forest dependency too](/docs/upgrading#v061-windows-support).
 
 ## Test against a checkout
 

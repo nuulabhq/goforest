@@ -4,7 +4,7 @@ Create a trail directory with three records. Inspect the SQL, fetch the second p
 
 ## Start with SQLite
 
-Use the [v0.6.0 CLI](/docs/cli-deployment#1-installing-the-forest-cli). Run the generator in a directory where `camp` is available. The v0.5.0 CLI predates these starter options.
+Use the [v0.6.1 CLI](/docs/cli-deployment#1-installing-the-forest-cli). Run the generator in a directory where `camp` is available. The v0.5.0 CLI predates these starter options.
 
 ```bash
 forest new camp --database sqlite --orm forest

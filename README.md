@@ -12,7 +12,7 @@
   <a href="#architecture">Architecture</a> ·
   <a href="#modules--packages">Modules &amp; Packages</a> ·
   <a href="#cli">CLI</a> ·
-  <a href="CHANGELOG.md">Changelog (v0.6.0)</a> ·
+  <a href="CHANGELOG.md">Changelog (v0.6.1)</a> ·
   <a href="LICENSE">MIT License</a>
 </p>
 
@@ -26,7 +26,7 @@ Start with one route in one file. You need Go 1.26.0 or later.
 mkdir hello-forest
 cd hello-forest
 go mod init example.com/hello-forest
-go get github.com/nuulabhq/goforest@v0.6.0
+go get github.com/nuulabhq/goforest@v0.6.1
 ```
 
 Save as `main.go`. The package name is `forest`.
@@ -66,21 +66,23 @@ Already have an HTTP server? A Forest app implements `http.Handler`. Register an
 Install the Forest CLI with Go 1.26.0 or later. The generated app uses the matching library version. Run these commands from the directory where you keep your projects.
 
 ```bash
-go install github.com/nuulabhq/goforest/cmd/forest@v0.6.0
+go install github.com/nuulabhq/goforest/cmd/forest@v0.6.1
 forest new timber-api --module example.com/timber-api --verify
 cd timber-api
 go run .
 ```
 
+On Windows x64, use the [PowerShell instructions](docs/content/getting-started/01-install.md#windows-x64) or download [forest.exe for Windows](https://github.com/nuulabhq/goforest/releases/download/v0.6.1/forest_v0.6.1_windows_amd64.exe) and [the SHA-256 checksums](https://github.com/nuulabhq/goforest/releases/download/v0.6.1/checksums.txt).
+
 For a smaller service, `forest new cedar --starter minimal --verify` creates one application file and an in-process test. Forest implements `http.Handler` and accepts existing `net/http` handlers directly. See [the router example](docs/content/getting-started/01-install.md).
 
-For the modular starter, check `/ready` and `/api/greetings/Cedar` on port 8080. Run `forest new` without a name for the interactive wizard. To add Forest to an existing module, run `go get github.com/nuulabhq/goforest@v0.6.0`. See [the install guide](docs/content/01-getting-started.md) for existing projects.
+For the modular starter, check `/ready` and `/api/greetings/Cedar` on port 8080. Run `forest new` without a name for the interactive wizard. To add Forest to an existing module, run `go get github.com/nuulabhq/goforest@v0.6.1`. See [the install guide](docs/content/01-getting-started.md) for existing projects.
 
 ### Connect a coding agent
 
 Use [Codex, Claude Code or Cursor](docs/content/cli-deployment/14-editor-mcp.md) to inspect a project and look up APIs over MCP. Start with a read-only connection. Check the app's selected version before copying code from the checkout.
 
-For a focused change, run `forest context --task "orders pagination"`, then `forest test --agent` in a trusted app. See [task context and recipes](docs/content/cli-deployment/13-task-context.md). The [strict JSON example](cmd/forest/internal/apiexamples/shelves/main.go) and [tenant resource generator](docs/content/cli-deployment/12-resource-generation.md) work with v0.6.0. To develop against local changes, run `forest new ../shop --forest-dir "$PWD" --verify` from the Forest checkout.
+For a focused change, run `forest context --task "orders pagination"`, then `forest test --agent` in a trusted app. See [task context and recipes](docs/content/cli-deployment/13-task-context.md). The [strict JSON example](cmd/forest/internal/apiexamples/shelves/main.go) and [tenant resource generator](docs/content/cli-deployment/12-resource-generation.md) work with v0.6.1. To develop against local changes, run `forest new ../shop --forest-dir "$PWD" --verify` from the Forest checkout.
 
 ### Build a Modular API in Go
 
@@ -206,7 +208,7 @@ echo '{"required_tools":["trail_status"],"max_tokens":21}' > "$work/policy.json"
 ./bin/forest traces grade --trace "$work/trail.json" --policy "$work/policy.json"
 ```
 
-With the v0.6.0 CLI on your `PATH`, you can also script a [web starter](docs/content/cli-deployment/06-starter-options.md). Choose SQLite, PostgreSQL or MySQL, Forest ORM or `database/sql`, JWT or API key authentication, and HTML, Vue or React. Each option is independent except for the query layer, which requires a database.
+With the v0.6.1 CLI on your `PATH`, you can also script a [web starter](docs/content/cli-deployment/06-starter-options.md). Choose SQLite, PostgreSQL or MySQL, Forest ORM or `database/sql`, JWT or API key authentication, and HTML, Vue or React. Each option is independent except for the query layer, which requires a database.
 
 ```bash
 forest new camp --database sqlite --orm forest --frontend html --auth jwt --docker
