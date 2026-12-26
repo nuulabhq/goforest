@@ -15,7 +15,13 @@ jobs:
       - uses: actions/setup-go@v5
         with:
           go-version: "1.26"
+          cache-dependency-path: |
+            go.sum
+            examples/go.sum
       - run: go build ./...
+      - name: Cache SQLite for the offline pagination benchmark
+        working-directory: examples
+        run: go mod download all
       - name: Cache the five shared benchmark starters
         run: go run ./cmd/forest benchmark warmup --download
       - run: go test -race ./...
@@ -23,6 +29,20 @@ jobs:
         run: go test -race -count=1 -run '^Test(BenchmarkSharedWarmup|SharedBenchmarkGrading|BenchmarkFiberSQLiteRace)$' ./cmd/forest
         env:
           FOREST_BENCHMARK_MATRIX: "1"
+
+  windows:
+    name: Windows CLI and disk health check
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+      - run: go test -count=1 -run '^TestDiskHealthCheck$' .
+      - run: go build -trimpath -o forest.exe ./cmd/forest
+        env:
+          CGO_ENABLED: "0"
+      - run: .\forest.exe version
 
   examples:
     name: Example applications (go test -race)

@@ -19,7 +19,6 @@ import (
 	"strconv"
 	"strings"
 	"sync"
-	"syscall"
 	"time"
 )
 
@@ -929,11 +928,10 @@ func DiskHealthCheck(name, dirPath string, minFreeBytes uint64) HealthIndicator 
 	return HealthIndicator{
 		Name: name,
 		Check: func(_ context.Context) error {
-			var stat syscall.Statfs_t
-			if err := syscall.Statfs(dirPath, &stat); err != nil {
+			avail, err := availableDiskBytes(dirPath)
+			if err != nil {
 				return fmt.Errorf("statfs %s: %w", dirPath, err)
 			}
-			avail := uint64(stat.Bavail) * uint64(stat.Bsize)
 			if minFreeBytes > 0 && avail < minFreeBytes {
 				return fmt.Errorf("available disk %d bytes on %s below minimum %d bytes", avail, dirPath, minFreeBytes)
 			}
