@@ -23,7 +23,11 @@ jobs:
       # Forest replacement so this tag need not be on the Go proxy yet.
       - name: Cache SQLite for the offline grading tests
         working-directory: examples
-        run: go mod download all
+        run: |
+          # Keep extra checksums out of the checkout and Go's VCS build stamp.
+          cp go.mod "$RUNNER_TEMP/preload.mod"
+          cp go.sum "$RUNNER_TEMP/preload.sum"
+          go mod download -modfile="$RUNNER_TEMP/preload.mod" all
       - name: Verify Core Tests
         run: go test -race ./...
       - name: Check stable CLI and generated library pins together
@@ -31,6 +35,11 @@ jobs:
         run: CANDIDATE="$GITHUB_REF_NAME" bash .github/release-preview.sh
       - name: Build Cross-Platform Forest CLI Binaries
         run: |
+          if [[ -n "$(git status --porcelain)" ]]; then
+            git status --short
+            echo "Release builds require an unchanged source checkout." >&2
+            exit 1
+          fi
           mkdir -p dist
           COMMIT=$(git rev-parse --short HEAD)
           TAG=${GITHUB_REF_NAME}
