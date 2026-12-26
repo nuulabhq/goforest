@@ -72,6 +72,7 @@ type PendingApproval struct {
 
 // ToolLoopConfig configures a ToolLoopAgent (AI SDK v6 ToolLoopAgent equivalent).
 type ToolLoopConfig struct {
+	Stream         StreamOptions
 	TenantBudget   *TenantBudget
 	ContextBudget  *ContextBudget
 	Guardrails     *Guardrails
@@ -181,7 +182,7 @@ func (a *ToolLoopAgent) StreamMessages(ctx context.Context, messages []core.Chat
 		return nil, fmt.Errorf("ai: model is required")
 	}
 	history := append([]core.ChatMessage(nil), messages...)
-	return startStream(ctx, func(ctx context.Context, emit func(StreamPart)) (*ToolLoopResult, error) {
+	return startStream(ctx, a.cfg.Stream, func(ctx context.Context, emit func(StreamPart)) (*ToolLoopResult, error) {
 		return a.runLoop(ctx, history, nil, emit)
 	}), nil
 }
@@ -205,7 +206,7 @@ func (a *ToolLoopAgent) StreamApproveAndResume(ctx context.Context, prev *ToolLo
 	if prev == nil || prev.StoppedBy != "approval" {
 		return nil, fmt.Errorf("ai: result is not awaiting approval")
 	}
-	return startStream(ctx, func(ctx context.Context, emit func(StreamPart)) (*ToolLoopResult, error) {
+	return startStream(ctx, a.cfg.Stream, func(ctx context.Context, emit func(StreamPart)) (*ToolLoopResult, error) {
 		resumed, err := a.prepareResume(ctx, prev, decisions, emit)
 		if err != nil {
 			return nil, err

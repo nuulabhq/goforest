@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"sync"
+	"sync/atomic"
 
 	"github.com/nuulabhq/goforest/core"
 	"github.com/nuulabhq/goforest/tools"
@@ -53,15 +54,37 @@ type StreamPart struct {
 	Error        error             `json:"-"`
 }
 
-// StreamTextResult provides streaming channels and final result resolution.
-//
-// The three channels are independent views of the same stream: read any,
-// all, or none of them. The producer never waits for a reader; parts a
-// consumer has not read yet are buffered in memory. Unread channels are
-// released when the stream's context is cancelled or Close is called, so a
-// caller that will not drain every channel and uses a context that is never
-// cancelled should call Close when done.
+// StreamView selects one or more incremental projections. Zero enables all.
+type StreamView uint32
+
+const (
+	StreamTextView StreamView = 1 << iota
+	StreamObjectView
+	StreamFullView
+	// StreamFinalOnly disables all incremental delivery. Wait still returns
+	// the complete result and usage, including tool steps.
+	StreamFinalOnly
+)
+
+// StreamOptions bounds each view independently. A slow view stops accepting
+// parts at the first overflow, leaving an intact prefix for the consumer.
+// Call Wait for the final result and check TruncatedViews before using a
+// sequence as a complete transcript. Always Close if a view may be unread.
+type StreamOptions struct {
+	Views StreamView
+	// MaxPending counts undelivered parts per view. The default is 4096.
+	MaxPending int
+}
+
+func (o StreamOptions) enabled(view StreamView) bool {
+	return o.Views == 0 || (o.Views&StreamFinalOnly == 0 && o.Views&view != 0)
+}
+
+// StreamTextResult provides independent channels and final result resolution.
+// A disabled view is already closed. A slow view never blocks generation.
 type StreamTextResult struct {
+	options             StreamOptions
+	overflow            atomic.Uint32
 	TextStream          <-chan string
 	PartialObjectStream <-chan json.RawMessage
 	FullStream          <-chan StreamPart
@@ -71,6 +94,10 @@ type StreamTextResult struct {
 	err    error
 	cancel context.CancelFunc
 }
+
+// TruncatedViews identifies incremental views which reached their queue limit.
+// Wait before taking the final reading. This does not signal context cancellation.
+func (s *StreamTextResult) TruncatedViews() StreamView { return StreamView(s.overflow.Load()) }
 
 // Wait blocks until streaming completes and returns the aggregated result.
 // It does not require any of the channels to be read.
@@ -92,12 +119,16 @@ func (s *StreamTextResult) Close() {
 
 // StreamObjectResult provides typed incremental object streaming.
 type StreamObjectResult[T any] struct {
+	overflow      atomic.Uint32
 	PartialStream <-chan T
 	done          chan struct{}
 	final         *ObjectResult[T]
 	err           error
 	cancel        context.CancelFunc
 }
+
+// Truncated reports whether the partial object view reached its queue limit.
+func (s *StreamObjectResult[T]) Truncated() bool { return s.overflow.Load() != 0 }
 
 // Wait blocks until object streaming finishes and returns the validated object.
 // It does not require PartialStream to be read.
@@ -130,7 +161,7 @@ type recordCompletion func(*ToolLoopResult, error)
 func streamText(ctx context.Context, req GenerateTextRequest, record recordCompletion) *StreamTextResult {
 	agent := req.agent()
 	history := req.history()
-	return startStream(ctx, func(ctx context.Context, emit func(StreamPart)) (*ToolLoopResult, error) {
+	return startStream(ctx, req.Stream, func(ctx context.Context, emit func(StreamPart)) (*ToolLoopResult, error) {
 		res, err := agent.runLoop(ctx, history, nil, emit)
 		if record != nil {
 			record(res, err)
@@ -141,18 +172,13 @@ func streamText(ctx context.Context, req GenerateTextRequest, record recordCompl
 
 // startStream runs fn in a goroutine and fans its parts out to the result's
 // channels without ever blocking fn.
-func startStream(parent context.Context, fn func(ctx context.Context, emit func(StreamPart)) (*ToolLoopResult, error)) *StreamTextResult {
+func startStream(parent context.Context, opts StreamOptions, fn func(ctx context.Context, emit func(StreamPart)) (*ToolLoopResult, error)) *StreamTextResult {
 	ctx, cancel := context.WithCancel(parent)
-	text := newPipe[string](ctx, 256)
-	obj := newPipe[json.RawMessage](ctx, 64)
-	full := newPipe[StreamPart](ctx, 256)
-	res := &StreamTextResult{
-		TextStream:          text.out,
-		PartialObjectStream: obj.out,
-		FullStream:          full.out,
-		done:                make(chan struct{}),
-		cancel:              cancel,
-	}
+	res := &StreamTextResult{done: make(chan struct{}), cancel: cancel, options: opts}
+	text := newPipe[string](ctx, 256, opts, StreamTextView, &res.overflow)
+	obj := newPipe[json.RawMessage](ctx, 64, opts, StreamObjectView, &res.overflow)
+	full := newPipe[StreamPart](ctx, 256, opts, StreamFullView, &res.overflow)
+	res.TextStream, res.PartialObjectStream, res.FullStream = text.out, obj.out, full.out
 
 	emit := func(p StreamPart) {
 		full.push(p)
@@ -211,12 +237,9 @@ func streamObject[T any](ctx context.Context, genReq GenerateTextRequest, record
 	history := genReq.history()
 
 	ctx, cancel := context.WithCancel(ctx)
-	partials := newPipe[T](ctx, 64)
-	out := &StreamObjectResult[T]{
-		PartialStream: partials.out,
-		done:          make(chan struct{}),
-		cancel:        cancel,
-	}
+	out := &StreamObjectResult[T]{done: make(chan struct{}), cancel: cancel}
+	partials := newPipe[T](ctx, 64, genReq.Stream, StreamObjectView, &out.overflow)
+	out.PartialStream = partials.out
 
 	go func() {
 		defer close(out.done)
@@ -228,7 +251,7 @@ func streamObject[T any](ctx context.Context, genReq GenerateTextRequest, record
 		}()
 
 		loopRes, err := agent.runLoop(ctx, history, nil, func(p StreamPart) {
-			if p.Type != StreamPartPartialObject {
+			if p.Type != StreamPartPartialObject || !genReq.Stream.enabled(StreamObjectView) {
 				return
 			}
 			var v T
@@ -245,28 +268,51 @@ func streamObject[T any](ctx context.Context, genReq GenerateTextRequest, record
 }
 
 // pipe is a single-producer channel that never blocks the producer. Values
-// go straight into the buffered out channel while it has room; overflow is
+// go straight into the buffered out channel while it has room; a bounded overflow is
 // queued in memory and delivered by a forwarder goroutine that is started
 // only when needed. The forwarder exits once the queue is drained after
 // close, or when ctx is done (dropping undelivered values and closing out).
 type pipe[T any] struct {
-	ctx     context.Context
-	out     chan T
-	mu      sync.Mutex
-	queue   []T
-	closed  bool
-	running bool
-	wake    chan struct{}
+	maxPending int
+	view       StreamView
+	overflow   *atomic.Uint32
+	truncated  bool
+	inFlight   int
+	ctx        context.Context
+	out        chan T
+	mu         sync.Mutex
+	queue      []T
+	closed     bool
+	running    bool
+	wake       chan struct{}
 }
 
-func newPipe[T any](ctx context.Context, buffer int) *pipe[T] {
-	return &pipe[T]{ctx: ctx, out: make(chan T, buffer), wake: make(chan struct{}, 1)}
+func newPipe[T any](ctx context.Context, buffer int, opts StreamOptions, view StreamView, overflow *atomic.Uint32) *pipe[T] {
+	limit := opts.MaxPending
+	if limit <= 0 {
+		limit = 4096
+	}
+	p := &pipe[T]{ctx: ctx, maxPending: limit, view: view, overflow: overflow}
+	if !opts.enabled(view) {
+		p.out = make(chan T)
+		close(p.out)
+		p.closed = true
+		return p
+	}
+	p.out = make(chan T, min(buffer, limit))
+	p.wake = make(chan struct{}, 1)
+	return p
 }
 
 func (p *pipe[T]) push(v T) {
 	p.mu.Lock()
 	defer p.mu.Unlock()
-	if p.closed {
+	if p.closed || p.truncated {
+		return
+	}
+	if len(p.out)+len(p.queue)+p.inFlight >= p.maxPending {
+		p.truncated = true
+		p.overflow.Or(uint32(p.view))
 		return
 	}
 	if !p.running {
@@ -335,10 +381,14 @@ func (p *pipe[T]) forward() {
 		var zero T
 		p.queue[0] = zero
 		p.queue = p.queue[1:]
+		p.inFlight = 1
 		p.mu.Unlock()
 
 		select {
 		case p.out <- v:
+			p.mu.Lock()
+			p.inFlight = 0
+			p.mu.Unlock()
 		case <-p.ctx.Done():
 			p.abandon()
 			return

@@ -350,9 +350,8 @@ func (q *QueryBuilder[T]) Debug() *QueryBuilder[T] {
 	return q
 }
 
-// Cache caches the result of All/First/Count in Forest's cache.Store for ttl
-// (TypeORM `.cache(60000)` equivalent). Uses the Engine's default CacheStore
-// unless overridden with WithCacheStore.
+// Cache caches the results of All and First for ttl. Transaction-bound
+// and ForUpdate reads bypass both cache lookup and publication.
 func (q *QueryBuilder[T]) Cache(ttl time.Duration, customKey ...string) *QueryBuilder[T] {
 	q.cacheTTL = ttl
 	if len(customKey) > 0 {
@@ -367,7 +366,10 @@ func (q *QueryBuilder[T]) WithCacheStore(store cache.Store) *QueryBuilder[T] {
 	return q
 }
 
-func (q *QueryBuilder[T]) activeCacheStore() cache.Store {
+func (q *QueryBuilder[T]) activeCacheStore(ctx context.Context) cache.Store {
+	if q.cacheTTL <= 0 || q.forUpdate || inTransaction(ctx) {
+		return nil
+	}
 	if q.cacheStore != nil {
 		return q.cacheStore
 	}
@@ -391,7 +393,7 @@ func (q *QueryBuilder[T]) Explain(ctx context.Context, analyze ...bool) ([]strin
 	} else if q.engine.dialect.Name() == "sqlite" {
 		prefix = "EXPLAIN QUERY PLAN "
 	}
-	rows, err := q.engine.querySQL(ctx, q.schema.Table, "explain", prefix+sqlStr, args...)
+	rows, err := q.engine.queryRows(ctx, !q.forUpdate, q.schema.Table, "explain", prefix+sqlStr, args...)
 	if err != nil {
 		return nil, err
 	}
@@ -609,9 +611,9 @@ func (q *QueryBuilder[T]) All(ctx context.Context) ([]T, error) {
 		return nil, q.schemaErr
 	}
 	query, args := q.buildSelectSQL(false)
-	store := q.activeCacheStore()
+	store := q.activeCacheStore(ctx)
 	var cKey string
-	if q.cacheTTL > 0 && store != nil {
+	if store != nil {
 		cKey = ormCacheKey(q.schema.Table, query, args, q.cacheKey)
 		if raw, ok, err := store.Get(ctx, cKey); err == nil && ok {
 			var cached []T
@@ -624,7 +626,7 @@ func (q *QueryBuilder[T]) All(ctx context.Context) ([]T, error) {
 	if q.debug && q.engine.logger != nil {
 		q.engine.logger.Info("orm debug sql", "table", q.schema.Table, "sql", query, "args", args)
 	}
-	rows, err := q.engine.querySQL(ctx, q.schema.Table, "select", query, args...)
+	rows, err := q.engine.queryRows(ctx, !q.forUpdate, q.schema.Table, "select", query, args...)
 	if err != nil {
 		return nil, err
 	}
@@ -650,7 +652,7 @@ func (q *QueryBuilder[T]) All(ctx context.Context) ([]T, error) {
 	if !ok {
 		return nil, fmt.Errorf("orm: internal type mismatch scanning %s", q.schema.Table)
 	}
-	if q.cacheTTL > 0 && store != nil && cKey != "" {
+	if store != nil {
 		if raw, mErr := json.Marshal(out); mErr == nil {
 			_ = store.Set(ctx, cKey, raw, q.cacheTTL)
 		}

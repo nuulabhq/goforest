@@ -1,0 +1,11 @@
+// Application-owned. Register trusted identity providers and account storage
+// here. These options are loaded only when FOREST_SDK_SERVICES=1.
+package foresthooks
+
+import "github.com/nuulabhq/goforest/blueprint/services"
+
+func ConfigureServices(opts *services.Options) error {
+ // Configure opts.Password, opts.Resolve, opts.Providers and opts.CheckFactor
+ // for your own directory. Leave unused sign-in methods disabled.
+ return nil
+}

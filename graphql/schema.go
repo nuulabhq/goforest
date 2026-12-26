@@ -3,7 +3,9 @@ package graphql
 import (
 	"encoding/json"
 	"fmt"
+	"maps"
 	"reflect"
+	"slices"
 	"sort"
 	"strings"
 	"sync"
@@ -635,10 +637,5 @@ func (s *Schema) goTypeToGQLType(t reflect.Type, isInput bool) string {
 }
 
 func sortedFieldKeys(m map[string]*fieldDef) []string {
-	keys := make([]string, 0, len(m))
-	for k := range m {
-		keys = append(keys, k)
-	}
-	sort.Strings(keys)
-	return keys
+	return slices.Sorted(maps.Keys(m))
 }

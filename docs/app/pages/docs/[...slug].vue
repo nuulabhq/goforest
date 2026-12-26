@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { guideStop } from '~/lib/scenes'
+import { currentGuideSlug } from '~~/shared/manual'
 import { ArrowLeft, ArrowRight } from 'lucide-vue-next'
 import type { TocHeading } from '~/components/DocsToc.vue'
 import type { SidebarDocMeta } from '~/components/DocsSidebar.vue'
@@ -13,7 +14,18 @@ interface DocResponse extends SidebarDocMeta {
   next: SidebarDocMeta | null
 }
 
-definePageMeta({ layout: 'docs' })
+definePageMeta({
+  layout: 'docs',
+  middleware(to) {
+    if (to.params.version) return
+    const slug = to.path.slice('/docs/'.length)
+    const current = currentGuideSlug(slug)
+    if (slug !== current) return navigateTo(
+      { path: '/docs/' + current, query: to.query, hash: to.hash },
+      { redirectCode: 301, replace: true },
+    )
+  },
+})
 
 const route = useRoute()
 const { prefix, version } = useRelease()
@@ -104,7 +116,7 @@ watch([() => doc.value?.slug, isNight], () => nextTick(renderMermaidBlocks))
     <div class="grid min-w-0 grid-cols-1 lg:grid-cols-[minmax(0,1fr)_clamp(12rem,17vw,14rem)] lg:gap-x-5 xl:gap-x-8">
       <!-- Main Article -->
       <article id="guide-start" tabindex="-1" class="min-w-0">
-        <ArchiveNotice />
+        <ArchiveNotice :checkout-only="doc.checkoutOnly" />
         <GuideChapters v-if="!tutorial" :key="doc.slug" :page="doc" />
         <div ref="proseRef" class="forest-prose" @click="handleProseClick" v-html="doc.html" />
         <GuideChapters v-if="tutorial" :key="doc.slug" :page="doc" />

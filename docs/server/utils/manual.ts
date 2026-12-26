@@ -11,6 +11,26 @@ export function releases() {
   return manual<Release[]>('versions')
 }
 
+// Compare checkout names to our published catalog. A shallow clone may
+// have no tags, in which case we cannot infer availability.
+type APINames = Record<string, string[]>
+const names = new Map<string, APINames>()
+export async function apiNames(version: string) {
+  const lookup = names.get(version) ?? await manual<APINames>(version + '/lookup')
+  names.set(version, lookup)
+  return lookup
+}
+
+export async function apiAvailability(version: string) {
+  const { forestVersion, forestStable } = useRuntimeConfig().public
+  if (version !== forestVersion || (!names.has(forestStable) && !(await releases()).some(r => r.version === forestStable))) {
+    return (_key: string, _symbol?: string) => undefined
+  }
+  const published = await apiNames(forestStable)
+  return (key: string, symbol?: string) =>
+    (!Object.hasOwn(published, key) || (symbol && !published[key]?.includes(symbol))) ? true : undefined
+}
+
 export async function releaseFor(event: H3Event) {
   const versions = await releases()
   const { version: v = versions[0]!.version, revision } = getQuery(event)

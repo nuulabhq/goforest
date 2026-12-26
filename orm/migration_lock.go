@@ -15,6 +15,10 @@ type migrationWrite func(*Migrator, context.Context) ([]string, error)
 // checksums. Taking it after the initial SELECT lets two processes see the
 // same pending versions on an empty database.
 func (m *Migrator) write(ctx context.Context, apply migrationWrite) ([]string, error) {
+	ctx, _, err := m.engine.transactionContext(ctx)
+	if err != nil {
+		return nil, err
+	}
 	seen := make(map[string]bool, len(m.migrations))
 	for _, mig := range m.migrations {
 		if seen[mig.Version] {
@@ -47,7 +51,7 @@ func (m *Migrator) write(ctx context.Context, apply migrationWrite) ([]string, e
 			}
 			return versions, nil
 		case "sqlite", "mysql":
-			if _, nested := ctx.Value(ormTxKey{}).(TxExecutor); nested {
+			if transactionFrom(ctx) != nil {
 				return nil, errors.New("orm: run SQLite and MySQL migrations outside an application transaction")
 			}
 			pool := m.engine.exec.(*sqlDBExecutor).db.(*sql.DB)
@@ -103,7 +107,7 @@ func (m *Migrator) writeSQLite(ctx context.Context, conn *sql.Conn, run migratio
 			}
 		}
 	}()
-	versions, err := run(m, context.WithValue(ctx, ormTxKey{}, tx))
+	versions, err := run(m, context.WithValue(ctx, ormTxKey{}, &transaction{owner: m.engine, tx: tx}))
 	if err != nil {
 		return nil, err
 	}

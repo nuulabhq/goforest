@@ -2,9 +2,11 @@
 
 Run one Forest API and display its greeting in a browser, a server-rendered page or a native app. Every example reads the same JSON, so you can switch clients without changing the Go handler.
 
+For a generated API, [install the universal TypeScript SDK](/docs/sdks/universal-sdk) to share typed queries between client and server. See [authentication](/docs/sdks/identity-providers) for the sign-in forms and [native clients](/docs/sdks/native-sdks) for Swift, Kotlin and Flutter. The examples below use Fetch or a platform HTTP client and work with a hand-written handler too.
+
 ## Start the API
 
-Use the [v0.6.1 CLI](/docs/cli-deployment#start-with-the-project-wizard) in a directory where you can create a project. Leave this terminal running.
+Use the [v0.7.0 CLI](/docs/cli-deployment#start-with-the-project-wizard) in a directory where you can create a project. Leave this terminal running.
 
 ```bash
 forest new trail-api

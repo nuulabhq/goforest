@@ -4,7 +4,7 @@ Give your coding assistant read-only access to a single Go project, versioned Fo
 
 ## Prepare a project connection
 
-The **v0.6.1 CLI** provides `mcp serve`. The **application's dependency** determines which APIs you can use. You can use it with an app on v0.5.0 even though that release's own CLI predates the MCP server.
+The **v0.7.0 CLI** provides `mcp serve`. The **application's dependency** determines which APIs you can use. You can use it with an app on v0.5.0 even though that release's own CLI predates the MCP server.
 
 From a trusted Forest checkout with its Git tags, build the CLI and the local API catalog.
 
@@ -89,7 +89,7 @@ The client may prefix each tool name with the connection name. Look for these ca
 | Tool | Arguments | What to check |
 | --- | --- | --- |
 | `forest_context` | `{"project":"."}` | The module path belongs to your application. Check for a local replacement. |
-| `forest_api` | `{"project":".","query":"forest.New","example":false}` | A normal v0.6.1 dependency should return version `v0.6.1`, provenance `tag-snapshot` and `func New(rootModules []*Module, opts ...Option) *App`. |
+| `forest_api` | `{"project":".","query":"forest.New","example":false}` | A normal v0.7.0 dependency should return version `v0.7.0`, provenance `tag-snapshot` and `func New(rootModules []*Module, opts ...Option) *App`. |
 | `forest_docs_search` | `{"query":"pagination","limit":2}` | The results come from the selected guide directory. These examples use the checkout's guides. |
 
 For a Go workspace or local replacement, confirm the source in a trusted application with `go list -m github.com/nuulabhq/goforest`. Pass an explicit `"version":"checkout"` only if the application uses the same source you supplied to `--api-dir`. For a pinned release, supply its exact tag. A version warning is a reason to check the dependency before editing. [Compare a tag and the checkout](/docs/cli-deployment/api-lookup#compare-a-release-with-a-checkout).

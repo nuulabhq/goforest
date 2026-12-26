@@ -3,15 +3,19 @@ package main
 import (
 	"cmp"
 	"context"
+	"crypto/sha256"
 	"errors"
+	"fmt"
 	"go/ast"
 	"go/parser"
 	"go/token"
 	"io"
+	"io/fs"
 	"os"
 	"path"
 	"regexp"
 	"slices"
+	"strconv"
 	"strings"
 	"unicode"
 	"unicode/utf8"
@@ -155,49 +159,180 @@ func taskDeclaration(fs *token.FileSet, name string, d ast.Decl, words []string)
 }
 
 func (p *projectContext) focus(ctx context.Context, dir, query string) error {
+	return p.focusPage(ctx, dir, query, "", "")
+}
+
+func (p *projectContext) partial(reason string) {
+	p.Truncated = true
+	if !slices.Contains(p.Partial, reason) {
+		p.Partial = append(p.Partial, reason)
+	}
+}
+
+type taskPage struct {
+	key                 string
+	start, offset, next int
+}
+
+// Use a single representation for each matched declaration, so cursor
+// offsets stay interchangeable between full and brief pages.
+func (p *projectContext) formatTask(brief bool) int {
+	if !brief {
+		return 500
+	}
+	for _, m := range p.Matches {
+		p.Locations = append(p.Locations, fmt.Sprintf("%s:%d-%d %s", m.File, m.Line, m.End, m.Symbol))
+	}
+	p.Matches, p.Features, p.Modules, p.Files, p.Commands = nil, nil, nil, nil, nil
+	return 180
+}
+
+// Each scan returns ranked declarations in pages. Finish the current set of
+// matches before advancing to the first entry of the next scan.
+func (p *projectContext) taskCursor() {
+	page := p.taskPage
+	if page == nil {
+		return
+	}
+	p.NextCursor = ""
+	count := len(p.Matches) + len(p.Locations)
+	if page.offset+count < p.MatchCount {
+		if count > 0 {
+			p.NextCursor = fmt.Sprintf("%s:%d:%d", page.key, page.start, page.offset+count)
+		}
+	} else if page.next > 0 {
+		p.NextCursor = fmt.Sprintf("%s:%d:0", page.key, page.next)
+	}
+}
+func taskDirectory(name string) bool {
+	return validDirectory(name) && !slices.Contains([]string{"vendor", "node_modules", "reference", "testdata", "dist", "bin", "build"}, name)
+}
+
+// A package selected by an agent must be inside this module. Check every
+// component before using the path for inspection or trusted MCP test runs.
+func validatePackageScope(root *os.Root, scope string) error {
+	if !fs.ValidPath(scope) || len(scope) > 320 {
+		return errors.New("invalid package scope")
+	}
+	if scope != "." {
+		folder := "."
+		for _, name := range strings.Split(scope, "/") {
+			folder = path.Join(folder, name)
+			if !taskDirectory(name) {
+				return errors.New("invalid package scope")
+			}
+			info, err := root.Lstat(folder)
+			if err != nil || !info.IsDir() {
+				return errors.New("scope must be a project directory without symlinks")
+			}
+			if _, err := root.Lstat(folder + "/go.mod"); !os.IsNotExist(err) {
+				return errors.New("select the nested module root instead")
+			}
+		}
+	}
+	return nil
+}
+
+func (p *projectContext) focusPage(ctx context.Context, dir, query, scope, cursor string) error {
 	words, err := taskWords(query)
 	if err != nil {
 		return err
+	}
+	if scope == "" {
+		scope = "."
 	}
 	root, err := os.OpenRoot(dir)
 	if err != nil {
 		return errors.New("cannot inspect project")
 	}
 	defer root.Close()
+	if err := validatePackageScope(root, scope); err != nil {
+		return err
+	}
+	// A cursor is a bounded traversal position, never a user-controlled path.
+	// The key catches accidental reuse for a different query or subtree.
+	const maxEntries = 65536
+	page := &taskPage{key: fmt.Sprintf("%.8x", sha256.Sum256([]byte(query+"\x00"+scope)))}
+	if cursor != "" {
+		parts := strings.SplitN(cursor, ":", 3)
+		if len(parts) != 3 || len(cursor) > 40 || parts[0] != page.key {
+			return errors.New("invalid task cursor")
+		}
+		start, e1 := strconv.Atoi(parts[1])
+		offset, e2 := strconv.Atoi(parts[2])
+		if e1 != nil || e2 != nil || start < 0 || start >= maxEntries || offset < 0 || offset > 1<<20 || start == 0 && offset == 0 {
+			return errors.New("invalid task cursor")
+		}
+		page.start, page.offset = start, offset
+	}
+	p.taskPage = page
+	if p.Truncated {
+		p.partial("project_summary")
+	}
 	var matches []taskMatch
-	files, left, entries := 0, 8<<20, 4096
-	fs := token.NewFileSet()
+	files, left, visited := 0, 8<<20, 0
+	remainingEntries := maxEntries
+	fset := token.NewFileSet()
 	var scan func(string) error
 	scan = func(folder string) error {
-		if len(folder) > 320 || entries <= 0 || left <= 0 || files >= 512 {
-			p.Truncated = true
+		if remainingEntries == 0 {
+			p.partial("scope_required")
+			return nil
+		}
+		if len(folder) > 320 {
+			p.partial("path_length")
 			return nil
 		}
 		f, err := root.Open(folder)
 		if err != nil {
-			p.Truncated = true
+			p.partial("directory_read")
 			return nil
 		}
-		items, readErr := f.ReadDir(entries + 1)
+		// Skip already visited entries without parsing their source. Bound
+		// metadata work even when the caller supplies a very large offset.
+		items, readErr := f.ReadDir(remainingEntries + 1)
+		if len(items) > remainingEntries {
+			items = items[:remainingEntries]
+			p.partial("scope_required")
+		}
+		remainingEntries -= len(items)
 		f.Close()
 		if readErr != nil && readErr != io.EOF {
-			p.Truncated = true
+			p.partial("directory_read")
 			return nil
 		}
-		if len(items) > entries {
-			items = items[:entries]
-			p.Truncated = true
+		type item struct {
+			os.DirEntry
+			priority int
 		}
-		entries -= len(items)
-		slices.SortFunc(items, func(a, b os.DirEntry) int { return cmp.Compare(a.Name(), b.Name()) })
-		for _, e := range items {
+		ordered := make([]item, len(items))
+		for i, e := range items {
+			ordered[i] = item{e, matchTerms(e.Name(), words)}
+		}
+		slices.SortFunc(ordered, func(a, b item) int {
+			if n := cmp.Compare(b.priority, a.priority); n != 0 {
+				return n
+			}
+			return cmp.Compare(a.Name(), b.Name())
+		})
+		for _, e := range ordered {
 			if ctx.Err() != nil {
 				return ctx.Err()
 			}
+			if visited >= maxEntries {
+				p.partial("scope_required")
+				return fs.SkipAll
+			}
+			if visited-page.start >= 4096 {
+				page.next = visited
+				p.partial("entries")
+				return fs.SkipAll
+			}
+			visited++
 			name := e.Name()
 			rel := path.Join(folder, name)
 			if e.IsDir() {
-				if !validDirectory(name) || strings.HasPrefix(name, ".") || strings.HasPrefix(name, "_") || slices.Contains([]string{"vendor", "node_modules", "reference", "testdata", "dist", "bin", "build"}, name) {
+				if !taskDirectory(name) {
 					continue
 				}
 				if _, err := root.Lstat(rel + "/go.mod"); !os.IsNotExist(err) {
@@ -208,58 +343,65 @@ func (p *projectContext) focus(ctx context.Context, dir, query string) error {
 				}
 				continue
 			}
-			if !doctorFilename.MatchString(name) || !regularPath(root, rel) {
+			if visited <= page.start || !doctorFilename.MatchString(name) || !regularPath(root, rel) {
 				continue
 			}
-			if files >= 512 || left <= 0 {
-				p.Truncated = true
-				return nil
+			if files >= 512 {
+				page.next = visited - 1
+				p.partial("files")
+				return fs.SkipAll
 			}
 			src := p.source(root, rel)
 			files++
-			left -= len(src)
-			if src == nil || left < 0 {
-				p.Truncated = true
+			if src == nil {
+				p.partial("source_unavailable")
 				continue
 			}
-			file, err := parser.ParseFile(fs, rel, src, parser.SkipObjectResolution)
+			if len(src) > left {
+				page.next = visited - 1
+				p.partial("bytes")
+				return fs.SkipAll
+			}
+			left -= len(src)
+			file, err := parser.ParseFile(fset, rel, src, parser.SkipObjectResolution)
 			if err != nil {
-				p.Truncated = true
+				p.partial("parse")
 				continue
 			}
 			for _, decl := range file.Decls {
-				if m, ok := taskDeclaration(fs, rel, decl, words); ok {
+				if m, ok := taskDeclaration(fset, rel, decl, words); ok {
 					matches = append(matches, m)
 				}
 			}
 		}
 		return nil
 	}
-	if err = scan("."); err != nil {
+	if err := scan(scope); err != nil && err != fs.SkipAll {
 		return err
 	}
 	slices.SortStableFunc(matches, func(a, b taskMatch) int { return cmp.Compare(b.score, a.score) })
-	// Place one representative of each role first so a large controller cannot
-	// crowd useful test and service locations out of a short response.
+	// Put one representative per role first without removing any matches.
 	roles := map[string]bool{}
+	ordered := make([]taskMatch, 0, len(matches))
+	var rest []taskMatch
 	for _, m := range matches {
-		if !roles[m.Role] {
-			roles[m.Role] = true
-			p.Matches = append(p.Matches, m)
+		if roles[m.Role] {
+			rest = append(rest, m)
+			continue
 		}
+		roles[m.Role] = true
+		ordered = append(ordered, m)
 	}
-	for _, m := range matches {
-		if len(p.Matches) >= 12 {
-			break
-		}
-		if !slices.ContainsFunc(p.Matches, func(a taskMatch) bool { return a.File == m.File && a.Line == m.Line }) {
-			p.Matches = append(p.Matches, m)
-		}
+	ordered = append(ordered, rest...)
+	p.MatchCount = len(ordered)
+	if page.offset > 0 && page.offset >= len(ordered) || page.start > 0 && page.start >= visited {
+		return errors.New("stale task cursor, restart search")
 	}
-	p.MatchCount = len(matches)
-	if len(matches) > len(p.Matches) {
-		p.Truncated = true
+	p.Matches = slices.Clone(ordered[page.offset:min(page.offset+12, len(ordered))])
+	if page.offset+len(p.Matches) < len(ordered) {
+		p.partial("matches")
 	}
+	p.taskCursor()
 	p.Modules = []string{}
 	p.InternalPackages = nil
 	p.Features = []string{}

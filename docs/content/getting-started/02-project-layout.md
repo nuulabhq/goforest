@@ -4,7 +4,7 @@ Follow a request from the generated application into a service, add a users endp
 
 ## Generate the starting project
 
-Use the [v0.6.1 CLI](/docs/cli-deployment#1-installing-the-forest-cli) for the layout below. Start in a directory where `timber-api` doesn't exist. If you already have the service from [Getting Started](/docs/getting-started#scaffold-a-new-application), continue in its root directory with the next section. Leave any existing `modules/users` files in place.
+Use the [v0.7.0 CLI](/docs/cli-deployment#1-installing-the-forest-cli) for the layout below. Start in a directory where `timber-api` doesn't exist. If you already have the service from [Getting Started](/docs/getting-started#scaffold-a-new-application), continue in its root directory with the next section. Leave any existing `modules/users` files in place.
 
 ```bash
 forest new timber-api --module example.com/timber-api

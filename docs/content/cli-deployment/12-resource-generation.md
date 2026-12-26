@@ -4,7 +4,7 @@ Build an orders module with five HTTP operations, strict request decoding, numbe
 
 ## Preview the orders module
 
-Install the [v0.6.1 CLI](/docs/cli-deployment#1-installing-the-forest-cli) and start in a directory where `shop` does not exist. The generated application uses the same Forest release as the CLI.
+Install the [v0.7.0 CLI](/docs/cli-deployment#1-installing-the-forest-cli) and start in a directory where `shop` does not exist. The generated application uses the same Forest release as the CLI.
 
 ```bash
 forest new shop --module example.org/shop
@@ -14,7 +14,7 @@ go list -m github.com/nuulabhq/goforest
 forest generate resource Order --tenant --pagination --validation --tests --dry-run
 ```
 
-Look for `github.com/nuulabhq/goforest v0.6.1` in the module listing. The preview leaves the project unchanged.
+Look for `github.com/nuulabhq/goforest v0.7.0` in the module listing. The preview leaves the project unchanged.
 
 ```text
   In-memory CRUD at /tenants/:tenant/orders. order.Module() denies all requests until you use order.WithTenant(verifiedTenant).
@@ -23,7 +23,7 @@ Look for `github.com/nuulabhq/goforest v0.6.1` in the module listing. The previe
   WOULD REGISTER main.go
 ```
 
-Use `--dir internal/features` to change the parent directory. Add `--no-register` to leave the application root unchanged. If your bootstrap uses `forest.New(nil)`, import the generated package and change its first argument to `[]*forest.Module{order.Module()}`. See [manual registration](/docs/getting-started/project-layout#connect-the-feature) for other layouts.
+Use `--dir internal/features` to change the parent directory. Add `--no-register` to leave the application root unchanged. When the v0.7.0 CLI finds one unambiguous `forest.New(nil)` constructor, it imports the generated package and changes the first argument to `[]*forest.Module{order.Module()}`. Confirm `WOULD REGISTER main.go` in the preview. See [manual registration](/docs/getting-started/project-layout#connect-the-feature) for custom layouts.
 
 ## Generate and test
 

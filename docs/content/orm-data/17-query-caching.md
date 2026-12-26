@@ -72,13 +72,14 @@ If deleting the cache entry fails, the database may already contain the new valu
 - `Cache(ttl)` derives its key from the base table, SQL text and JSON-encoded arguments. It omits preload configuration, database connection identity and session settings.
 - `Cache(ttl, key)` uses the supplied suffix in place of the SQL and arguments. A constant key such as `"featured"` would make every park share one result.
 - [WithCacheStore](/reference/orm#WithCacheStore) sets an engine default. The builder can also supply a store. A store alone does not enable caching. Set a positive query TTL.
-- Use uncached reads for [locked rows](/docs/orm-data/row-locking), transaction-sensitive decisions and [row security](/docs/orm-data/row-security) unless a separate authorization-aware caching strategy is in place.
+- Forest v0.7.0 bypasses both cache lookup and publication for [locked rows](/docs/orm-data/row-locking) and transaction-bound reads, including [row security](/docs/orm-data/row-security). Existing entries can still be stale after a commit. Invalidate them explicitly.
+- On v0.6.1, omit `Cache` on those queries. Otherwise an earlier entry can hide a transaction's own writes, or a read can publish a change that later rolls back.
 
 ## Cache a composed response instead
 
 When building a landing page from several sources, call `cache.RememberWithTags` with an application key and tags such as `park:7`. Check whether the store implements [Tagger](/reference/cache#Tagger) before depending on tag eviction. This helper writes the tagged entry after successful reads as well as misses, which can refresh its lifetime. Singleflight coordination uses the key string across stores in the same process. Include application and tenant identity in that string.
 
 ```bash
-go test ./orm -run TestORMQueryCacheAndOptimisticLocking -v
+go test ./orm -run 'TestORMQueryCacheAndOptimisticLocking|TestTransactionBypassesQueryCache|TestForUpdateBypassesCacheAndReplicas' -v
 go test ./cache -run 'TestLRUEvictionStatsTagsAndSingleflight|TestCacheRememberAndInterceptor' -v
 ```

@@ -129,13 +129,15 @@ The first dispatch finishes with one unread item and no mail. The second sends e
 
 ## Render transactional email
 
-[mail.New](/reference/mail#New) accepts a driver and optional default sender. A nil driver selects the fake, which captures mail locally. Use an explicitly configured [SMTP driver](/reference/mail#NewSMTPDriver) or [Resend driver](/reference/mail#NewResendDriver) when delivery is intended. Check sender and recipient configuration if you see `mail: From address is required` or `mail: at least one To recipient is required`.
+[mail.New](/reference/mail#New) accepts a driver and optional default sender. A nil driver selects the fake, which captures mail locally. In Forest v0.7.0, [configure a server-side provider](/docs/sdks/email-providers) with `mail.FromEnv()`. You can also pass an explicit [SMTP driver](/reference/mail#NewSMTPDriver) or [Resend driver](/reference/mail#NewResendDriver) when delivery is intended. Check sender and recipient configuration if you see `mail: From address is required` or `mail: at least one To recipient is required`.
 
 For a branded receipt, [SendTemplate](/reference/mail#Mailer.SendTemplate) accepts a filesystem, a template pattern, an optional named template, the render data and a message. The rendered output fills `HTML`. Supply a text version in the message and test both representations through [FakeDriver.Sent](/reference/mail#FakeDriver.Sent). Localize the subject and text before delivery using [translation bundles](/docs/batteries-ecosystem/i18n).
 
 ## Move delivery to a worker
 
 [SendQueued](/reference/mail#Mailer.SendQueued) enqueues a serialized message under `forest.mail.send`. Register [QueueHandler](/reference/mail#Mailer.QueueHandler) for that job type in the worker. Passing a nil queue sends immediately. With a real queue, distinguish acceptance from delivery in logs and metrics. Store a stable delivery identifier if the worker might receive the same job twice.
+
+For verification, magic links and password reset, use [encrypted account mail](/docs/sdks/account-mail) to keep one-time credentials out of ordinary job payloads.
 
 See [TimberDesk](/examples/timberdesk) for mail and notification wiring. The repository tests exercise templating, MIME, queues and dispatch with local fixtures.
 

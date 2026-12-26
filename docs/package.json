@@ -1,6 +1,6 @@
 {
   "name": "forest-docs",
-  "version": "0.6.1",
+  "version": "0.7.0",
   "private": true,
   "type": "module",
   "packageManager": "pnpm@12.29.0",
@@ -8,7 +8,7 @@
     "node": ">=22.0.0"
   },
   "scripts": {
-    "dev": "nuxt dev --port 4500",
+    "dev": "nuxt dev --host 127.0.0.1 --port 4500 --strictPort",
     "build": "nuxt build",
     "generate": "nuxt generate",
     "preview": "nuxt preview --port 4500",

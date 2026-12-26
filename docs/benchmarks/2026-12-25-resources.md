@@ -2,7 +2,7 @@
 
 On December 25, 2026 we ran 39 coding sessions. All 39 submissions passed the independent grader. Generating an orders API reduced median command text by **55.1%**. Requiring Forest tools to edit two existing services increased median shell output. All nine agents free to choose a framework picked Chi.
 
-[Explore the individual models](2026-12-25-resources.html) · [Download the measurements and source fingerprints](2026-12-25-resources.json) · [Earlier application run](2026-12-25-next.md)
+[Explore the individual models](2026-12-25-resources.html) · [Download the measurements and source fingerprints](2026-12-25-resources.json) · [Earlier application run](https://github.com/nuulabhq/goforest/blob/v0.6.1/docs/benchmarks/2026-12-25-next.md)
 
 ## Adding an orders API
 

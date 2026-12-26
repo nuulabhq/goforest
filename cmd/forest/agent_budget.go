@@ -81,7 +81,7 @@ func (p *projectContext) limit(n int) {
 	if fits(p, n) {
 		return
 	}
-	p.Truncated = true
+	p.partial("budget")
 	for _, list := range []*[]string{&p.Files, &p.InternalPackages, &p.Modules, &p.Features, &p.Commands} {
 		for len(*list) > 0 && !fits(p, n) {
 			*list = (*list)[:len(*list)-1]
@@ -89,6 +89,11 @@ func (p *projectContext) limit(n int) {
 	}
 	for len(p.Matches) > 0 && !fits(p, n) {
 		p.Matches = p.Matches[:len(p.Matches)-1]
+		p.taskCursor()
+	}
+	for len(p.Locations) > 0 && !fits(p, n) {
+		p.Locations = p.Locations[:len(p.Locations)-1]
+		p.taskCursor()
 	}
 	// Never lose a changed/removed path as a cursor advances.
 }

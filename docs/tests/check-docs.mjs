@@ -71,7 +71,13 @@ for (const text of [read('README.md'), onboarding, read('docs/content/17-learn.m
   assert.ok(text.includes('go get github.com/nuulabhq/goforest@' + stable), 'Forest installation version drift')
 }
 assert.ok(read('README.md').includes('http://localhost:4500/docs'))
-assert.ok(read('docs/package.json').includes('nuxt dev --port 4500'))
+const dev = JSON.parse(read('docs/package.json')).scripts.dev.split(/\s+/)
+assert.deepEqual(dev.slice(0, 2), ['nuxt', 'dev'])
+assert.ok(dev.includes('--strictPort'))
+for (const [flag, value] of [['--host', '127.0.0.1'], ['--port', '4500']]) {
+  assert.equal(dev.filter(arg => arg === flag).length, 1, flag)
+  assert.equal(dev[dev.indexOf(flag) + 1], value, flag)
+}
 const current = await get('/api/docs')
 assert.equal(current.version, latest)
 assert.deepEqual(current.pages.map(p => p.slug), current.sections.flatMap(s => s.items.map(p => p.slug)),
@@ -86,7 +92,33 @@ for (const parent of current.pages.filter(p => !p.parentSlug)) {
     assert.equal(c.landmarkId, parent.landmarkId)
   })
 }
-paths.set('/', ids(await get('/', 'text/html')))
+// Early checkout bookmarks used CLI chapter URLs. Check redirects and the
+// canonical section API without advertising duplicate guide entries.
+for (const chapter of ['universal-sdk', 'advanced-queries', 'sdk-services', 'native-sdks', 'identity-providers']) {
+  const old = 'cli-deployment/' + chapter
+  const slug = 'sdks/' + chapter
+  assert.equal(current.pages.find(p => p.slug === slug)?.parentSlug, 'sdks', slug)
+  assert.ok(!current.pages.some(p => p.slug === old), old + ' was listed twice')
+  const response = await fetch(new URL('/docs/' + old + '?from=bookmark', origin), {
+    redirect: 'manual', signal: AbortSignal.timeout(30_000),
+  })
+  await response.body?.cancel()
+  assert.equal(response.status, 301, old)
+  assert.equal(response.headers.get('location'), '/docs/' + slug + '?from=bookmark')
+  const part = await get('/api/docs/' + old + '?section=guide-start')
+  assert.equal(part.source, '/docs/' + slug + '#guide-start')
+}
+const home = await get('/', 'text/html')
+paths.set('/', ids(home))
+assert.match(home, /<link [^>]*href="\/api\/quickstart\?version=checkout"/)
+assert.match(home, /<link [^>]*href="\/llms.txt\?version=checkout"/)
+assert.ok(paths.get('/').has('starter-orders') && paths.get('/').has('starter-minimal'))
+const quickstart = await get('/api/quickstart')
+paths.set('/api/quickstart', new Set())
+assert.equal(quickstart.version, latest)
+assert.equal(quickstart.discovery.cli, 'forest discover --json')
+assert.equal(quickstart.discovery.mcp_resource, 'forest://discover')
+assert.ok(JSON.stringify(quickstart).length < 3000, 'Keep the starter response compact')
 for (const page of ['/learn', '/playground', '/versions', '/examples']) paths.set(page, new Set())
 for (const path of ['/llms.txt', '/llms-full.txt']) {
   const body = await get(path, 'text/plain')
@@ -110,6 +142,8 @@ for (const [path, status] of [
   ['/api/search?limit=13', 400],
   ['/api/reference/forest?symbol=New&revision=stale', 409],
   ['/llms.txt?version=checkout&revision=stale', 409],
+  ['/api/quickstart?version=missing', 404],
+  ['/api/quickstart?revision=stale', 409],
 ]) {
   const response = await fetch(new URL(path, origin))
   assert.equal(response.status, status, path)
@@ -146,6 +180,20 @@ for (const release of releases) {
   assert.equal(first.text + second.text, (await get(intro + '&limit=2412')).text)
   assert.ok(!('html' in first || 'markdown' in first))
   const index = await get('/llms.txt?version=' + version, 'text/plain')
+  const pathToStart = '/api/quickstart?version=' + version
+  assert.ok(index.includes(pathToStart))
+  const start = await get(pathToStart + '&revision=' + revision)
+  assert.equal(start.revision, revision)
+  assert.equal(start.release, prefix ? version : stable)
+  assert.equal(start.install, 'go get github.com/nuulabhq/goforest@' + start.release)
+  assert.equal(Boolean(start.discovery), start.release === stable)
+  if (start.release === stable) {
+    assert.deepEqual(start.starters.map(s => s.id), ['minimal', 'orders'])
+    for (const starter of start.starters) {
+      assert.ok(docs.pages.some(page => prefix + '/docs/' + page.slug === starter.guide))
+      for (const step of starter.steps) assert.ok(step.command.includes('/cmd/forest@' + stable + ' '))
+    }
+  } else assert.equal(start.starters, undefined)
   const full = await get('/llms-full.txt?version=' + version, 'text/plain')
   assert.ok(index.includes('/llms-full.txt?version=' + version))
   for (const p of docs.pages) {
@@ -251,6 +299,50 @@ for (const [, file, slug] of original.matchAll(/file: '([^']+)',\s+slug: '([^']+
 }
 assert.equal(bookmarks, 215, 'Original bookmark inventory changed')
 
+// Exact headings alone do not capture how readers ask for help.
+const questions = [
+  ['pagination', ['orm-data/pagination']],
+  ['how to paginate results', ['orm-data/pagination']],
+  ['how do I paginate my results?', ['orm-data/pagination']],
+  ['how to reset a password', ['sdks/identity-providers', 'sdks/account-mail']],
+  ['redis sessions', ['sdks/shared-sessions']],
+  ['send email with resend', ['sdks/email-providers']],
+  ['connect Claude Code', ['cli-deployment/editor-mcp']],
+  ['enable MFA', ['sdks/identity-providers']],
+  ['how can I connect to postgres', ['databases-datalakes-nosql/connections', 'databases-datalakes-nosql/postgres-pools']],
+  ['how do I migrate my database', ['cli-deployment/database-commands', 'orm-data/migrations']],
+]
+for (const [q, chapters] of questions) {
+  const { hits } = await get('/api/search?' + new URLSearchParams({ q, limit: '3', compact: '1' }))
+  const rank = hits.findIndex(hit => chapters.includes(hit.url.split('#')[0].slice('/docs/'.length)))
+  check(rank >= 0, 'No top-three guide for “' + q + '” ' + hits.map(hit => hit.url).join(', '))
+  if (rank >= 0) console.log('Search “' + q + '” ranked ' + (rank + 1))
+}
+for (const slug of ['sdks', 'sdks/universal-sdk', 'cli-deployment/blueprints', 'learn/shop']) {
+  const guide = current.pages.find(p => p.slug === slug)
+  const preview = !releases[1].guides.includes(slug)
+  assert.equal(Boolean(guide.checkoutOnly), preview, slug)
+  const page = await get('/api/docs/' + slug)
+  assert.equal(page.html.includes('Source checkout required'), preview, slug + ' copy controls')
+  const { hits } = await get('/api/search?' + new URLSearchParams({ q: guide.title, compact: '1' }))
+  const hit = hits.find(hit => hit.url === '/docs/' + slug)
+  assert.ok(hit, slug + ' search result')
+  assert.equal(Boolean(hit.checkoutOnly), preview, slug + ' search availability')
+}
+
+const published = JSON.parse(read('docs/.cache/forest-api/' + stable + '.json')).packages
+for (const [key, symbol] of [['forest', 'New'], ['mail', 'FromEnv'], ['blueprint', 'Document']]) {
+  const stablePackage = published.find(pkg => pkg.meta.key === key)
+  const preview = !stablePackage?.symbols.some(item => item.id === symbol)
+  const page = await get('/api/reference/' + key)
+  assert.equal(Boolean(page.meta.checkoutOnly), !stablePackage)
+  const part = await get('/api/reference/' + key + '?symbol=' + symbol)
+  assert.equal(Boolean(part.checkoutOnly), preview)
+  const { hits } = await get('/api/search?q=' + key + '.' + symbol + '&limit=1&compact=1')
+  assert.equal(hits[0].url, part.source)
+  assert.equal(Boolean(hits[0].checkoutOnly), preview)
+}
+
 const examples = await get('/api/examples')
 assert.equal(examples.length, current.exampleCount)
 // The integration package only contains backend tests. The app catalog lists runnable directories.
@@ -316,7 +408,7 @@ await each(queries, async ({ term, version, target }) => {
 
 // Also check the server-rendered documents. Navigation, package notes, and
 // example links are added by the UI and absent from the Markdown API.
-const render = new Set([...paths.keys()].filter(p => !p.startsWith('/versions/') && !p.endsWith('.txt')))
+const render = new Set([...paths.keys()].filter(p => !p.startsWith('/versions/') && !p.endsWith('.txt') && p !== '/api/quickstart'))
 for (const r of releases.slice(1)) {
   for (const path of ['/docs', '/docs/getting-started', '/reference', '/reference/agent/network']) {
     render.add('/versions/' + r.version + path)

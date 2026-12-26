@@ -4,7 +4,7 @@ Build a command that counts module directories, run it on a schedule and check h
 
 ## Run a command without starting HTTP
 
-Use the [v0.6.1 CLI](/docs/cli-deployment#1-installing-the-forest-cli) and a fresh HTTP application. The console lives in the generated project. Installing the CLI alone leaves an older project's source unchanged. The standalone MCP starter has its own entry point.
+Use the [v0.7.0 CLI](/docs/cli-deployment#1-installing-the-forest-cli) and a fresh HTTP application. The console lives in the generated project. Installing the CLI alone leaves an older project's source unchanged. The standalone MCP starter has its own entry point.
 
 ```bash
 forest new ranger-api --module example.org/ranger-api

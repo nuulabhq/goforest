@@ -14,12 +14,13 @@ type testFailure struct {
 	Detail  string `json:"detail,omitempty"`
 }
 type testReport struct {
-	Passed    int           `json:"passed"`
-	Failed    int           `json:"failed"`
-	Skipped   int           `json:"skipped,omitempty"`
-	Coverage  string        `json:"coverage,omitempty"`
-	Failures  []testFailure `json:"failures,omitempty"`
-	Truncated bool          `json:"truncated,omitempty"`
+	Verification string        `json:"verification,omitempty"`
+	Passed       int           `json:"passed"`
+	Failed       int           `json:"failed"`
+	Skipped      int           `json:"skipped,omitempty"`
+	Coverage     string        `json:"coverage,omitempty"`
+	Failures     []testFailure `json:"failures,omitempty"`
+	Truncated    bool          `json:"truncated,omitempty"`
 }
 
 func (r *testReport) fail(pkg, name, detail string) {

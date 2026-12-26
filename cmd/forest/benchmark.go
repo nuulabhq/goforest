@@ -138,6 +138,7 @@ func newBenchmarkCmd() *cobra.Command {
 	}
 	var answer, forestDir string
 	var elapsed time.Duration
+	var usageFile string
 	var interventions, tokens, inputTokens, cached, outputTokens, toolCalls, modelCalls int
 	var cost float64
 	var violation bool
@@ -176,6 +177,16 @@ func newBenchmarkCmd() *cobra.Command {
 			if c.Flags().Changed("model-calls") {
 				measures.ModelCalls = &modelCalls
 			}
+			if usageFile != "" {
+				for _, flag := range []string{"input-tokens", "output-tokens", "cached-input-tokens", "model-calls", "tokens"} {
+					if c.Flags().Changed(flag) {
+						return fmt.Errorf("use --usage-file without --%s", flag)
+					}
+				}
+				if err := measures.importUsage(usageFile); err != nil {
+					return err
+				}
+			}
 			if !measures.validCounts() {
 				return errors.New("benchmark counts must be nonnegative, cached input requires a sufficient input token count")
 			}
@@ -212,6 +223,7 @@ func newBenchmarkCmd() *cobra.Command {
 	f.StringVar(&forestDir, "forest-dir", "", "Use this trusted Forest checkout in the temporary grading copy")
 	f.IntVar(&interventions, "interventions", 0, "Observed human corrections through submission")
 	f.DurationVar(&elapsed, "elapsed", 0, "Measured time through submission, for example 90s")
+	f.StringVar(&usageFile, "usage-file", "", "Local JSON Lines of normalized per-call token usage, including retries")
 	f.IntVar(&inputTokens, "input-tokens", 0, "Cumulative input tokens through submission, including cache hits")
 	f.IntVar(&outputTokens, "output-tokens", 0, "Cumulative generated tokens through submission")
 	f.IntVar(&cached, "cached-input-tokens", 0, "Cumulative cached subset of input tokens")

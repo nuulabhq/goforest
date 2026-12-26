@@ -1,0 +1,9 @@
+name: forest_client
+description: Type-safe Forest SDK generated from a reviewed application blueprint
+publish_to: none
+version: 0.1.0
+environment:
+  sdk: '>=3.4.0 <4.0.0'
+dependencies:
+  http: ^1.3.0
+  cryptography: ^2.7.0

@@ -44,7 +44,9 @@ func newRootCmd() *cobra.Command {
 
 	root.AddCommand(
 		newVersionCmd(),
+		newSDKCmd(), newBlueprintPlanCmd(), newBlueprintExportCmd(), newBlueprintBuildCmd("build"), newBlueprintSchemaCmd(),
 		newInfoCmd(),
+		newDiscoverCmd(),
 		newContextCmd(),
 		newRecipeCmd(),
 		newDoctorCmd(),
@@ -141,6 +143,9 @@ Supported kinds:
 			}
 			return nil
 		},
+	}
+	for _, kind := range []string{"api", "sdk", "admin", "tests", "policies", "events", "factories", "seed"} {
+		cmd.AddCommand(newBlueprintBuildCmd(kind))
 	}
 	cmd.Flags().BoolVar(&options.Tenant, "tenant", false, "Resource only. Require verified tenant membership and isolate storage per tenant")
 	cmd.Flags().BoolVar(&options.Pagination, "pagination", false, "Resource only. Paginate the list endpoint with page and per_page")

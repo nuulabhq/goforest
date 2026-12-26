@@ -2,6 +2,7 @@
 import { Search, X, CornerDownLeft, Sparkles } from 'lucide-vue-next'
 
 interface SearchHit {
+  checkoutOnly?: boolean
   url: string
   slug: string
   title: string
@@ -172,6 +173,7 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKeydown))
                   {{ hit.trail }}
                 </span>
                 <span class="text-sm font-bold text-[var(--text)]">{{ hit.title }}</span>
+                <span v-if="hit.checkoutOnly" class="text-xs font-bold text-[var(--text-muted)]">Source checkout required</span>
                 <span v-if="hit.heading" class="text-xs text-[var(--accent-bright)]">› {{ hit.heading }}</span>
               </div>
               <p class="mt-0.5 line-clamp-2 text-xs text-[var(--text-muted)]" v-html="hit.snippet" />

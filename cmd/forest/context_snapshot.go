@@ -83,7 +83,7 @@ func snapshotSources(dir string) (sourceSnapshot, error) {
 // Caller holds the server lock. Keep only the most recent cursor per project.
 func (c *cliServer) projectSnapshot(dir string, in contextInput) (projectContext, error) {
 	if !in.Snapshot && in.Since == "" {
-		return inspectProject(dir)
+		return inspectContext(dir, in.Brief)
 	}
 	var out projectContext
 	prev, ok := c.snapshots[in.Since]
@@ -95,7 +95,7 @@ func (c *cliServer) projectSnapshot(dir string, in contextInput) (projectContext
 		return out, err
 	}
 	if in.Since == "" {
-		out, err = inspectProject(dir)
+		out, err = inspectContext(dir, in.Brief)
 		if err != nil {
 			return out, err
 		}

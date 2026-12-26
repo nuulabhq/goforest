@@ -176,6 +176,28 @@ source.onerror = () => source.close()
 
 Provide a `<div id="reply">` before this script. Closing the connection matters because a browser can reconnect automatically and start another paid generation. For a POST body or custom headers, consume a fetch response with an SSE parser that retains incomplete records across network reads.
 
+## Bound slow readers
+
+In Forest v0.7.0, choose only the incremental events you need. Set `Stream` on `GenerateTextRequest` or `ToolLoopConfig`. A UI stream needs `ai.StreamFullView`. A text editor can request `ai.StreamTextView`. Combine flags with `|` or use `ai.StreamFinalOnly` when only waiting for the result.
+
+```go
+opts := ai.StreamOptions{Views: ai.StreamTextView, MaxPending: 256}
+run, err := ai.StreamText(ctx, ai.GenerateTextRequest{Model: model, Prompt: question, Stream: opts})
+if err != nil { return err }
+defer run.Close()
+for delta := range run.TextStream {
+    if err := editor.Append(delta); err != nil { return err }
+}
+answer, err := run.Wait()
+if err != nil { return err }
+if run.TruncatedViews()&ai.StreamTextView != 0 {
+    return editor.Replace(answer.Text)
+}
+return nil
+```
+
+By default, each view can hold 4,096 undelivered parts. At the limit that view stops accepting parts and delivers its buffered prefix. Other views and generation continue. Replace the partial display with the aggregate after `Wait`. A typed `StreamObject` exposes `Truncated()`. Disabled channels are closed immediately. This limit counts events, so also bound model output and request duration. The v0.6.1 release buffers overflow until drained or cancelled. Always close streams.
+
 ## Handle partial failures
 
 A 200 response only confirms the stream opened. Inspect the `error` event and the final `stoppedBy` value. A tool approval can pause an otherwise successful run. The UI adapter forwards reasoning events, tool payloads and error text as well as visible text. If your users should see only the final answer, select and sanitize events on the server before transmitting them.

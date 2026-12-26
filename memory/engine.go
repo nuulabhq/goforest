@@ -8,6 +8,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"hash/fnv"
+	"maps"
 	"math"
 	"sort"
 	"strconv"
@@ -217,7 +218,7 @@ func (e *Engine) newItem(req AddRequest, text string, cats []string, importance 
 		Text:       text,
 		Scope:      req.Scope,
 		Categories: cats,
-		Metadata:   cloneMap(req.Metadata),
+		Metadata:   maps.Clone(req.Metadata),
 		Importance: math.Min(importance, 1),
 		Hash:       TextHash(text),
 		CreatedAt:  now,
@@ -674,17 +675,6 @@ func mergeCategories(a, b []string) []string {
 	return out
 }
 
-func cloneMap(m map[string]any) map[string]any {
-	if m == nil {
-		return nil
-	}
-	out := make(map[string]any, len(m))
-	for k, v := range m {
-		out[k] = v
-	}
-	return out
-}
-
 // ---------------------------------------------------------------- Search
 
 // Search implements Memory with hybrid retrieval: vector and keyword result
@@ -845,7 +835,7 @@ func (e *Engine) Update(ctx context.Context, id, text string, metadata map[strin
 		items = append(items, arch)
 	}
 	if metadata != nil {
-		it.Metadata = cloneMap(metadata)
+		it.Metadata = maps.Clone(metadata)
 		it.UpdatedAt = now
 	}
 	items = append([]Item{*it}, items...)

@@ -1,0 +1,35 @@
+version: 1
+name: shop
+database: sqlite
+rest: true
+graphql: true
+models:
+  Customer:
+    tenant: tenant_id
+    fields:
+      tenant_id: string
+      name: string
+      email: string
+    relations:
+      orders: hasMany(Order)
+    policy:
+      read: [admin, support]
+      fields: [id, name, email]
+      write: [admin]
+      writable: [name, email]
+  Order:
+    tenant: tenant_id
+    fields:
+      tenant_id: string
+      total: decimal(12,2)
+      status: enum(pending,paid,shipped)
+    relations:
+      customer: belongsTo(Customer)
+    indexes:
+      - name: orders_by_customer
+        fields: [customer_id, tenant_id, id]
+    policy:
+      read: [admin]
+      fields: [id, customer_id, total, status]
+      write: [admin]
+      writable: [customer_id, total, status]

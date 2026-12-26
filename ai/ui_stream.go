@@ -18,6 +18,9 @@ func WriteUIStream(w http.ResponseWriter, stream *StreamTextResult) error {
 		return fmt.Errorf("ai: stream is nil")
 	}
 
+	if !stream.options.enabled(StreamFullView) {
+		return fmt.Errorf("ai: UI streaming requires StreamFullView")
+	}
 	h := w.Header()
 	h.Set("Content-Type", "text/event-stream; charset=utf-8")
 	h.Set("Cache-Control", "no-cache, no-transform")
@@ -244,6 +247,12 @@ func WriteUIStream(w http.ResponseWriter, stream *StreamTextResult) error {
 		}
 	}
 
+	if stream.TruncatedViews()&StreamFullView != 0 {
+		if err := writeEvent(map[string]any{"type": "error", "errorText": "Stream buffer limit reached"}); err != nil {
+			return err
+		}
+		return fmt.Errorf("ai: full stream buffer limit reached")
+	}
 	_, err := fmt.Fprint(w, "data: [DONE]\n\n")
 	if flusher != nil {
 		flusher.Flush()

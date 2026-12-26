@@ -89,7 +89,7 @@ Create two test tenants and a single report for each. Use a restricted database 
 3. Run that same unfiltered read on a reused connection after the transaction ends. Confirm the previous tenant's setting grants no access.
 4. If writes are permitted, try inserting a row for a different test tenant inside the transaction and expect rejection.
 
-Keep one tenant per outer transaction. A nested [savepoint](/docs/orm-data/transactions) is part of the same transaction, so releasing a savepoint can leave the setting active for subsequent outer work. Avoid query caching here. A cache hit can return data without consulting PostgreSQL at all.
+Keep one tenant per outer transaction. A nested [savepoint](/docs/orm-data/transactions) is part of the same transaction, so releasing a savepoint can leave the setting active for subsequent outer work. Avoid sharing cached responses across tenants. Forest v0.7.0 bypasses the ORM query cache inside transactions. On v0.6.1 omit `Cache` explicitly. A cache hit could return data without consulting PostgreSQL at all.
 
 ```bash
 go test ./orm -run TestORMDeclarativeRLSDDLAndWithRLS -v

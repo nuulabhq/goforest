@@ -12,6 +12,7 @@ const groups = computed(() => groupChapters(pages.value.filter(p => p.parentSlug
 // Use the existing shortcuts for long directories. Filter by the selected
 // release so an archived guide can never link to an unavailable chapter.
 const tasks: Record<string, Record<string, string>> = {
+  sdks: { 'universal-sdk': 'Connect a web app', 'native-sdks': 'Connect a mobile app', 'identity-providers': 'Sign in a user', 'shared-sessions': 'Share sessions' },
   'ai-workflows-mcp': { 'generate-text': 'Generate text', agents: 'Build an agent', workflows: 'Run a workflow', 'mcp-server': 'Build an MCP server' },
   'orm-data': { crud: 'Read and write rows', joins: 'Join two tables', migrations: 'Change a schema' },
   'batteries-ecosystem': { configuration: 'Load settings', cache: 'Refresh a cached view', 'mail-notifications': 'Send a notice' },
@@ -54,6 +55,7 @@ const collapsible = computed(() => groups.value.length > 1 || (props.page.chapte
             <span class="font-mono text-[11px] text-[var(--text-muted)]">{{ String(chapter.chapterNumber).padStart(2, '0') }}</span>
             <span class="flex-1">
               <span class="text-sm font-bold text-[var(--accent-bright)]">{{ chapter.shortTitle }} →</span>
+              <span v-if="chapter.checkoutOnly && !page.checkoutOnly" class="ml-2 text-xs font-bold">Source checkout required</span>
               <span class="mt-1 block text-xs leading-5 text-[var(--text-muted)]">{{ chapter.description }}</span>
             </span>
             <span class="hidden font-mono text-[11px] text-[var(--text-muted)] sm:block">{{ chapter.readingMinutes }} min</span>

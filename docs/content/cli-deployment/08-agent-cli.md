@@ -6,7 +6,7 @@ Connect a coding agent to the Forest CLI over standard input and output. Use the
 
 For a project-specific setup, follow the [Codex, Claude Code and Cursor instructions](/docs/cli-deployment/editor-mcp). The general workspace configuration below can serve several apps.
 
-Forest v0.6.1 includes `mcp serve`. Build the CLI from a matching Forest checkout to keep the binary, guides and API catalog together.
+Forest v0.7.0 includes `mcp serve`. Build the CLI from a matching Forest checkout to keep the binary, guides and API catalog together.
 
 ```bash
 make cli
@@ -97,7 +97,7 @@ Point the agent at the documentation directory of a trusted Forest checkout for 
 
 1. Call `forest_docs_search` with `{"query":"pagination","limit":3}`. Each match contains a title, slug, excerpt and offset.
 2. Send the matching `slug` and `offset` to `forest_docs_read`. Omit the offset to read from the beginning. Follow `next_offset` for more text. Positions count Unicode characters.
-3. Compare the examples with the project's dependencies and tests. The server indexes a snapshot of the selected guides at startup. Restart it after changing checkouts. Label a trusted tagged guide directory with `--docs-version v0.6.1`. The default label is `checkout`. The operator must supply matching files. For hosted queries, select `?version=checkout` or a tagged release, then use `&compact=1` on search, `&section=heading-id` on guide reads or `&symbol=New` on the Forest reference. Pass the returned revision on subsequent pages.
+3. Compare the examples with the project's dependencies and tests. The server indexes a snapshot of the selected guides at startup. Restart it after changing checkouts. Label a trusted tagged guide directory with `--docs-version v0.7.0`. The default label is `checkout`. The operator must supply matching files. For hosted queries, select `?version=checkout` or a tagged release, then use `&compact=1` on search, `&section=heading-id` on guide reads or `&symbol=New` on the Forest reference. Pass the returned revision on subsequent pages.
 
 The search defaults to five results and permits up to 20. A read defaults to 8,000 characters and permits up to 20,000. Only guides indexed at startup are available. The hosted site also offers `/llms.txt` and `/llms-full.txt` with an optional `?version=` from the release archive.
 

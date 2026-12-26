@@ -4,7 +4,7 @@ Find missing modules, constructor dependencies and duplicate routes before start
 
 ## Find a missing route
 
-Use the [v0.6.1 CLI](/docs/cli-deployment#1-installing-the-forest-cli). Run the following in a scratch directory. The last two commands deliberately leave the permits module disconnected and ask Doctor to find it.
+Use the [v0.7.0 CLI](/docs/cli-deployment#1-installing-the-forest-cli). Run the following in a scratch directory. The last two commands deliberately leave the permits module disconnected and ask Doctor to find it.
 
 ```bash
 forest new park --module example.org/park
@@ -44,14 +44,14 @@ For example, if `NewPermitsController` takes `*PermitsService`, check that `perm
 ## Use the report in CI or MCP
 
 ```bash
-forest doctor --docs-version v0.6.0 --strict --json > doctor.json
+forest doctor --docs-version v0.7.0 --strict --json > doctor.json
 ```
 
 The command writes the report to standard output even when a finding fails the check. A normal run fails on errors. With `--strict`, warnings also produce a nonzero exit status. Capture the exit status and keep the report for review. A failure to open the project or an invalid option can instead produce a command error.
 
 Read `schema_version`, `ok`, `errors`, `warnings` and `truncated` before processing `diagnostics`. Group findings by `code`. Use `file` and `line` for editor links. Show `evidence` and `fix` to the reviewer. The `check` string is a suggestion for a trusted workspace. Doctor never executes it.
 
-On a [read-only MCP connection](/docs/cli-deployment/agent-cli), send `{"project":"park","strict":true,"docs_version":"v0.6.1"}` to `forest_doctor`. Findings return as data, so a successful tool call can still have `ok: false`. If the guide differs from the dependency or a workspace overrides it, verify the [exact API](/docs/cli-deployment/api-lookup).
+On a [read-only MCP connection](/docs/cli-deployment/agent-cli), send `{"project":"park","strict":true,"docs_version":"v0.7.0"}` to `forest_doctor`. Findings return as data, so a successful tool call can still have `ok: false`. If the guide differs from the dependency or a workspace overrides it, verify the [exact API](/docs/cli-deployment/api-lookup).
 
 ## Check local starter settings
 

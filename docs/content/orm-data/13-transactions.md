@@ -60,9 +60,11 @@ Use a transaction for operations that must succeed together. When the decision n
 
 A service can pass `tx` to a helper such as `savePaymentReference(tx, bookings, row.ID)`. The helper performs work through the same engine and returns an error. It does not have to accept a concrete driver transaction. Use the original context again only after the outer operation returns.
 
-Keep repositories on the same engine within a transaction. The ORM looks up the active transaction by context key. Passing that context to another named engine can route the work through the original transaction. A transaction cannot atomically span two databases this way. For a second database, use an explicit delivery and reconciliation step with a stable operation ID.
+Keep repositories on the same engine within a transaction. In Forest v0.7.0, a read, write or nested transaction on a different engine returns `orm.ErrTransactionMismatch` before sending SQL. Returning that error from the outer callback rolls back earlier work. For a second database, use an explicit delivery and reconciliation step with a stable operation ID.
 
-If you already use [db.DB.WithTx](/reference/db#DB.WithTx), choose one owner for the unit of work. Raw pgx calls made through `database.Q(ctx)` know about that wrapper's context. Starting a separate `engine.Transaction` can begin a second pool transaction. The two APIs have different context keys and nested-call semantics.
+With [db.DB.WithTx](/reference/db#DB.WithTx) and a pgx-backed ORM engine, Forest v0.7.0 shares the transaction through `database.Q(tx)` on the same connection pool. An inner `engine.Transaction` uses a savepoint. An inner `database.WithTx` reuses the active transaction without adding a savepoint. A raw call through a different pool reports `db.ErrTransactionMismatch`. For `QueryRow`, check the error from `Scan`.
+
+**Using v0.6.1?** Keep one engine and one transaction API for the whole operation. That release can route a second engine's operation into the original transaction, and mixing the pgx and ORM transaction helpers can open another connection. Disable query caching on transaction-bound reads.
 
 ## Catch an accidental replica read
 

@@ -228,7 +228,7 @@ func (p projectOptions) apiFiles() (map[string]string, error) {
 	if p.Starter == "minimal" {
 		files = map[string]string{"go.mod": files["go.mod"], ".gitignore": files[".gitignore"],
 			"README.md": fmt.Sprintf("# %s\n\nRun `go mod tidy`, `go test ./...` and `go run .`. Visit http://localhost:%d/hello. Override the port with `PORT`.\n", p.Name, p.Port),
-			"AGENTS.md": "# HTTP service\n\nRegister standard net/http handlers in newRouter in main.go. Cover changes with httptest in main_test.go. Use `forest context --task \"<change>\"` to locate declarations, `forest recipe` for version-aware patterns and `forest test --agent` for compact results from `go test -race ./...`. Use `forest context --agents` after changing the layout.\n"}
+			"AGENTS.md": "# HTTP service\n\nRegister standard net/http handlers in newRouter in main.go. Cover changes with httptest in main_test.go. Edit known Go files directly. Otherwise choose `forest context --task \"<change>\" --brief` or `forest_context` with `brief=true`. For new CRUD preview `forest g resource Order --validation --pagination --tests --dry-run`. The default resource is public and in memory. Test trusted code once with `forest test --agent` or `forest_test` (race detection enabled). Use `forest context --agents` after changing the layout.\n"}
 		sources = map[string]string{"main.go": "minimal.go.tmpl", "main_test.go": "minimal_test.go.tmpl"}
 	}
 	if p.Auth != "none" {

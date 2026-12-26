@@ -188,7 +188,7 @@ Use `ResourceScopes` on resource registrations and `PromptScopes` on prompt regi
 
 Correlate updates using the token when several jobs run at once. Treat the final tool response as the operation's outcome. Progress only describes work observed so far. Keep callback processing short and close the client after handling pending updates.
 
-Run the [combined regression test](https://github.com/nuulabhq/goforest/blob/v0.6.1/mcp/gaps_test.go) from the checkout.
+Run the [combined regression test](https://github.com/nuulabhq/goforest/blob/v0.7.0/mcp/gaps_test.go) from the checkout.
 
 ```bash
 go test -count=1 -v ./mcp -run '^TestMCPInMemoryClientScopesGuardsProgressResourcesPrompts$'

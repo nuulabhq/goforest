@@ -103,7 +103,7 @@ func previewGeneration(project, baseDir, kind, name string, noRegister bool, opt
 	switch {
 	case modErr != nil || srcErr != nil || err != nil:
 		plan.Registration = "manual"
-		plan.Warning = fmt.Sprintf("Register %s.Module() manually. Automatic registration needs a readable go.mod and one inline forest.New([]*forest.Module{...}) in main.go.", pkg)
+		plan.Warning = fmt.Sprintf("Register %s.Module() manually. Automatic registration needs a readable go.mod and one forest.New call with nil or an inline module list in main.go.", pkg)
 	case edit == nil:
 		plan.Registration = "already_registered"
 	default:

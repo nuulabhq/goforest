@@ -152,7 +152,7 @@ For several independent calls, `registry.ExecuteCalls(ctx, calls)` processes the
 
 An unexpected `failed to parse input` indicates that the handler never received a usable value. An application error such as the range check above comes from inside the handler. An output error can occur after the handler has run. Avoid automatically repeating a state-changing operation on a serialization failure.
 
-Run the [registry tests](https://github.com/nuulabhq/goforest/blob/v0.6.1/tools/tools_advanced_test.go) from the Forest checkout.
+Run the [registry tests](https://github.com/nuulabhq/goforest/blob/v0.7.0/tools/tools_advanced_test.go) from the Forest checkout.
 
 ```bash
 go test -count=1 -v ./tools -run '^Test(NewTool|Registry_ConcurrentExecute|Registry_ExecuteCallsPartialFailure)$'

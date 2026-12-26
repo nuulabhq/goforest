@@ -15,6 +15,7 @@ interface Chapter {
 }
 
 export interface DocMeta extends Chapter {
+  checkoutOnly?: boolean
   slug: string
   file: string
   order: number
@@ -248,6 +249,16 @@ export const GUIDE_CATALOG: GuideDescriptor[] = [
     landmarkId: 'waterfall',
     description: 'Check Go versions, driver requirements, tested operations and integration limits.',
   },
+  {
+    file: '21-sdks.md',
+    slug: 'sdks',
+    shortTitle: 'Client SDKs',
+    section: 'SDKs',
+    trail: 'TRAIL 21',
+    landmark: 'Pine Junction',
+    landmarkId: 'junction',
+    description: 'Connect a web or mobile app to Forest. Sign in, load related records and keep a session across servers.',
+  },
 ]
 
 const FILE_TO_SLUG = new Map(GUIDE_CATALOG.map((g) => [g.file, g.slug]))
@@ -272,6 +283,7 @@ const related: Record<string, [api: string, example: string, playground?: string
   'testing-e2e': ['testing#New', 'starter'],
   'observability-benchmarks': ['trace#NewMiddleware', 'timberops', 'ai'],
   'cli-deployment': ['version#String', 'starter', 'cli'],
+  sdks: ['blueprint/services#New', 'trailshop', 'cli'],
   examples: ['forest#NewModule', 'timberdesk', 'cli'],
   learn: ['forest#Handle', 'starter', 'cli'],
   troubleshooting: ['forest#Provider', 'starter', 'resilience'],
@@ -282,6 +294,11 @@ const related: Record<string, [api: string, example: string, playground?: string
 // A directory next to a numbered guide is its table of contents. The order
 // lives in filenames so inserting a chapter never changes a published URL.
 function chapterGroup(parent: GuideDescriptor, order: number) {
+  if (parent.slug === 'sdks') {
+    if (order < 5) return 'Clients & data'
+    if (order < 7) return 'Authentication & sessions'
+    return 'Account email'
+  }
   if (parent.slug !== 'ai-workflows-mcp') return parent.shortTitle
   if (order < 6) return 'Models & providers'
   if (order < 8) return 'Gateway & routing'
@@ -297,6 +314,7 @@ function chapterGroup(parent: GuideDescriptor, order: number) {
 const sectionOrder = [
   'Fundamentals',
   'HTTP & APIs',
+  'SDKs',
   'Data & Lakes',
   'Security',
   'Distributed & Realtime',
@@ -425,7 +443,15 @@ function archiveMarkdown(raw: string, base: string) {
 }
 
 async function renderPages(version: string): Promise<DocPage[]> {
-  const release = (await releases()).find(r => r.version === version)!
+  const versions = await releases()
+  const release = versions.find(r => r.version === version)!
+  const published = new Set(versions.find(r => r.version === useRuntimeConfig().public.forestStable)?.guides)
+  // Only flag guides that require development binaries. A new tutorial
+  // using published APIs can be read without cloning Forest.
+  const needsSource = (guide: GuideDescriptor) => !archived && !published.has(guide.file) && (
+    guide.slug === 'sdks' || guide.parentSlug === 'sdks' || guide.slug === 'learn/shop'
+    || /^cli-deployment\/(blueprints|generated-apis|generated-apps|schema-inspection|blueprint-agents)$/.test(guide.slug)
+  )
   const archived = version !== useRuntimeConfig().public.forestVersion
   const base = archived ? '/versions/' + version : ''
   const catalog = await guideCatalog(archived ? release.guides : undefined)
@@ -453,6 +479,7 @@ async function renderPages(version: string): Promise<DocPage[]> {
     const words = raw.split(/\s+/).filter(Boolean).length
     metas.push({
       ...desc,
+      checkoutOnly: needsSource(desc) || undefined,
       order: idx + 1,
       title: title || desc.shortTitle,
       shortTitle: desc.parentSlug ? title : desc.shortTitle,
@@ -518,7 +545,8 @@ async function renderPages(version: string): Promise<DocPage[]> {
           theme: 'github-dark-dimmed',
         })
         const encodedCopy = Buffer.from(text, 'utf8').toString('base64')
-        return `<div class="code-block-wrap"><div class="code-block-header"><span>${escapeHtml(rawLang)}</span><button type="button" class="copy-code-btn cursor-pointer rounded px-2 py-0.5 text-[11px] font-semibold text-emerald-300 hover:bg-emerald-500/20 transition" data-code="${encodedCopy}">Copy</button></div>${highlighted}</div>\n`
+        const sourceLabel = meta.checkoutOnly ? ' · Source checkout required' : ''
+        return `<div class="code-block-wrap"><div class="code-block-header"><span>${escapeHtml(rawLang)}${sourceLabel}</span><button type="button" class="copy-code-btn cursor-pointer rounded px-2 py-0.5 text-[11px] font-semibold text-emerald-300 hover:bg-emerald-500/20 transition" data-code="${encodedCopy}">Copy</button></div>${highlighted}</div>\n`
       },
       link({ href, title, tokens }) {
         let target = href || '#'

@@ -4,7 +4,7 @@ Add a permits module to a fresh Forest application. Follow the generated service
 
 ## Start from a clean directory
 
-Use the [v0.6.1 CLI](/docs/cli-deployment#1-installing-the-forest-cli). Check `forest generate --help` for `--no-register`. The following commands create a new API and add a permits feature to its module list.
+Use the [v0.7.0 CLI](/docs/cli-deployment#1-installing-the-forest-cli). Check `forest generate --help` for `--no-register`. The following commands create a new API and add a permits feature to its module list.
 
 ```bash
 forest new ranger-api --module example.org/ranger-api
@@ -22,7 +22,7 @@ forest g module permits
   REGISTER main.go
 ```
 
-The preview prints `WOULD CREATE` for each path and `WOULD REGISTER main.go` for an automatic edit. The output above comes from the second command, which applies the change. The v0.6.1 CLI checks all three output paths before creating files. A second write with the same name fails and preserves your edits. For custom bootstrap code, add `--no-register` to both commands to leave `main.go` untouched.
+The preview prints `WOULD CREATE` for each path and `WOULD REGISTER main.go` for an automatic edit. The output above comes from the second command, which applies the change. The v0.7.0 CLI checks all three output paths before creating files. A second write with the same name fails and preserves your edits. For custom bootstrap code, add `--no-register` to both commands to leave `main.go` untouched.
 
 If you still use the v0.5.0 CLI, upgrade before generating files. That version can replace files and leaves registration to you. To develop against local framework source, see [using a checkout](/docs/upgrading#test-a-local-checkout).
 
@@ -74,7 +74,7 @@ forest g module cabins --dry-run
   WOULD REGISTER main.go
 ```
 
-The v0.6.1 CLI looks for declarations anywhere in the feature package. A custom filename or a constructor in a separate file works. Under [MCP](/docs/cli-deployment/agent-cli), `forest_generate_plan` reports the file declaring the type in `reused_service`. Its `files` array contains only new paths.
+The v0.7.0 CLI looks for declarations anywhere in the feature package. A custom filename or a constructor in a separate file works. Under [MCP](/docs/cli-deployment/agent-cli), `forest_generate_plan` reports the file declaring the type in `reused_service`. Its `files` array contains only new paths.
 
 ```bash
 forest g module cabins

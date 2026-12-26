@@ -67,7 +67,7 @@ onMounted(() => {
 </script>
 <template>
   <article v-if="pkg" class="manual">
-    <ArchiveNotice />
+    <ArchiveNotice :checkout-only="pkg.meta.checkoutOnly" />
     <NuxtLink class="eyebrow" :to="prefix + '/reference'">← Go API reference · {{ label }}</NuxtLink>
     <h1>{{ key }}</h1>
     <div class="my-3 flex flex-wrap items-center gap-3">
@@ -115,6 +115,7 @@ onMounted(() => {
             <a v-if="source(s.source)" :href="source(s.source)" class="text-xs">View source ↗</a>
             <span v-else class="text-xs">Local · {{ s.source }}</span>
           </div>
+          <strong v-if="s.checkoutOnly && !pkg.meta.checkoutOnly" class="text-xs">Source checkout required</strong>
           <pre tabindex="0"><code>{{ s.code }}</code></pre>
           <p v-if="s.doc" class="whitespace-pre-line">{{ s.doc }}</p>
           <details v-if="s.use" class="mt-3">

@@ -4,7 +4,7 @@ Check a symbol against the version your application declares. For common MCP, HT
 
 ## Check the signature before editing
 
-Install the [v0.6.1 CLI](/docs/cli-deployment#1-installing-the-forest-cli). In an application that has already downloaded its dependencies, try a package function, a method and a phrase.
+Install the [v0.7.0 CLI](/docs/cli-deployment#1-installing-the-forest-cli). In an application that has already downloaded its dependencies, try a package function, a method and a phrase.
 
 ```bash
 forest api ai.GenerateText
@@ -18,7 +18,7 @@ Start with `version` and `provenance`. Then check `results[].import_path` and `s
 
 ## Get a working implementation in one call
 
-Run `forest api mcp.AddTool` from a Forest v0.6.1 application. After the declaration, look for two files. The first defines a typed distance lookup, marks it read-only and serves it over stdio. The second uses an in-memory client to check discovery, annotations, a successful call and the error for an unknown trail.
+Run `forest api mcp.AddTool` from a Forest v0.7.0 application. After the declaration, look for two files. The first defines a typed distance lookup, marks it read-only and serves it over stdio. The second uses an in-memory client to check discovery, annotations, a successful call and the error for an unknown trail.
 
 | Exact lookup | Complete implementation |
 | --- | --- |
@@ -47,7 +47,7 @@ go test -v ./cmd/forest/internal/apiexamples/quotes ./cmd/forest/internal/apiexa
 
 ### Test the MCP example in a fresh package
 
-Start at the root of a trusted application using the published v0.6.1 dependency. The following commands use `jq` to extract the two files into a new subdirectory. Review the source before running it.
+Start at the root of a trusted application using the published v0.7.0 dependency. The following commands use `jq` to extract the two files into a new subdirectory. Review the source before running it.
 
 ```bash
 demo=$(mktemp -d ./.forest-example-XXXXXXXX)

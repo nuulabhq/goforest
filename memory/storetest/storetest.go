@@ -9,6 +9,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"slices"
 	"sync"
 	"testing"
 	"time"
@@ -279,7 +280,7 @@ func testSearchKeyword(t *testing.T, s memory.Store) {
 	got, err := s.SearchKeyword(ctx, "peanut allergy?", memory.Filter{Scope: scope}, 10)
 	must(t, err)
 	gotIDs := scoredIDs(got)
-	if len(gotIDs) < 2 || !(contains(gotIDs[:2], a.ID) && contains(gotIDs[:2], c.ID)) {
+	if len(gotIDs) < 2 || !(slices.Contains(gotIDs[:2], a.ID) && slices.Contains(gotIDs[:2], c.ID)) {
 		t.Fatalf("keyword results %v, want %s and %s first", gotIDs, a.ID, c.ID)
 	}
 	for _, id := range gotIDs {
@@ -302,15 +303,6 @@ func testSearchKeyword(t *testing.T, s memory.Store) {
 	if len(got) != 0 {
 		t.Fatalf("zebra: %v", scoredIDs(got))
 	}
-}
-
-func contains(xs []string, x string) bool {
-	for _, v := range xs {
-		if v == x {
-			return true
-		}
-	}
-	return false
 }
 
 func testEventsAndDelete(t *testing.T, s memory.Store) {

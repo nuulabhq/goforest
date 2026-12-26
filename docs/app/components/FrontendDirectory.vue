@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { ArrowRight } from 'lucide-vue-next'
 
+const { sdkPreview } = useRuntimeConfig().public
 const { prefix } = useRelease()
 const guide = computed(() => prefix.value + '/docs/http-controllers/')
 const categories = ['All', 'CLI starters', 'Web', 'Mobile & desktop'] as const
@@ -45,9 +46,14 @@ const visible = computed(() => clients.filter(([, , , group]) =>
   <section id="frontends" aria-labelledby="frontend-title" class="frontends scroll-mt-32 lg:scroll-mt-20">
     <div class="flex flex-wrap items-center justify-between gap-3">
       <h2 id="frontend-title" class="text-2xl font-extrabold tracking-tight">Connect your frontend</h2>
-      <NuxtLink :to="guide + 'frontends'" class="inline-flex items-center gap-1.5 text-sm font-bold text-[var(--accent-bright)] hover:underline">
-        Start with HTTP <ArrowRight :size="16" aria-hidden="true" />
-      </NuxtLink>
+      <div class="flex flex-wrap gap-x-5 gap-y-2 text-sm font-bold text-[var(--accent-bright)]">
+        <NuxtLink v-if="!prefix" to="/docs/sdks" class="inline-flex items-center gap-1.5 hover:underline">
+          Explore the SDKs<span v-if="sdkPreview"> · Source checkout required</span> <ArrowRight :size="16" aria-hidden="true" />
+        </NuxtLink>
+        <NuxtLink :to="guide + 'frontends'" class="inline-flex items-center gap-1.5 hover:underline">
+          Start with HTTP <ArrowRight :size="16" aria-hidden="true" />
+        </NuxtLink>
+      </div>
     </div>
     <p class="mt-2 max-w-3xl text-sm leading-relaxed text-[var(--text-muted)]">
       Any client that speaks HTTP can call Forest. Choose a logo for an example, or generate an app with HTML, Vue or React from the CLI.

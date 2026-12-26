@@ -495,3 +495,45 @@ func TestEmbed_ReportsUsage(t *testing.T) {
 		t.Fatalf("r=%+v err=%v", r, err)
 	}
 }
+
+func TestBoundedStreamViews(t *testing.T) {
+	for _, view := range []ai.StreamView{ai.StreamTextView, ai.StreamFinalOnly, ai.StreamFullView | ai.StreamTextView} {
+		llm := &streamingLLM{steps: []scriptedStep{{chunks: manyChunks(8000)}}}
+		res, err := ai.StreamText(t.Context(), ai.GenerateTextRequest{Model: llm, Prompt: "hi", Stream: ai.StreamOptions{Views: view, MaxPending: 300}})
+		if err != nil {
+			t.Fatal(err)
+		}
+		final, err := res.Wait()
+		if err != nil || len(final.Text) != 8000 {
+			t.Fatalf("incomplete result: %v", err)
+		}
+		want := view & (ai.StreamTextView | ai.StreamFullView)
+		if res.TruncatedViews() != want {
+			t.Fatalf("overflow %d, want %d", res.TruncatedViews(), want)
+		}
+		n := 0
+		for range res.TextStream {
+			n++
+		}
+		if view == ai.StreamFinalOnly && n != 0 || view != ai.StreamFinalOnly && n != 300 {
+			t.Fatalf("unexpected pending text count: %d", n)
+		}
+		if _, ok := <-res.PartialObjectStream; ok {
+			t.Fatal("disabled stream")
+		}
+		res.Close()
+	}
+}
+
+func TestBoundedObjectStream(t *testing.T) {
+	llm := &mockToolLLM{streamOut: []string{"1", "2", "3", "4", "5"}}
+	res, err := ai.StreamObject[int](t.Context(), ai.GenerateObjectRequest[int]{Model: llm, Prompt: "hi", Stream: ai.StreamOptions{MaxPending: 2}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer res.Close()
+	out, err := res.Wait()
+	if err != nil || out.Object != 12345 || !res.Truncated() || len(res.PartialStream) != 2 {
+		t.Fatal(out, err, res.Truncated())
+	}
+}

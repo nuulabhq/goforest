@@ -1,0 +1,28 @@
+// Application-owned. Replace this single service account with your verified
+// session or identity provider before serving multiple users. Only derive
+// roles and tenant IDs from trusted server-side claims.
+package foresthooks
+
+import (
+	"crypto/sha256"
+	"crypto/subtle"
+	"errors"
+	"os"
+	"strings"
+
+	forest "github.com/nuulabhq/goforest"
+	"github.com/nuulabhq/goforest/blueprint/api"
+)
+
+func Authenticate(c *forest.Ctx) (api.Principal,error) {
+	if c.Header("Authorization")=="" { return api.Principal{},nil }
+	token:=os.Getenv("FOREST_API_TOKEN")
+	want,got:=sha256.Sum256([]byte(token)),sha256.Sum256([]byte(c.BearerToken()))
+	if token=="" || subtle.ConstantTimeCompare(want[:],got[:])!=1 {
+		return api.Principal{},errors.New("invalid bearer token")
+	}
+	roles:=strings.Split(os.Getenv("FOREST_API_ROLES"),",")
+	for i:=range roles { roles[i]=strings.TrimSpace(roles[i]) }
+	if len(roles)==1 && roles[0]=="" { roles[0]="admin" }
+	return api.Principal{ID:"service",Roles:roles,TenantID:os.Getenv("FOREST_TENANT_ID")},nil
+}

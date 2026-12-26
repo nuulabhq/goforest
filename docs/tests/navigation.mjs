@@ -76,6 +76,21 @@ async function checkScene(path, parent) {
 }
 
 try {
+  await page.setViewportSize({ width: 390, height: 844 })
+  await open('/docs')
+  const speculative = await page.evaluate(() => performance.getEntriesByType('resource')
+    .map(entry => new URL(entry.name).pathname)
+    .filter(path => path.endsWith('/_payload.json') && path !== '/docs/_payload.json'))
+  assert.deepEqual(speculative, [], 'The mobile directory loaded unrelated route payloads')
+  const paths = page.getByRole('navigation', { name: 'Documentation paths' })
+  const shop = paths.locator('a[href="/docs/learn/shop"]')
+  await shop.click()
+  await page.waitForURL('**/docs/learn/shop')
+  await page.getByRole('heading', { name: 'Build the checkout tools' }).waitFor()
+  await fit()
+  console.log('Mobile directory deferred route payloads and opened the shop guide')
+  await page.setViewportSize({ width: 1440, height: 940 })
+
   await open('/docs/#01-getting-started.md')
   await page.waitForURL('**/docs/getting-started', { timeout: 5000 })
   await open('/docs/index.html#04-orm-data.md')
@@ -92,6 +107,18 @@ try {
       await hero.getByRole('link', { name: 'Create an app' }).waitFor()
       await hero.getByRole('link', { name: 'Add to a Go module' }).waitFor()
       await hero.getByRole('link', { name: 'Connect an agent' }).waitFor()
+      await hero.locator('a[href="#starters"]').click()
+      const starters = page.getByRole('region', { name: 'Tested starters' })
+      const manifest = await (await page.request.get(new URL('/api/quickstart', base).href)).json()
+      for (const starter of manifest.starters) {
+        const details = starters.locator('#starter-' + starter.id)
+        await details.locator('summary').click()
+        assert.deepEqual(await details.locator('code').allTextContents(), [
+          ...starter.steps.map(s => s.command), starter.run, starter.check,
+        ])
+        await fit()
+        await details.locator('summary').click()
+      }
       assert.match(await hero.locator('.install code').innerText(), /@v\d+\.\d+\.\d+$/)
       for (const width of [375, 901, 1024, 1440]) {
         await page.setViewportSize({ width, height: 840 })
@@ -299,6 +326,13 @@ try {
     await page.goto(path)
     await checkScene(path)
     await fit()
+  }
+  const sdkChapters = pages.filter(p => p.parentSlug === 'sdks')
+  assert.ok(sdkChapters.length >= 8)
+  for (const chapter of sdkChapters) {
+    await open('/docs/' + chapter.slug)
+    await checkScene('/docs/' + chapter.slug, '/docs/sdks')
+    assert.equal(await panorama.getAttribute('data-landmark'), 'junction')
   }
   const example = pages.find(p => p.parentSlug === 'examples')
   await open('/docs/' + example.slug)

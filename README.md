@@ -12,7 +12,7 @@
   <a href="#architecture">Architecture</a> ·
   <a href="#modules--packages">Modules &amp; Packages</a> ·
   <a href="#cli">CLI</a> ·
-  <a href="CHANGELOG.md">Changelog (v0.6.1)</a> ·
+  <a href="CHANGELOG.md">Changelog (v0.7.0)</a> ·
   <a href="LICENSE">MIT License</a>
 </p>
 
@@ -20,13 +20,38 @@
 
 ## Quick Start
 
-Start with one route in one file. You need Go 1.26.0 or later.
+You need Go 1.26.0 or later. [Start with one handler](#one-handler) or generate the five routes below. Both paths produce a standard `http.Handler` that works with `httptest`.
+
+### Generate an orders API
+
+From an empty directory, create a tested application and preview the files the CLI would change.
+
+```bash
+go install github.com/nuulabhq/goforest/cmd/forest@v0.7.0
+forest new shop --module example.org/shop --starter api --verify
+cd shop
+forest generate resource Order --pagination --validation --tests --dry-run
+```
+
+Check for two new files and `WOULD REGISTER main.go`. To accept the preview, run the following commands from `shop`.
+
+```bash
+forest generate resource Order --pagination --validation --tests
+go test ./...
+go run .
+```
+
+In a second terminal run `curl -fsS http://127.0.0.1:8080/api/orders`. Expect an empty `items` array and a total of zero. The API supports create, list, read, update and delete. Data is public and in memory. Add [tenant authorization](docs/content/cli-deployment/12-resource-generation.md) and persistent storage before deploying.
+
+### One handler
+
+Start in a separate directory for this single-file example.
 
 ```bash
 mkdir hello-forest
 cd hello-forest
 go mod init example.com/hello-forest
-go get github.com/nuulabhq/goforest@v0.6.1
+go get github.com/nuulabhq/goforest@v0.7.0
 ```
 
 Save as `main.go`. The package name is `forest`.
@@ -66,23 +91,25 @@ Already have an HTTP server? A Forest app implements `http.Handler`. Register an
 Install the Forest CLI with Go 1.26.0 or later. The generated app uses the matching library version. Run these commands from the directory where you keep your projects.
 
 ```bash
-go install github.com/nuulabhq/goforest/cmd/forest@v0.6.1
+go install github.com/nuulabhq/goforest/cmd/forest@v0.7.0
 forest new timber-api --module example.com/timber-api --verify
 cd timber-api
 go run .
 ```
 
-On Windows x64, use the [PowerShell instructions](docs/content/getting-started/01-install.md#windows-x64) or download [forest.exe for Windows](https://github.com/nuulabhq/goforest/releases/download/v0.6.1/forest_v0.6.1_windows_amd64.exe) and [the SHA-256 checksums](https://github.com/nuulabhq/goforest/releases/download/v0.6.1/checksums.txt).
+On Windows x64, use the [PowerShell instructions](docs/content/getting-started/01-install.md#windows-x64) or download [forest.exe for Windows](https://github.com/nuulabhq/goforest/releases/download/v0.7.0/forest_v0.7.0_windows_amd64.exe) and [the SHA-256 checksums](https://github.com/nuulabhq/goforest/releases/download/v0.7.0/checksums.txt).
 
 For a smaller service, `forest new cedar --starter minimal --verify` creates one application file and an in-process test. Forest implements `http.Handler` and accepts existing `net/http` handlers directly. See [the router example](docs/content/getting-started/01-install.md).
 
-For the modular starter, check `/ready` and `/api/greetings/Cedar` on port 8080. Run `forest new` without a name for the interactive wizard. To add Forest to an existing module, run `go get github.com/nuulabhq/goforest@v0.6.1`. See [the install guide](docs/content/01-getting-started.md) for existing projects.
+For the modular starter, check `/ready` and `/api/greetings/Cedar` on port 8080. Run `forest new` without a name for the interactive wizard. To add Forest to an existing module, run `go get github.com/nuulabhq/goforest@v0.7.0`. See [the install guide](docs/content/01-getting-started.md) for existing projects.
 
 ### Connect a coding agent
 
 Use [Codex, Claude Code or Cursor](docs/content/cli-deployment/14-editor-mcp.md) to inspect a project and look up APIs over MCP. Start with a read-only connection. Check the app's selected version before copying code from the checkout.
 
-For a focused change, run `forest context --task "orders pagination"`, then `forest test --agent` in a trusted app. See [task context and recipes](docs/content/cli-deployment/13-task-context.md). The [strict JSON example](cmd/forest/internal/apiexamples/shelves/main.go) and [tenant resource generator](docs/content/cli-deployment/12-resource-generation.md) work with v0.6.1. To develop against local changes, run `forest new ../shop --forest-dir "$PWD" --verify` from the Forest checkout.
+For a known file, edit it directly. For an unfamiliar feature, use `forest context --task "orders pagination"` or the equivalent MCP lookup once, then test the affected package. The [strict JSON example](cmd/forest/internal/apiexamples/shelves/main.go) and [tenant resource generator](docs/content/cli-deployment/12-resource-generation.md) work with v0.7.0.
+
+From a project subdirectory, `forest discover --json` identifies the nearest Go module and suggests a starting point. `forest discover --resource Order --json` also previews the actual files and registration in a compatible Forest app. MCP clients can read `forest://discover` for root project guidance. See [selective lookups](docs/content/cli-deployment/13-task-context.md) and [the measured tradeoffs](docs/agent-benchmark.md).
 
 ### Build a Modular API in Go
 
@@ -141,7 +168,7 @@ HTTP Request
 | --- | --- |
 | `forest` (root) | `App`, DI `Container` (Singleton, Request, Transient), `Module`, `Router`, `Ctx`, typed `Handle[Req, Res]`, `Validate` (`pattern=` + `TrimStringsPipe`), OpenAPI 3.1 + interactive vanilla `/docs` Try-It-Out + Security Schemes, Signed & Expiring URLs (`TemporarySignedURL`/`SignedURLGuard`), API Versioning (URI/Header/MediaType/Custom, multi-version, `VersionNeutral`), Signed Cookies & `ClearCookie`, Gzip & Deflate `Compress`, Multipart `File`/`Files`/`FileFields`/`AnyFiles`/`StreamFiles` (`SniffMIME`), `StreamableFile`/`StreamNDJSON`/`StreamChunks`/`SendFile`/`Download`/`Static`, `RawBody`, `html/template` `ViewEngine` (dev hot-reload + `RenderLayout`), `SerializeInterceptor`, pluggable `HealthChecks`, SSE (`SSEEvent`, `LastEventID`, `StreamChannel`), WebSocket Gateways & Realtime Private/Presence Channels (`WSGateway`), full `Helmet`, dynamic `CORS`, `CSRF`, and multi-tier `Throttle` |
 | `storage` | Unified Laravel-style multi-disk File Storage (`Disk`, `Manager`, `storage.Module`) with `MemoryDisk`, `LocalDisk`, and zero-dependency pure-Go AWS SigV4 `S3Disk` (S3 / Cloudflare R2 / MinIO + Presigned GET/PUT URLs) |
-| `mail` | Transactional Mail (`Mailer`, `mail.Module`) with pure-Go `SMTPDriver` (TLS/STARTTLS + MIME attachments), `ResendDriver`, `html/template` `SendTemplate`, async `SendQueued`/`QueueHandler`, and `FakeDriver` for test assertions |
+| `mail` | [Transactional email](docs/content/sdks/08-email-providers.md) with `mail.FromEnv()`, 15 HTTP APIs including Resend, Mailgun, Postmark and SES, TLS SMTP, Gmail and Microsoft 365, templates, MIME attachments, queue integration and `FakeDriver` for tests |
 | `notify` | Multi-channel Notifications (`Dispatcher`, `notify.Module`) fanning out concurrently across `MailChannel`, `DatabaseChannel` (`InboxStore` unread/read tracking), `WebhookChannel` (Slack/Discord), and `RealtimeChannel` (`WSGateway`) |
 | `cqrs` | Pure-Go `@nestjs/cqrs`: type-safe generic `CommandBus` & `QueryBus` with middleware, `AggregateRoot` staged domain events, reactive `SagaBus` (`OnSaga`), and `cqrs.Module()` |
 | `flags` | Scoped Feature Flags (Laravel Pennant equivalent) with `MemoryStore` & `RedisStore`, deterministic FNV-1a percentage rollouts, `AllowKeys`/`DenyKeys` overrides, dynamic resolvers, `flags.Guard`, and `flags.Module` |
@@ -189,9 +216,27 @@ HTTP Request
 
 ---
 
+## Client SDKs
+
+[Choose a client and run your first query](docs/content/21-sdks.md). Use `forest generate sdk` to [generate TypeScript](docs/content/sdks/01-universal-sdk.md) or add `--all` for [Swift, Kotlin Multiplatform and Dart](docs/content/sdks/04-native-sdks.md). For the TypeScript runtime, install the [SDK preview archive](https://github.com/nuulabhq/goforest/releases/download/v0.7.0/forest-sdk-0.1.0-dev.0.tgz) or [build it locally](sdks/README.md).
+
+Use [authentication and MFA](docs/content/sdks/05-identity-providers.md), [typed filters, relationships and cursors](docs/content/sdks/02-advanced-queries.md), [realtime and storage](docs/content/sdks/03-sdk-services.md). The [SQLite account example](examples/sdkaccounts/README.md) exercises verification, reset and session revocation without external email. For a multi-server deployment, [share sessions through Redis or SQL](docs/content/sdks/06-shared-sessions.md), [configure account recovery](docs/content/sdks/07-account-mail.md) and [connect an email provider](docs/content/sdks/08-email-providers.md).
+
 ## CLI
 
-Build the CLI with `make cli` and run `./bin/forest new` to try the [project wizard](docs/content/13-cli-deployment.md#start-with-the-project-wizard). Choose an HTTP API or MCP server, give it a new directory and Go module path, and confirm before writing files. For an API, choose a default port or accept 8080. Set `PORT` at runtime to override it.
+### Blueprint
+
+[Plan a relational app](docs/content/cli-deployment/15-blueprints.md) from a description, a YAML or JSON file, Go model declarations, or [an existing database](docs/content/cli-deployment/18-schema-inspection.md). Use [REST and GraphQL policies](docs/content/cli-deployment/16-generated-apis.md) to choose the fields and operations callers can access. [Generate the app](docs/content/cli-deployment/17-generated-apps.md) locally or let [an MCP agent review the diff and build it](docs/content/cli-deployment/19-blueprint-agents.md). Start in a fresh directory with the v0.7.0 CLI on your path.
+
+```sh
+forest plan "Customers and orders" --rest --graphql --read Customer:admin:id,name
+forest build --dry-run --all
+forest build --all --verify
+```
+
+### Project wizard
+
+Run `forest new` to try the [project wizard](docs/content/13-cli-deployment.md#start-with-the-project-wizard). Choose an HTTP API or MCP server, give it a new directory and Go module path, and confirm before writing files. For an API, choose a default port or accept 8080. Set `PORT` at runtime to override it.
 
 The CLI adds project-specific `AGENTS.md` instructions to both starters. From an application root, run `forest context --json` to inspect the declared version and structure, then `forest g module permits --dry-run` to preview file and registration changes. Connect an agent with [local guides and read-only MCP tools](docs/content/cli-deployment/08-agent-cli.md).
 
@@ -208,7 +253,7 @@ echo '{"required_tools":["trail_status"],"max_tokens":21}' > "$work/policy.json"
 ./bin/forest traces grade --trace "$work/trail.json" --policy "$work/policy.json"
 ```
 
-With the v0.6.1 CLI on your `PATH`, you can also script a [web starter](docs/content/cli-deployment/06-starter-options.md). Choose SQLite, PostgreSQL or MySQL, Forest ORM or `database/sql`, JWT or API key authentication, and HTML, Vue or React. Each option is independent except for the query layer, which requires a database.
+With the v0.7.0 CLI on your `PATH`, you can also script a [web starter](docs/content/cli-deployment/06-starter-options.md). Choose SQLite, PostgreSQL or MySQL, Forest ORM or `database/sql`, JWT or API key authentication, and HTML, Vue or React. Each option is independent except for the query layer, which requires a database.
 
 ```bash
 forest new camp --database sqlite --orm forest --frontend html --auth jwt --docker

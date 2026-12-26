@@ -229,3 +229,20 @@ func TestDynamoDBElasticsearchFirestoreCouchDBMongoInflux(t *testing.T) {
 		t.Fatalf("InfluxDB QueryFlux failed: err=%v csv=%q", err, csv)
 	}
 }
+
+func TestStatusErrorsOmitDocumentPath(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		http.Error(w, "unavailable", http.StatusServiceUnavailable)
+	}))
+	defer srv.Close()
+	for name, store := range map[string]nosql.Store{
+		"elasticsearch": nosql.NewElasticsearch(nosql.ElasticsearchConfig{Endpoint: srv.URL}),
+		"couchdb":       nosql.NewCouchDB(nosql.CouchDBConfig{Endpoint: srv.URL}),
+		"firestore":     nosql.NewFirestore(nosql.FirestoreConfig{Endpoint: srv.URL, ProjectID: "example"}),
+	} {
+		_, err := store.Get(t.Context(), "orders", "sensitive-id")
+		if err == nil || err.Error() != name+": HTTP 503: unavailable" {
+			t.Errorf("%s status error = %v", name, err)
+		}
+	}
+}

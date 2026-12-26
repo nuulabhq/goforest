@@ -26,6 +26,7 @@ const { open } = useSearchModal()
     <div class="tiles">
       <NuxtLink v-for="p in results" :key="p.key" :to="prefix + '/reference/' + p.key" class="tile" no-prefetch>
         <h2 class="font-mono">{{ p.key }}</h2>
+        <strong v-if="p.checkoutOnly" class="text-xs">Source checkout required</strong>
         <p>{{ p.summary || p.path }}</p>
         <span>{{ p.count }} declarations →</span>
       </NuxtLink>

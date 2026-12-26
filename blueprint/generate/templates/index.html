@@ -1,0 +1,47 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>Forest · Data editor</title>
+  <link rel="stylesheet" href="/admin/admin.css">
+  <script type="module" src="/admin/admin.js"></script>
+</head>
+<body>
+<main>
+  <header><strong>Forest</strong> <span>Local data editor</span></header>
+  <fieldset id="controls">
+    <legend>Connection</legend>
+    <div class="bar">
+      <label>Model<select id="model"></select></label>
+      <label>Bearer token<input id="token" type="password" autocomplete="off" placeholder="Optional for public reads"></label>
+      <button id="load">Load rows</button>
+      <button id="clear" class="quiet">Clear session</button>
+    </div>
+    <p role="status" id="status"></p>
+    <section id="dataset" hidden>
+      <div class="scroll" tabindex="0"><table><thead id="columns"></thead><tbody id="rows"></tbody></table></div>
+      <div class="bar">
+        <button id="back" class="quiet">Previous</button><span id="page"></span><button id="next" class="quiet">Next</button>
+      </div>
+      <div id="editor">
+        <h2>Record</h2>
+        <label>Primary key<input id="key" placeholder="Select a row or enter a key"></label>
+        <div id="related">
+          <div class="bar"><label>Relationship<select id="relation"></select></label><button id="follow">Show related</button></div>
+          <pre id="result"></pre>
+        </div>
+        <div id="changes">
+          <label>Changed fields as JSON<textarea id="input" spellcheck="false" rows="6">{}</textarea></label>
+          <p id="hint"></p>
+          <div class="bar">
+            <button id="create">Create new</button><button id="update">Update selected</button>
+            <button id="remove" class="danger">Delete selected</button>
+          </div>
+        </div>
+      </div>
+    </section>
+  </fieldset>
+</main>
+</body>
+</html>

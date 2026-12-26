@@ -23,6 +23,12 @@ const frameworkPath = "github.com/nuulabhq/goforest"
 // projectContext is also the output schema for the read-only forest_context MCP
 // tool. Only validated identifiers and fixed labels cross this boundary.
 type projectContext struct {
+	NextCursor string   `json:"next_cursor,omitempty"`
+	Partial    []string `json:"partial,omitempty"`
+	taskPage   *taskPage
+
+	Locations        []string    `json:"locations,omitempty" jsonschema:"Brief task results as file:start-end symbol"`
+	Workspace        bool        `json:"workspace,omitempty" jsonschema:"Go workspace may override declared versions"`
 	Matches          []taskMatch `json:"matches,omitempty"`
 	MatchCount       int         `json:"match_count,omitempty"`
 	Snapshot         string      `json:"snapshot,omitempty"`
@@ -34,18 +40,18 @@ type projectContext struct {
 	GoVersion        string      `json:"go_version,omitempty"`
 	ForestVersion    string      `json:"forest_version,omitempty" jsonschema:"Declared Forest requirement in go.mod, before replacements or workspace overrides"`
 	ForestReplaced   bool        `json:"forest_replaced" jsonschema:"go.mod contains a Forest replace directive. Its target stays private."`
-	Kind             string      `json:"kind" jsonschema:"api, mcp, framework or go as inferred from the root package"`
-	Features         []string    `json:"features" jsonschema:"Features inferred from known source files and imports"`
-	Modules          []string    `json:"modules" jsonschema:"Go source directories directly under modules, including unregistered packages"`
+	Kind             string      `json:"kind,omitempty" jsonschema:"api, mcp, framework or go as inferred from the root package"`
+	Features         []string    `json:"features,omitzero" jsonschema:"Features inferred from known source files and imports"`
+	Modules          []string    `json:"modules,omitzero" jsonschema:"Go source directories directly under modules, including unregistered packages"`
 	InternalPackages []string    `json:"internal_packages,omitempty" jsonschema:"Go source directories directly under internal"`
-	Files            []string    `json:"files" jsonschema:"Known project files, relative to the module root"`
-	Commands         []string    `json:"commands" jsonschema:"Suggested commands for a trusted project. None have been run."`
+	Files            []string    `json:"files,omitzero" jsonschema:"Known project files, relative to the module root"`
+	Commands         []string    `json:"commands,omitzero" jsonschema:"Suggested commands for a trusted project. None have been run."`
 	Truncated        bool        `json:"truncated" jsonschema:"A size or directory limit prevented full inspection"`
 }
 
 func newContextCmd() *cobra.Command {
-	var asJSON, agents bool
-	var task string
+	var asJSON, agents, brief bool
+	var task, scope, cursor string
 	var budget int
 	cmd := &cobra.Command{
 		Use: "context", Short: "Summarize a Forest project for a coding agent",
@@ -56,10 +62,13 @@ func newContextCmd() *cobra.Command {
 			if err := checkBudget(budget); err != nil {
 				return err
 			}
+			if task == "" && (scope != "" || cursor != "" || brief) {
+				return errors.New("--scope, --cursor and --brief require --task")
+			}
 			if task != "" && agents {
 				return errors.New("refresh AGENTS.md separately from a task search")
 			}
-			p, err := inspectProject(".")
+			p, err := inspectContext(".", brief)
 			if err != nil {
 				return err
 			}
@@ -69,11 +78,12 @@ func newContextCmd() *cobra.Command {
 				}
 			}
 			if task != "" {
-				if err := p.focus(cmd.Context(), ".", task); err != nil {
+				if err := p.focusPage(cmd.Context(), ".", task, scope, cursor); err != nil {
 					return err
 				}
+				defaultBudget := p.formatTask(brief)
 				if !cmd.Flags().Changed("budget") {
-					budget = 500
+					budget = defaultBudget
 				}
 			}
 			p.limit(budget)
@@ -112,6 +122,9 @@ func newContextCmd() *cobra.Command {
 		},
 	}
 	addBudget(cmd, &budget)
+	cmd.Flags().BoolVar(&brief, "brief", false, "Return only ranked file:line-range symbols and task metadata (default budget 180)")
+	cmd.Flags().StringVar(&scope, "scope", "", "Limit task search to this module-relative package subtree")
+	cmd.Flags().StringVar(&cursor, "cursor", "", "Continue the same task and scope using next_cursor")
 	cmd.Flags().StringVar(&task, "task", "", "Find matching declarations, guards and tests (JSON, default budget 500)")
 	cmd.Flags().BoolVar(&agents, "agents", false, "Refresh the managed project summary in AGENTS.md, preserving authored text")
 	cmd.Flags().BoolVar(&asJSON, "json", false, "Write a machine-readable project summary")
@@ -209,6 +222,12 @@ func (p *projectContext) source(root *os.Root, path string) []byte {
 }
 
 func inspectProject(dir string) (projectContext, error) {
+	return inspectContext(dir, false)
+}
+
+// Brief task queries need the manifest and the scoped scan only. Avoid a
+// second scan of unrelated feature directories just to discard their summary.
+func inspectContext(dir string, brief bool) (projectContext, error) {
 	p := projectContext{SchemaVersion: 1, Kind: "go", Modules: []string{}, Files: []string{}}
 	info, err := os.Lstat(dir)
 	if err != nil || !info.IsDir() {
@@ -228,6 +247,12 @@ func inspectProject(dir string) (projectContext, error) {
 	}
 	if err := p.readModule(mod); err != nil {
 		return p, err
+	}
+
+	if brief {
+		p.Kind, p.Modules, p.Files = "", nil, nil
+		p.Workspace = apiWorkspace(dir)
+		return p, nil
 	}
 
 	files := map[string]bool{}

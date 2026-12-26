@@ -191,6 +191,7 @@ func LintMiddleware(cfg LintConfig) QueryMiddleware {
 		}
 
 		if cfg.DisallowUnboundedSelect && strings.HasPrefix(upper, "SELECT ") &&
+			evt.Operation != "ping" &&
 			!strings.HasPrefix(evt.Operation, "preload") &&
 			!strings.Contains(upper, "COUNT(") &&
 			!strings.Contains(upper, "INFORMATION_SCHEMA") &&

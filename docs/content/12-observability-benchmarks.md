@@ -4,58 +4,72 @@ A successful HTTP response can hide an upstream error. Start with [metrics](/doc
 
 ## Agent benchmarks
 
-In the December 25, 2026 follow-up, **39 of 39 submitted applications passed** independent checks with the Go race detector. The clearest savings came from [generating an orders resource](/docs/cli-deployment/resource-generation). Reading and changing an existing service still took more tool output with mandatory discovery. See [how to measure tasks](/docs/cli-deployment/coding-benchmark) and [how to limit a lookup](/docs/cli-deployment/task-context).
+All 54 submissions in the December 25, 2026 discovery study passed independent tests under the Go race detector. Thirty tasks assigned Forest. In 24 open choices, agents chose Chi 23 times and Forest once. The biggest measured savings came from [generating an orders resource](/docs/cli-deployment/resource-generation).
+
+The trial records, [grading method](/docs/cli-deployment/coding-benchmark) and measurements are available in this checkout. Open `docs/benchmarks/2026-12-25-discovery.md` for the full report, the adjacent JSON file for individual grades or the HTML file for an interactive comparison.
 
 ### Add CRUD to the same small service
 
 Each of three models received a fresh copy of a small application. The task required router-local storage, strict validation, ordered pagination, all five operations and tests. A separate suite checked behavior and concurrent requests. The manual group could use the same Forest library. The generator group was asked to preview and run the generator, then verify the result.
 
-| Workflow | Accepted | Median elapsed | Shell output tokens | Shell command tokens |
-| --- | ---: | ---: | ---: | ---: |
-| Handwritten Go | 3/3 | 56.80 s | 4,408 | 1,951 |
-| Initial generator | 3/3 | 39.55 s | 2,469 | 1,122 |
-| Generator after trim fix | 3/3 | 31.15 s | 2,853 | 876 |
+| Workflow | Accepted | Elapsed | Command tokens | Output tokens | Combined tokens |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| By hand | 3/3 | 60.78 s | 2,166 | 2,250 | 4,548 |
+| Generate and verify | 3/3 | 15.12 s | 228 | 2,397 | 2,625 |
 
-With the corrected template, median shell output decreased **35.3%** and shell command text decreased **55.1%** versus handwritten Go. These counts include file reads and commands used to write code. They exclude the prompt, reasoning, history, cache and provider costs. Two agents corrected a validation edge case during the initial trial. The template now trims before it checks the 120-character limit and includes a Unicode boundary test.
+The generator reduced median command text by **89.5%**. Output rose 6.5% and combined shell text fell **42.3%**. Commands include inline code. Each column shows the median of the per-submission values, so the two component medians may not add up to the combined median.
+
+**What happened on the next feature?** Three more agents started with the same generated service containing 600 additional Go files. They added a search filter before pagination and fixed a SQLite index rebuild that lost data on failure. All three followed a context cursor beyond the first scan and passed checks for CRUD, filtering, rollback and retry. Median elapsed time was 44.36 seconds.
 
 ### Change an existing application
 
-GPT-6.3 Astra, GPT-6.2 Sol and GPT-6.1 Terra each changed a support desk and a SQLite merchandise returns service once per workflow. All 135 acceptance groups and 18 additional contention tests passed. The assisted trials included project instructions and a task lookup. The MCP client reused a dedicated server per trial.
+GPT-6.3 Astra, GPT-6.2 Sol and GPT-6.1 Terra each changed a support desk and a SQLite merchandise returns service once per workflow. All 135 acceptance groups and 18 contention tests passed. The assisted trials used the checkout CLI for brief discovery, followed by verification through the CLI or MCP.
 
-| Workflow | Accepted | Median elapsed | Median shell output tokens |
+| Workflow | Accepted | Elapsed | Combined shell tokens |
 | --- | ---: | ---: | ---: |
-| Go tools | 6/6 | 58.37 s | 6,309.5 |
-| CLI required | 6/6 | 59.92 s | 6,899.5 |
-| CLI and MCP required | 6/6 | 57.43 s | 6,888 |
+| Go tools | 6/6 | 47.81 s | 8,288 |
+| CLI required | 6/6 | 52.93 s | 7,988 |
+| CLI and MCP required | 6/6 | 49.73 s | 8,340.5 |
 
-The combined workflow returned 9.2% more shell output than Go alone. Its median matched the earlier 6,888. In three separate support tasks, all agents passed using ordinary Go tools when Forest tools were optional. The timer runs from the first shell command to the end of the last. Token counts use `o200k_base`. Trials overlapped on one machine and one observation per model and task cannot establish a ranking.
+CLI use reduced median combined shell text by 3.6% compared with Go tools. Requiring both interfaces increased it by 0.6%. In three more support tasks with optional tooling, one agent used the CLI and none used MCP. All three passed.
+
+The counts use `o200k_base` on commands and returned text. Provider totals, reasoning and billing were unavailable. The elapsed interval runs from the first command to the last response. Sessions overlapped on one machine. One observation per model and condition cannot establish a speed ranking.
 
 ### Which framework did agents choose?
 
-The agents chose Chi in all nine choices across Forest, Chi, Echo, Gin and Fiber. Three library tasks listed just the modules, three included short API summaries and three asked for a tenant-scoped ticket service with strict JSON and pagination. The agents cited familiar `net/http` handlers and in-process tests. These results cover one family of models, two briefs and offline dependencies. Forest also accepts [ordinary HTTP handlers](/docs/getting-started/install) and can [grow into modules](/docs/architecture-di/first-module).
+The candidates were Chi, Echo, Fiber, Forest and Gin. Agents chose Chi in all nine original library and tenant-service tasks, and again in three library tasks with runnable starters. For the same orders API, agents then chose under four different conditions.
+
+| Materials for the orders task | Chi | Forest |
+| --- | ---: | ---: |
+| Module manifests alone | 3 | 0 |
+| Runnable starters and guides, implemented by hand | 3 | 0 |
+| Required starter guides, generator available | 2 | 1 |
+| Optional starter guides, generator available | 3 | 0 |
+
+The agent that chose Forest used the generator. In the last group, two agents opened every guide and one opened none. The trials used short local guides and cached dependencies, with the Forest CLI as the only installed resource generator in the last two conditions. The results do not measure adoption outside these tasks.
 
 ### What compact requests save
 
-With execution enabled and no extra catalogs, the task profile exposed three tools and 286 tokens of names, descriptions and input schemas. The code profile exposed eight and 765 tokens. A passing support test run dropped from 68 to 9 tokens with `forest test --agent`. The returns service dropped from 58 to 9. These are individual payloads. Full-session totals include the source and diagnostics that agents choose to read.
+Use the generator for a new resource that fits the template. For a known file, start there and test that package. If you need source locations, a single [brief context lookup](/docs/cli-deployment/task-context) returns file names, line ranges and symbols. It includes a cursor when more matches remain.
 
-For the same checkout lookup of `forest.New`, a structured response fell from 891 to 164 tokens with the code profile. Seven routes fell from 356 to 208. A compact website search for pagination returned 12 links for 443 tokens, compared with 3,563 tokens for the earlier duplicate lists with excerpts. Compact search omits excerpts. These measurements cover individual responses. Repeated discovery and large source reads can still increase total context.
+The same twelve locations in the support service took 433 tokens in the full response and 216 with `--brief`. In the returns service the counts were 376 and 198. Brief results omit the role and signal fields. The task MCP profile with test permission exposed three tools in 301 schema tokens. The code profile exposed eight in 780. A passing test summary used nine tokens on either service.
+
+A budgeted `StrictJSON` signature took 133 tokens. The full example took 1,169. Ask for the signature to check arguments or return values. Request the example when you need to see the surrounding handler and its tests.
 
 ### Runtime under concurrency
 
-We ran the same 864,000-request comparison twice against v0.5.0. All 1,728,000 requests completed without HTTP errors. While coding tasks were running, mixed p95 was 708.71 µs on the checkout and 707.79 µs on the release. Health p95 was 21.79 µs and 19.13 µs respectively.
-
-We repeated the comparison after the coding and browser tests ended. Mixed p95 remained close at 702.33 µs on the checkout and 702.13 µs on the release. The health endpoint took 19.63 µs at p95 versus 18.63 µs on the release, a 5.4% increase. Health throughput fell 1.5%. The following table preserves the earlier run for context.
-
-Nine interleaved runs per version on an Apple M5 Max with Go 1.27.5, six logical Go processors and four workers each issued 24,000 in-process requests. The mixed workload uses 25% health requests, 50% authenticated cached ticket reads and 25% SQLite lists with relationship loading. The table shows medians of the nine runs. Each workload had zero HTTP errors.
+All **2,592,000 requests** across two runs returned HTTP 200. We rotated the order of three builds across nine rounds on an Apple M5 Max with Go 1.27.5, six Go processors and four workers. Each build served 24,000 in-process requests per workload per round. The mixed workload uses 25% health requests, 50% authenticated ticket reads and 25% SQLite lists with relationship loading. Each cell reports the median of nine rounds from the first run.
 
 | Build and workload | Requests/s | p50 | p95 | p99 | Allocations/request |
 | --- | ---: | ---: | ---: | ---: | ---: |
-| v0.5.0 minimal | 582,883 | 2.25 µs | 25.29 µs | 107.00 µs | 41 |
-| Next minimal | 588,788 | 2.29 µs | 24.08 µs | 99.08 µs | 40 |
-| v0.5.0 mixed | 18,554 | 100.13 µs | 749.83 µs | 1,036.42 µs | 365 |
-| Next mixed | 17,738 | 103.42 µs | 784.79 µs | 1,108.17 µs | 366 |
+| v0.5.0 minimal | 715,419 | 2.000 µs | 19.209 µs | 85.125 µs | 41 |
+| v0.6.1 minimal | 718,105 | 2.083 µs | 18.959 µs | 82.333 µs | 40 |
+| Checkout minimal | 708,038 | 2.084 µs | 20.375 µs | 84.084 µs | 40 |
+| v0.5.0 mixed | 19,663 | 96.584 µs | 704.583 µs | 911.125 µs | 365 |
+| v0.6.1 mixed | 19,587 | 97.417 µs | 703.375 µs | 916.042 µs | 366 |
+| Checkout mixed | 19,663 | 97.625 µs | 702.083 µs | 908.167 µs | 368 |
 
-Compared with the immediately preceding working tree, mixed p95 dropped from 806.00 µs to 784.79 µs. Against the released tag it rose 4.7%. These tests include recorder overhead and exclude external network and model latency.
+In the repeat run the checkout served 19,626 mixed requests/s against 19,570 on v0.6.1. Mixed throughput was within 0.4% in both runs, with two extra allocations per request. The checkout served 1.4% and 1.9% fewer minimal requests per second, with health p95 about 1.4 µs higher each time. The tests include recorder overhead and exclude network and model latency. They cannot isolate which checkout changes caused the difference. Run the checkout workload from the repository root.
 
 ```bash
 cd examples

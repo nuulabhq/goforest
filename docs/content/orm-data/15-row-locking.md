@@ -99,8 +99,8 @@ When a transaction locks several sites, acquire them in a stable ID order across
 
 ## Diagnose locks that appear ineffective
 
-- Passing the original request context to `First` loses the transaction. A read replica may receive the lock query, or an independent connection may release it before your write.
-- Calling `Cache` can answer from memory and skip the database entirely. Locking reads must reach the database.
+- Passing the original request context to `First` loses the transaction. The independent connection can release its lock before your write.
+- In Forest v0.7.0, `ForUpdate` fetches rows from the primary and bypasses the query cache. On v0.6.1, use the transaction context and omit `Cache` to ensure the database receives the lock request.
 - `ForUpdate` appends SQL. It does not test driver support, start a transaction or provide a universal substitute on SQLite and HTTP query engines.
 - Calling `Count` on a locking builder uses the count path, which omits the lock clause. Fetch the actual row you intend to change.
 

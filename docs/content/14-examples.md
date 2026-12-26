@@ -2,6 +2,8 @@
 
 Pick a running application to study. Each example has an entry point and tests in the examples module. The database, message transport and external services vary by example. Several use in-memory implementations or local stand-ins so you can follow a request without service credentials.
 
+For a tested account directory you can reuse in an application, see the [SQLite SDK account walkthrough](/docs/sdks/identity-providers). Run its HTTP tests with `go test -race ./sdkaccounts` from `examples`.
+
 ---
 
 ## 1. Isolated `examples/go.mod` Setup

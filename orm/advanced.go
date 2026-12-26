@@ -8,7 +8,6 @@ import (
 	"errors"
 	"fmt"
 	"sync"
-	"sync/atomic"
 
 	"github.com/nuulabhq/goforest"
 	"github.com/nuulabhq/goforest/cache"
@@ -39,18 +38,6 @@ func WithCacheStore(store cache.Store) EngineOption {
 	return func(e *Engine) { e.cacheStore = store }
 }
 
-func (e *Engine) readExecutor(ctx context.Context) Executor {
-	// Inside a transaction, always read from the active primary transaction for consistency
-	if tx, ok := ctx.Value(ormTxKey{}).(TxExecutor); ok && tx != nil {
-		return tx
-	}
-	if len(e.replicas) == 0 {
-		return e.exec
-	}
-	idx := e.replicaSeq.Add(1) - 1
-	return e.replicas[int(idx)%len(e.replicas)]
-}
-
 /* ───────────────────────── Health Check & Seeders ───────────────────────── */
 
 // Ping verifies database connectivity (for Kubernetes /ready probes and health checks).
@@ -71,8 +58,8 @@ type SeederFunc struct {
 	Fn    func(ctx context.Context, engine *Engine) error
 }
 
-func (s SeederFunc) Name() string                                    { return s.Label }
-func (s SeederFunc) Run(ctx context.Context, engine *Engine) error   { return s.Fn(ctx, engine) }
+func (s SeederFunc) Name() string                                  { return s.Label }
+func (s SeederFunc) Run(ctx context.Context, engine *Engine) error { return s.Fn(ctx, engine) }
 
 // Seed executes one or more Seeders in order inside a transaction.
 func (e *Engine) Seed(ctx context.Context, seeders ...Seeder) error {
@@ -184,6 +171,3 @@ func ormCacheKey(table, sqlStr string, args []any, customKey string) string {
 	h.Write(b)
 	return "orm:" + table + ":" + hex.EncodeToString(h.Sum(nil)[:16])
 }
-
-// ensure atomic import used by replicaSeq on Engine
-var _ atomic.Uint64

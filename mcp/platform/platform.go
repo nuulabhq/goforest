@@ -16,6 +16,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 	"sort"
 	"sync"
 
@@ -245,7 +246,7 @@ func (p *Platform) connect(ctx context.Context, cfg mcp.ServerConfig) error {
 	p.mu.Lock()
 	_, exists := p.upstreams[cfg.Name]
 	p.mu.Unlock()
-	if exists || contains(p.Hub.Providers(), cfg.Name) {
+	if exists || slices.Contains(p.Hub.Providers(), cfg.Name) {
 		return fmt.Errorf("platform: a tool source named %q already exists", cfg.Name)
 	}
 	c, err := mcp.Connect(ctx, cfg)
@@ -328,13 +329,4 @@ func loadUpstreams(path string) ([]mcp.ServerConfig, error) {
 		out = append(out, c)
 	}
 	return out, nil
-}
-
-func contains(xs []string, x string) bool {
-	for _, v := range xs {
-		if v == x {
-			return true
-		}
-	}
-	return false
 }

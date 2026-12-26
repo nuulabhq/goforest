@@ -45,6 +45,27 @@ type Querier interface {
 
 type txCtxKey struct{}
 
+type poolTransaction struct {
+	pool *pgxpool.Pool
+	tx   pgx.Tx
+}
+
+// ErrTransactionMismatch indicates that a WithTx context was used with a different pool.
+var ErrTransactionMismatch = errors.New("db: transaction belongs to another connection pool")
+
+// Q returns a Querier, so report a pool mismatch in the same place as a
+// driver error. For QueryRow this includes deferring the error to Scan.
+type rejectedTransaction struct{}
+
+func (rejectedTransaction) Exec(context.Context, string, ...any) (pgconn.CommandTag, error) {
+	return pgconn.CommandTag{}, ErrTransactionMismatch
+}
+func (rejectedTransaction) Query(context.Context, string, ...any) (pgx.Rows, error) {
+	return nil, ErrTransactionMismatch
+}
+func (q rejectedTransaction) QueryRow(context.Context, string, ...any) pgx.Row { return q }
+func (rejectedTransaction) Scan(...any) error                                  { return ErrTransactionMismatch }
+
 // DB wraps a *pgxpool.Pool with transaction propagation and migration support.
 type DB struct {
 	pool *pgxpool.Pool
@@ -98,28 +119,38 @@ func (d *DB) Close() {
 	}
 }
 
-// Q returns the active pgx.Tx from ctx if inside WithTx, otherwise the pool.
+// Q returns the active pgx.Tx inside WithTx, otherwise the pool. Operations
+// attempted with another pool's context return ErrTransactionMismatch.
 func (d *DB) Q(ctx context.Context) Querier {
-	if tx, ok := TxFromContext(ctx); ok {
-		return tx
+	if active, ok := ctx.Value(txCtxKey{}).(*poolTransaction); ok {
+		if active.pool != d.pool {
+			return rejectedTransaction{}
+		}
+		return active.tx
 	}
 	return d.pool
 }
 
 // TxFromContext returns the active transaction stored by WithTx, if any.
 func TxFromContext(ctx context.Context) (pgx.Tx, bool) {
-	tx, ok := ctx.Value(txCtxKey{}).(pgx.Tx)
-	return tx, ok && tx != nil
+	active, ok := ctx.Value(txCtxKey{}).(*poolTransaction)
+	if !ok {
+		return nil, false
+	}
+	return active.tx, true
 }
 
 // WithTx executes fn inside a PostgreSQL transaction, propagating the tx in ctx.
 // If ctx already carries a transaction, fn reuses it without starting a nested tx.
 func (d *DB) WithTx(ctx context.Context, fn func(ctx context.Context) error) error {
-	if _, already := TxFromContext(ctx); already {
+	if active, ok := ctx.Value(txCtxKey{}).(*poolTransaction); ok {
+		if active.pool != d.pool {
+			return ErrTransactionMismatch
+		}
 		return fn(ctx)
 	}
 	return pgx.BeginFunc(ctx, d.pool, func(tx pgx.Tx) error {
-		return fn(context.WithValue(ctx, txCtxKey{}, tx))
+		return fn(context.WithValue(ctx, txCtxKey{}, &poolTransaction{pool: d.pool, tx: tx}))
 	})
 }
 

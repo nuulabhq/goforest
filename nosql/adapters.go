@@ -10,6 +10,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
+	"maps"
 	"math"
 	"net/http"
 	"net/url"
@@ -24,6 +25,45 @@ func httpClient(c *http.Client) *http.Client {
 		return c
 	}
 	return &http.Client{Timeout: 30 * time.Second}
+}
+
+func doJSON(ctx context.Context, client *http.Client, method, fullURL string, in, out any, setHeaders func(*http.Request), mapNotFound bool, errPrefix string) (int, error) {
+	var body io.Reader
+	if in != nil {
+		b, err := json.Marshal(in)
+		if err != nil {
+			return 0, err
+		}
+		body = bytes.NewReader(b)
+	}
+	req, err := http.NewRequestWithContext(ctx, method, fullURL, body)
+	if err != nil {
+		return 0, err
+	}
+	if setHeaders != nil {
+		setHeaders(req)
+	}
+	resp, err := client.Do(req)
+	if err != nil {
+		return 0, fmt.Errorf("%s: %w", errPrefix, err)
+	}
+	defer resp.Body.Close()
+	rb, err := io.ReadAll(io.LimitReader(resp.Body, 32<<20))
+	if err != nil {
+		return resp.StatusCode, err
+	}
+	if mapNotFound && resp.StatusCode == http.StatusNotFound {
+		return resp.StatusCode, ErrNotFound
+	}
+	if resp.StatusCode >= 400 {
+		// Keep the request path out of server status errors.
+		prefix, _, _ := strings.Cut(errPrefix, " ")
+		return resp.StatusCode, fmt.Errorf("%s HTTP %d: %s", prefix, resp.StatusCode, strings.TrimSpace(string(rb)))
+	}
+	if out != nil && len(bytes.TrimSpace(rb)) > 0 {
+		return resp.StatusCode, json.Unmarshal(rb, out)
+	}
+	return resp.StatusCode, nil
 }
 
 /* ───────────────────────── 3. AWS DynamoDB (Pure-Go SigV4) ───────────────────────── */
@@ -313,43 +353,14 @@ func NewElasticsearch(cfg ElasticsearchConfig) *ElasticsearchStore {
 }
 
 func (e *ElasticsearchStore) do(ctx context.Context, method, path string, in, out any) (int, error) {
-	var body io.Reader
-	if in != nil {
-		b, err := json.Marshal(in)
-		if err != nil {
-			return 0, err
+	return doJSON(ctx, e.client, method, strings.TrimRight(e.cfg.Endpoint, "/")+path, in, out, func(req *http.Request) {
+		req.Header.Set("Content-Type", "application/json")
+		if e.cfg.APIKey != "" {
+			req.Header.Set("Authorization", "ApiKey "+e.cfg.APIKey)
+		} else if e.cfg.Username != "" {
+			req.Header.Set("Authorization", "Basic "+base64.StdEncoding.EncodeToString([]byte(e.cfg.Username+":"+e.cfg.Password)))
 		}
-		body = bytes.NewReader(b)
-	}
-	req, err := http.NewRequestWithContext(ctx, method, strings.TrimRight(e.cfg.Endpoint, "/")+path, body)
-	if err != nil {
-		return 0, err
-	}
-	req.Header.Set("Content-Type", "application/json")
-	if e.cfg.APIKey != "" {
-		req.Header.Set("Authorization", "ApiKey "+e.cfg.APIKey)
-	} else if e.cfg.Username != "" {
-		req.Header.Set("Authorization", "Basic "+base64.StdEncoding.EncodeToString([]byte(e.cfg.Username+":"+e.cfg.Password)))
-	}
-	resp, err := e.client.Do(req)
-	if err != nil {
-		return 0, fmt.Errorf("elasticsearch: %s %s: %w", method, path, err)
-	}
-	defer resp.Body.Close()
-	rb, err := io.ReadAll(io.LimitReader(resp.Body, 32<<20))
-	if err != nil {
-		return resp.StatusCode, err
-	}
-	if resp.StatusCode == http.StatusNotFound {
-		return resp.StatusCode, ErrNotFound
-	}
-	if resp.StatusCode >= 400 {
-		return resp.StatusCode, fmt.Errorf("elasticsearch: HTTP %d: %s", resp.StatusCode, strings.TrimSpace(string(rb)))
-	}
-	if out != nil && len(bytes.TrimSpace(rb)) > 0 {
-		return resp.StatusCode, json.Unmarshal(rb, out)
-	}
-	return resp.StatusCode, nil
+	}, true, fmt.Sprintf("elasticsearch: %s %s", method, path))
 }
 
 func (e *ElasticsearchStore) Put(ctx context.Context, index, id string, doc Document) error {
@@ -476,43 +487,15 @@ func NewFirestore(cfg FirestoreConfig) *FirestoreStore {
 }
 
 func (f *FirestoreStore) do(ctx context.Context, method, fullURL string, in, out any) error {
-	var body io.Reader
-	if in != nil {
-		b, err := json.Marshal(in)
-		if err != nil {
-			return err
+	_, err := doJSON(ctx, f.client, method, fullURL, in, out, func(req *http.Request) {
+		if in != nil {
+			req.Header.Set("Content-Type", "application/json")
 		}
-		body = bytes.NewReader(b)
-	}
-	req, err := http.NewRequestWithContext(ctx, method, fullURL, body)
-	if err != nil {
-		return err
-	}
-	if in != nil {
-		req.Header.Set("Content-Type", "application/json")
-	}
-	if f.token != "" {
-		req.Header.Set("Authorization", "Bearer "+f.token)
-	}
-	resp, err := f.client.Do(req)
-	if err != nil {
-		return fmt.Errorf("firestore: %s: %w", method, err)
-	}
-	defer resp.Body.Close()
-	rb, err := io.ReadAll(io.LimitReader(resp.Body, 32<<20))
-	if err != nil {
-		return err
-	}
-	if resp.StatusCode == http.StatusNotFound {
-		return ErrNotFound
-	}
-	if resp.StatusCode >= 400 {
-		return fmt.Errorf("firestore: HTTP %d: %s", resp.StatusCode, strings.TrimSpace(string(rb)))
-	}
-	if out != nil && len(bytes.TrimSpace(rb)) > 0 {
-		return json.Unmarshal(rb, out)
-	}
-	return nil
+		if f.token != "" {
+			req.Header.Set("Authorization", "Bearer "+f.token)
+		}
+	}, true, "firestore: "+method)
+	return err
 }
 
 func (f *FirestoreStore) Put(ctx context.Context, collection, id string, doc Document) error {
@@ -644,41 +627,13 @@ func NewCouchDB(cfg CouchDBConfig) *CouchDBStore {
 }
 
 func (c *CouchDBStore) do(ctx context.Context, method, path string, in, out any) error {
-	var body io.Reader
-	if in != nil {
-		b, err := json.Marshal(in)
-		if err != nil {
-			return err
+	_, err := doJSON(ctx, c.client, method, strings.TrimRight(c.cfg.Endpoint, "/")+path, in, out, func(req *http.Request) {
+		req.Header.Set("Content-Type", "application/json")
+		if c.cfg.Username != "" {
+			req.Header.Set("Authorization", "Basic "+base64.StdEncoding.EncodeToString([]byte(c.cfg.Username+":"+c.cfg.Password)))
 		}
-		body = bytes.NewReader(b)
-	}
-	req, err := http.NewRequestWithContext(ctx, method, strings.TrimRight(c.cfg.Endpoint, "/")+path, body)
-	if err != nil {
-		return err
-	}
-	req.Header.Set("Content-Type", "application/json")
-	if c.cfg.Username != "" {
-		req.Header.Set("Authorization", "Basic "+base64.StdEncoding.EncodeToString([]byte(c.cfg.Username+":"+c.cfg.Password)))
-	}
-	resp, err := c.client.Do(req)
-	if err != nil {
-		return fmt.Errorf("couchdb: %s %s: %w", method, path, err)
-	}
-	defer resp.Body.Close()
-	rb, err := io.ReadAll(io.LimitReader(resp.Body, 32<<20))
-	if err != nil {
-		return err
-	}
-	if resp.StatusCode == http.StatusNotFound {
-		return ErrNotFound
-	}
-	if resp.StatusCode >= 400 {
-		return fmt.Errorf("couchdb: HTTP %d: %s", resp.StatusCode, strings.TrimSpace(string(rb)))
-	}
-	if out != nil && len(bytes.TrimSpace(rb)) > 0 {
-		return json.Unmarshal(rb, out)
-	}
-	return nil
+	}, true, fmt.Sprintf("couchdb: %s %s", method, path))
+	return err
 }
 
 func (c *CouchDBStore) Put(ctx context.Context, db, id string, doc Document) error {
@@ -767,34 +722,14 @@ func (m *MongoDataAPIStore) action(ctx context.Context, act, collection string, 
 		"database":   m.cfg.Database,
 		"collection": collection,
 	}
-	for k, v := range body {
-		payload[k] = v
-	}
-	raw, _ := json.Marshal(payload)
-	req, err := http.NewRequestWithContext(ctx, http.MethodPost, strings.TrimRight(m.cfg.Endpoint, "/")+"/action/"+act, bytes.NewReader(raw))
-	if err != nil {
-		return err
-	}
-	req.Header.Set("Content-Type", "application/json")
-	if m.cfg.APIKey != "" {
-		req.Header.Set("api-key", m.cfg.APIKey)
-	}
-	resp, err := m.client.Do(req)
-	if err != nil {
-		return fmt.Errorf("mongodb.%s: %w", act, err)
-	}
-	defer resp.Body.Close()
-	rb, err := io.ReadAll(io.LimitReader(resp.Body, 32<<20))
-	if err != nil {
-		return err
-	}
-	if resp.StatusCode >= 400 {
-		return fmt.Errorf("mongodb.%s HTTP %d: %s", act, resp.StatusCode, strings.TrimSpace(string(rb)))
-	}
-	if out != nil && len(bytes.TrimSpace(rb)) > 0 {
-		return json.Unmarshal(rb, out)
-	}
-	return nil
+	maps.Copy(payload, body)
+	_, err := doJSON(ctx, m.client, http.MethodPost, strings.TrimRight(m.cfg.Endpoint, "/")+"/action/"+act, payload, out, func(req *http.Request) {
+		req.Header.Set("Content-Type", "application/json")
+		if m.cfg.APIKey != "" {
+			req.Header.Set("api-key", m.cfg.APIKey)
+		}
+	}, false, "mongodb."+act)
+	return err
 }
 
 func (m *MongoDataAPIStore) Put(ctx context.Context, collection, id string, doc Document) error {

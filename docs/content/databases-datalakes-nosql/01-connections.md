@@ -1,6 +1,6 @@
 # Connect a SQL database
 
-Pick a driver, attach the right dialect and check that the application can reach the database before it starts accepting work.
+Connect Forest to PostgreSQL, choose a driver and dialect for MySQL or SQLite, and check database connectivity before accepting requests.
 
 ## Identify the three moving parts
 

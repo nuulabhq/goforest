@@ -2,7 +2,7 @@
 
 **All 25 agents passed on the first submission without human corrections.** Forest matched the other four frameworks on correctness. Its agent took the least time on the migration and the most time on the endpoint, tenant and workflow tasks. Forest's median across these five different tasks was 64.1 seconds, the longest in this run.
 
-[Interactive chart](2026-12-24-frameworks.html) · [Grades, prompts and file hashes](2026-12-24-frameworks.json) · [Run the benchmark](../agent-benchmark.md)
+[Interactive chart](https://github.com/nuulabhq/goforest/blob/v0.6.1/docs/benchmarks/2026-12-24-frameworks.html) · [Grades, prompts and file hashes](2026-12-24-frameworks.json) · [Run the benchmark](../agent-benchmark.md)
 
 ## Time to submit on December 24, 2026
 

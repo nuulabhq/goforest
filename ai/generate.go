@@ -122,6 +122,7 @@ const DefaultMaxStopWhenSteps = 20
 // contains at least one tool, and 1 otherwise. The loop also ends as soon as a
 // step produces no tool calls.
 type GenerateTextRequest struct {
+	Stream         StreamOptions
 	TenantBudget   *TenantBudget
 	ContextBudget  *ContextBudget
 	DynamicContext *DynamicContextConfig
@@ -261,6 +262,7 @@ type ObjectResult[T any] struct {
 
 // GenerateObjectRequest configures a typed GenerateObject / StreamObject call.
 type GenerateObjectRequest[T any] struct {
+	Stream        StreamOptions
 	Guardrails    *Guardrails
 	Budget        *Budget
 	Pricing       *Pricing
@@ -300,6 +302,7 @@ func GenerateObject[T any](ctx context.Context, req GenerateObjectRequest[T]) (*
 
 func (req GenerateObjectRequest[T]) textRequest() GenerateTextRequest {
 	return GenerateTextRequest{
+		Stream:     req.Stream,
 		Guardrails: req.Guardrails, Budget: req.Budget, Pricing: req.Pricing,
 		ContextBudget: req.ContextBudget, TenantBudget: req.TenantBudget,
 		Model:        req.Model,

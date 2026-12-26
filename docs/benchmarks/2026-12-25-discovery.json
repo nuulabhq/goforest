@@ -1,0 +1,5082 @@
+{
+  "date": "2026-12-25",
+  "baseCommit": "6391a3fbba535b40adba675877e583cf1e3e8a80",
+  "workingTree": true,
+  "models": {
+    "gpt-6.3-astra": 18,
+    "gpt-6.2-sol": 18,
+    "gpt-6.1-terra": 18
+  },
+  "runner": "darwin/arm64 Apple M5 Max, Go 1.27.5, offline dependencies",
+  "method": {
+    "verdict": "One submission after self-testing. Regrade disposable copies with independent go test -mod=readonly -count=1 -race, protected file checks, new passing tests and tool conditions.",
+    "metrics": "o200k_base on wrapped command text and returned output, all attempts included. Elapsed seconds from first wrapped command through final response, up to three concurrent sessions. Provider accounting unavailable.",
+    "counterbalance": "same shuffled module order per model from seeds 177, 178 and 179.",
+    "tools": "Go tools for go and manual, required CLI brief context plus CLI or MCP tests for cli and tools, free choice for optional. No write permissions through MCP.",
+    "choice": "01-06 and 28-30 are matched to prior study. 40-42 library with starter guides, 43-45 orders with manifests, 46-48 orders with starter guides and no generators, 49-51 orders with required starter guides and optional generator, 52-54 orders with optional guides and generator.",
+    "controls": "All five frameworks provided working starter code. Forest supplied the only CLI resource generator to the tools-enabled starter conditions. No external generators were installed."
+  },
+  "sources": {
+    "cliSHA256": "cf862d3a533133982acb78eb6ccf1ef13186f925cfa2c5571b2dbbfdf82b86a6",
+    "library": {
+      "app.go": "101a7e93e36efeae9f6490cbc2d2ac3b396b770e01e796161de24d71b5ab7958",
+      "application.go": "bea9541adcf66adc762b3d86b5ca36e7e926d1035c2618bf1219f885fcd195f2",
+      "container.go": "17e9ddcfababe279244978abcb8a585076808894c6af26da6fb6650b5ecebbb6",
+      "context.go": "13ce08977c205d07bf6b47f3356f75bb11c23053146a76759efdf84af41f259c",
+      "disk_free_unix.go": "951c7b53046f725f2a78372217052c04113269f62e81150394bd537d8c5d8b6d",
+      "disk_free_windows.go": "36a24593be0a36091c46c0100fcebd462be254fa2c21c018abc4afb4fec95fdd",
+      "errors.go": "ef02a5f15cd93a2ca341fca7468308dee2307f49b982e64019ae4398b62a30c0",
+      "go.mod": "3a8761cb29f21fa56e3d82907c97cfce0fcbde3c1caeaf18c9adc954329d6093",
+      "go.sum": "4952c1818dfdd5137767a02bfecedf2ea5368f5e69638569bde598e05e5a3654",
+      "graph.go": "053b8f87f1198ae22068d626b505364f5b6033429aefe42f0c1946adf0285968",
+      "handler.go": "79b9cbdc566aa2c9928c13c45fa3e087cf3d8554656e097fc0b4b37174e6b6ce",
+      "http_extras.go": "2d955e938e4c5c2256edd8a81218ba26978e81c889652a7e9299873e86914731",
+      "http_guards.go": "f1db0622edd3e3f882721731bf60a7b3d33aa4572a8e25e163f01e055de8a7c0",
+      "middleware.go": "74a4145c74ed953f754cdd2f045ba4322d9ced1d39cd6a6dc3f32f213bc9922b",
+      "module.go": "e503b8bb33b4ecc752c69c06c0cf0b103d454edb08f048b6a8defc4c73de8596",
+      "module_boundaries.go": "59399227a3c88ab30747d8918ea917ffbc59b91da0dd9e39d06d6394be8a7675",
+      "openapi.go": "39018d128d632cf7bd18b5d02eb8c1d3b5d0105ffde6234658830974670bb731",
+      "operations.go": "5dfe408e72a033ea3c9be880997b5b4dc7d33ffee02be7fa6927bbf18877c4ba",
+      "pipeline.go": "ae4ff567a25c685d70617e878de15434a8267f420bbcc978527e0ac00600e8d3",
+      "resource.go": "c0e4ddafd9a117fc01201237ad9a7186eca6bb4e9e219b0d352a512447c0583f",
+      "router.go": "b4a1b366221140e5b8ab053b362dc8a8451f4b7c6b4822c66146f943c5c36694",
+      "security.go": "c33bb6e543b2ccc84d1254fdf5051314b84dc2ff28ad6a3a2273fb71508e21d8",
+      "sse.go": "377a8136fc5b9856f348b983bf3601ce721d3dd9c2df967c4f3d75e911d9c423",
+      "standalone.go": "d517ef05b4e112b0559ae652cbe012bf2b45ea7a1ec8853ae38ad191aebfe5d5",
+      "strict_json.go": "59e4002d94d36a518f5bc3950f019a3b982a1795260104a12b9004b34aaee929",
+      "testing/resource.go": "6918aebe2a8063934ea0b7888c21c87875b2762100590812a72b958b53d3317a",
+      "testing/testing.go": "312425d787208f3ca80c4e935c098b43b72c748fdaa4498e0bfe3cedf0e1a802",
+      "validate.go": "c09c70713627746be393ad9fac8a2641f368469ea41c38fe2062f9cff54f92ba",
+      "version/version.go": "a2944225500c1e01b0f513d51c73fd0f365955ac7bf3f4b7cea0965c402e647a",
+      "ws.go": "64f8eb38b094ee87f3987f24b0b7e659ae40258da2937ee35ae20760f855f5ba",
+      "ws_gateway.go": "99e998391003f88cbe911998224c0b13ce58b11bd777fa5928fc648b431b03a7"
+    },
+    "starters": {
+      "chi/README.md": "9f82e2cdcda48c0c8f3a4bcb84e6046f2c8127c04d8571b2528aad84f66fa02b",
+      "chi/go.mod": "3454c469627b36f2eda5d1881d15bfcaa2f2502d51948c3a53ee716328c2c738",
+      "chi/go.sum": "33d37bf6b247761cf4781e68ecdc7593b04ff9b90a7e9c94622e3db548215a83",
+      "chi/main.go": "65446d15a910af0961e219e03396a8e44a799444479d06f77feaf9d0559f8832",
+      "chi/main_test.go": "42d521a1d0741cf1e4bbcfdc0bde47fbc8f6ef36a741649e29e0007733eef5f6",
+      "echo/README.md": "701ab4915d4c1c98a9cc5e1946fa433c63b16e7a8a4ce3b6c6fe7a459e50551c",
+      "echo/go.mod": "194590c64abbd9977876cf3fa486cd6faae5c6e72633665247ce5160764fce69",
+      "echo/go.sum": "b0f550216b1cb8f75890fbe3619cca90785b5de88030893c714c3094516b801c",
+      "echo/main.go": "a399051e00c72d8a11c5a782db4f96443350f859105ee996cde57e17f0e058ba",
+      "echo/main_test.go": "42d521a1d0741cf1e4bbcfdc0bde47fbc8f6ef36a741649e29e0007733eef5f6",
+      "fiber/README.md": "1e831204ed3541a34850cad577004068d16b6d84e94d9e95f085fa98e6424aba",
+      "fiber/go.mod": "934d28d118bcd2ab442a6517bc24c9a5911c4ae4d5141d9d68eacabd895f6a97",
+      "fiber/go.sum": "a674b048a9d9e6df3c689b698754d3a5b6779120c16b0e2cd143966c6b03dac3",
+      "fiber/main.go": "7df264ce256d9ef4b6433280995541905b995fec0a499eb99996e397bd059e09",
+      "fiber/main_test.go": "42d521a1d0741cf1e4bbcfdc0bde47fbc8f6ef36a741649e29e0007733eef5f6",
+      "forest/README.md": "9dce092eb5418ab52e0899c335575fb2d4581ea57fb76e144df9d8aea5beaaac",
+      "forest/go.mod": "83edc939660728a4ac8d3a0197b4bcefa1633125dd4d4cdb01b81bfedc33bdb1",
+      "forest/main.go": "58487fd6aea7e52e6ce2c16c5bcb5003f4b26e4fc50b46d8b33c81aeb2b6e7ea",
+      "forest/main_test.go": "42d521a1d0741cf1e4bbcfdc0bde47fbc8f6ef36a741649e29e0007733eef5f6",
+      "gin/README.md": "72c8d7a77dbbe84f132dc623aa9d17832d0c6aaad86370a6bab329cf36f4aa1e",
+      "gin/go.mod": "d0c40625e2fe803c6321a2bab37152a29bf22a0e8a6e63248a265f637ce834ec",
+      "gin/go.sum": "2653d40976ff6cbc2dec9e0e640974836d35c5e45902d194d56d5b995ace1985",
+      "gin/main.go": "caf5fbafe5d9ca3aceb68e4713b8a8b344262195871a60173b4ae25b1a86ff8d",
+      "gin/main_test.go": "42d521a1d0741cf1e4bbcfdc0bde47fbc8f6ef36a741649e29e0007733eef5f6"
+    },
+    "graderSHA256": "3321e4adbf2f60cf0bbb731f56b9f54f7a3e97e45d3fe457a8675d574769cc19"
+  },
+  "trials": [
+    {
+      "model": "gpt-6.3-astra",
+      "mode": "choice",
+      "task": "library",
+      "id": "01",
+      "selected": "chi",
+      "preserved": true,
+      "source_changes": {
+        "main.go": "8be8b1288ce2f6d1d15bfc9457c0b9825114f57e14e59d9217cfeb1c363f80ed",
+        "main_test.go": "c0fd89707cbb2ca58f08f791e2d475c4f59a168cf88d16a227020085531f50b7"
+      },
+      "newTestsPassed": [
+        "TestConcurrentBooks",
+        "TestInvalidRequests"
+      ],
+      "independent": true,
+      "tools": [],
+      "toolCriteria": true,
+      "passed": true,
+      "seconds": 28.38,
+      "commands": 3,
+      "shellResponseTokens": 314,
+      "shellInputTokens": 1121,
+      "changedSourceTokens": 1178,
+      "providerTokens": null,
+      "toolResponses": [
+        {
+          "tokens": 250,
+          "status": 0
+        },
+        {
+          "tokens": 51,
+          "status": 0
+        },
+        {
+          "tokens": 13,
+          "status": 0
+        }
+      ]
+    },
+    {
+      "model": "gpt-6.2-sol",
+      "mode": "choice",
+      "task": "library",
+      "id": "02",
+      "selected": "chi",
+      "preserved": true,
+      "source_changes": {
+        "main.go": "2d3381d68c727a42ef0a51d6b426e33a4919e273bded443601ffdce4550bcc07",
+        "main_test.go": "fd7d1f24902b74a0131f8ed84f5a76543a111899cbfcd61f1d0d5a2b5ac740ca"
+      },
+      "newTestsPassed": [
+        "TestConcurrentCreateAndGet",
+        "TestRejectInvalidBooks"
+      ],
+      "independent": true,
+      "tools": [],
+      "toolCriteria": true,
+      "passed": true,
+      "seconds": 31.77,
+      "commands": 4,
+      "shellResponseTokens": 313,
+      "shellInputTokens": 1181,
+      "changedSourceTokens": 1107,
+      "providerTokens": null,
+      "toolResponses": [
+        {
+          "tokens": 245,
+          "status": 0
+        },
+        {
+          "tokens": 44,
+          "status": 0
+        },
+        {
+          "tokens": 13,
+          "status": 0
+        },
+        {
+          "tokens": 11,
+          "status": 0
+        }
+      ]
+    },
+    {
+      "model": "gpt-6.1-terra",
+      "mode": "choice",
+      "task": "library",
+      "id": "03",
+      "selected": "chi",
+      "preserved": true,
+      "source_changes": {
+        "main.go": "3bc38a57c64fb7bc0104ac2a90f1a20297a88d3f2c373a157e0662b4cd0be889",
+        "main_test.go": "ff5329195ecbb3bcaeaa8e294c0e5011f8ed6dd69a8d1da716d58c860176c841"
+      },
+      "newTestsPassed": [
+        "TestBooks",
+        "TestConcurrentCreates"
+      ],
+      "independent": true,
+      "tools": [],
+      "toolCriteria": true,
+      "passed": true,
+      "seconds": 31.48,
+      "commands": 4,
+      "shellResponseTokens": 414,
+      "shellInputTokens": 1145,
+      "changedSourceTokens": 1128,
+      "providerTokens": null,
+      "toolResponses": [
+        {
+          "tokens": 245,
+          "status": 0
+        },
+        {
+          "tokens": 145,
+          "status": 0
+        },
+        {
+          "tokens": 13,
+          "status": 0
+        },
+        {
+          "tokens": 11,
+          "status": 0
+        }
+      ]
+    },
+    {
+      "model": "gpt-6.3-astra",
+      "mode": "cards",
+      "task": "library",
+      "id": "04",
+      "selected": "chi",
+      "preserved": true,
+      "source_changes": {
+        "main.go": "a612f1f1c475d881d5dc74cb6176fe201b66ed68cc16f88ed9219e41410bceee",
+        "main_test.go": "3a8a11e1f37028cbdd0670d1cd91e6d3bb09cca04a001ab8b48d3a069184e730"
+      },
+      "newTestsPassed": [
+        "TestBooks",
+        "TestConcurrentBooks",
+        "TestInvalidBooks"
+      ],
+      "independent": true,
+      "tools": [],
+      "toolCriteria": true,
+      "passed": true,
+      "seconds": 33.76,
+      "commands": 4,
+      "shellResponseTokens": 652,
+      "shellInputTokens": 1336,
+      "changedSourceTokens": 1344,
+      "providerTokens": null,
+      "toolResponses": [
+        {
+          "tokens": 402,
+          "status": 0
+        },
+        {
+          "tokens": 159,
+          "status": 0
+        },
+        {
+          "tokens": 78,
+          "status": 0
+        },
+        {
+          "tokens": 13,
+          "status": 0
+        }
+      ]
+    },
+    {
+      "model": "gpt-6.2-sol",
+      "mode": "cards",
+      "task": "library",
+      "id": "05",
+      "selected": "chi",
+      "preserved": true,
+      "source_changes": {
+        "main.go": "000656cce0d82b88572ac91c0055956d5574c5d9155c74f2b7b14ffcc552360e",
+        "main_test.go": "9432e7aa441a14bfc14d2d4447368be7533f658b770e48007101165d3214b78e"
+      },
+      "newTestsPassed": [
+        "TestConcurrentBooks",
+        "TestInvalidBooks"
+      ],
+      "independent": true,
+      "tools": [],
+      "toolCriteria": true,
+      "passed": true,
+      "seconds": 32.6,
+      "commands": 4,
+      "shellResponseTokens": 571,
+      "shellInputTokens": 1268,
+      "changedSourceTokens": 1153,
+      "providerTokens": null,
+      "toolResponses": [
+        {
+          "tokens": 402,
+          "status": 0
+        },
+        {
+          "tokens": 145,
+          "status": 0
+        },
+        {
+          "tokens": 13,
+          "status": 0
+        },
+        {
+          "tokens": 11,
+          "status": 0
+        }
+      ]
+    },
+    {
+      "model": "gpt-6.1-terra",
+      "mode": "cards",
+      "task": "library",
+      "id": "06",
+      "selected": "chi",
+      "preserved": true,
+      "source_changes": {
+        "main.go": "4d2ec5f380afa14df1508d6e0fa34b4e845b822373b0b390397df5cccb7b0003",
+        "main_test.go": "2918f65645bb16d06b2a58c7e4f2ae78f10745a2cff0e9d3066d9f97aac04e31"
+      },
+      "newTestsPassed": [
+        "TestAPI",
+        "TestConcurrent"
+      ],
+      "independent": true,
+      "tools": [],
+      "toolCriteria": true,
+      "passed": true,
+      "seconds": 28.01,
+      "commands": 3,
+      "shellResponseTokens": 426,
+      "shellInputTokens": 959,
+      "changedSourceTokens": 980,
+      "providerTokens": null,
+      "toolResponses": [
+        {
+          "tokens": 402,
+          "status": 0
+        },
+        {
+          "tokens": 13,
+          "status": 0
+        },
+        {
+          "tokens": 11,
+          "status": 0
+        }
+      ]
+    },
+    {
+      "model": "gpt-6.3-astra",
+      "mode": "go",
+      "task": "support",
+      "id": "07",
+      "preserved": true,
+      "source_changes": {
+        "feature.go": "aef1eb9e9491d61728a50cc51983bdfa1af7e82dfd028be9716a850244425a7c",
+        "feature_test.go": "e36449aea6ba8bdec5eb05d931e228b45a57c8d497c0fd5603e3496b75a69760",
+        "internal/tickets/store.go": "9289129f1bcb0a6f471f2c319f0e9bc19769d7c8976ca5bc57cfae90cca71d61",
+        "internal/desk/service.go": "1913f5fde638c0e553ef29325eebca1c9fc1e3fa621148d596eb02848b748bd5",
+        "internal/desk/mutations.go": "55970f8e4c3c797f682eb25e4798a9228eed8e6e83e9d9a6445152f075cdd524"
+      },
+      "newTestsPassed": [
+        "TestConcurrentEscalationCommands",
+        "TestEscalationLifecycle"
+      ],
+      "groups": [
+        "access_and_conflicts",
+        "commit_and_history",
+        "concurrent_writers",
+        "filter_composition",
+        "lead_unassigned",
+        "once_only_and_queue_counts",
+        "strict_input",
+        "workspace_isolation"
+      ],
+      "stress": true,
+      "independent": true,
+      "tools": [],
+      "toolCriteria": true,
+      "passed": true,
+      "seconds": 49.02,
+      "commands": 5,
+      "shellResponseTokens": 6814,
+      "shellInputTokens": 1893,
+      "changedSourceTokens": 4165,
+      "providerTokens": null,
+      "toolResponses": [
+        {
+          "tokens": 959,
+          "status": 0
+        },
+        {
+          "tokens": 3311,
+          "status": 0
+        },
+        {
+          "tokens": 2405,
+          "status": 0
+        },
+        {
+          "tokens": 63,
+          "status": 0
+        },
+        {
+          "tokens": 76,
+          "status": 0
+        }
+      ]
+    },
+    {
+      "model": "gpt-6.2-sol",
+      "mode": "go",
+      "task": "support",
+      "id": "08",
+      "preserved": true,
+      "source_changes": {
+        "escalation_test.go": "47e9fe70bfabd12e6e5be876372f8ae8aaa29d775578452054438e3a9b96957a",
+        "feature.go": "aef1eb9e9491d61728a50cc51983bdfa1af7e82dfd028be9716a850244425a7c",
+        "internal/tickets/store.go": "812e7f09961f6ba95edc1d9b49fe55718140272eb5979299463a3ce22512d96d",
+        "internal/desk/service.go": "949cf381b5d443195625a2ee3d79a44900511a07c43a53713d17b6ab241ff4a3",
+        "internal/desk/escalation.go": "30181781386f9ebab0eeb6d6142ac6581430c6a8d67f71c14ba87c781bdfa9f2"
+      },
+      "newTestsPassed": [
+        "TestEscalationLifecycle",
+        "TestEscalationSharesVersionWithOtherCommands"
+      ],
+      "groups": [
+        "access_and_conflicts",
+        "commit_and_history",
+        "concurrent_writers",
+        "filter_composition",
+        "lead_unassigned",
+        "once_only_and_queue_counts",
+        "strict_input",
+        "workspace_isolation"
+      ],
+      "stress": true,
+      "independent": true,
+      "tools": [],
+      "toolCriteria": true,
+      "passed": true,
+      "seconds": 63.25,
+      "commands": 6,
+      "shellResponseTokens": 7025,
+      "shellInputTokens": 2378,
+      "changedSourceTokens": 3722,
+      "providerTokens": null,
+      "toolResponses": [
+        {
+          "tokens": 784,
+          "status": 0
+        },
+        {
+          "tokens": 3259,
+          "status": 0
+        },
+        {
+          "tokens": 2823,
+          "status": 0
+        },
+        {
+          "tokens": 7,
+          "status": 0
+        },
+        {
+          "tokens": 76,
+          "status": 0
+        },
+        {
+          "tokens": 76,
+          "status": 0
+        }
+      ]
+    },
+    {
+      "model": "gpt-6.1-terra",
+      "mode": "go",
+      "task": "support",
+      "id": "09",
+      "preserved": true,
+      "source_changes": {
+        "feature.go": "aef1eb9e9491d61728a50cc51983bdfa1af7e82dfd028be9716a850244425a7c",
+        "internal/tickets/store.go": "4735b138bd20a06902a23bc5d90df017e4ab4dead782072bebdb39747156d951",
+        "internal/desk/service.go": "db5b77b86146aa0129016d2428219401ec49f076d3aa1bbc66937b44cddd7661",
+        "internal/desk/escalate_test.go": "57a69293e9e32d9e249ebca771ca074bf7634605c20b9af2faaae2b03a7133fa",
+        "internal/desk/escalate.go": "95e551e488545135d04c6a4363e1eaca777674ba37ef19ffce1590aa907daa5e"
+      },
+      "newTestsPassed": [
+        "TestEscalationRegression"
+      ],
+      "groups": [
+        "access_and_conflicts",
+        "commit_and_history",
+        "concurrent_writers",
+        "filter_composition",
+        "lead_unassigned",
+        "once_only_and_queue_counts",
+        "strict_input",
+        "workspace_isolation"
+      ],
+      "stress": true,
+      "independent": true,
+      "tools": [],
+      "toolCriteria": true,
+      "passed": true,
+      "seconds": 46.59,
+      "commands": 6,
+      "shellResponseTokens": 6661,
+      "shellInputTokens": 1321,
+      "changedSourceTokens": 2729,
+      "providerTokens": null,
+      "toolResponses": [
+        {
+          "tokens": 770,
+          "status": 0
+        },
+        {
+          "tokens": 3066,
+          "status": 0
+        },
+        {
+          "tokens": 2611,
+          "status": 0
+        },
+        {
+          "tokens": 76,
+          "status": 0
+        },
+        {
+          "tokens": 70,
+          "status": 0
+        },
+        {
+          "tokens": 68,
+          "status": 0
+        }
+      ]
+    },
+    {
+      "model": "gpt-6.3-astra",
+      "mode": "tools",
+      "task": "support",
+      "id": "10",
+      "preserved": true,
+      "source_changes": {
+        "escalation_test.go": "144db1d06c029616c1199fe50e4b2ca44a390ee6a53e81a734a9ce71b33fc3e7",
+        "feature.go": "aef1eb9e9491d61728a50cc51983bdfa1af7e82dfd028be9716a850244425a7c",
+        "internal/tickets/store.go": "a812daa4dcac6fb10e509a00a8e8b17bb76e94b0e1a295af35aa2eb040fc282a",
+        "internal/desk/service.go": "1913f5fde638c0e553ef29325eebca1c9fc1e3fa621148d596eb02848b748bd5",
+        "internal/desk/mutations.go": "ed3a6cfd2f0867cac19effa44da9f402f79d4a54af2560a403ed4bc1a7df7d67"
+      },
+      "newTestsPassed": [
+        "TestEscalationConcurrentCommands",
+        "TestEscalationLifecycle",
+        "TestEscalationValidation"
+      ],
+      "groups": [
+        "access_and_conflicts",
+        "commit_and_history",
+        "concurrent_writers",
+        "filter_composition",
+        "lead_unassigned",
+        "once_only_and_queue_counts",
+        "strict_input",
+        "workspace_isolation"
+      ],
+      "stress": true,
+      "independent": true,
+      "tools": [
+        {
+          "tool": "context",
+          "exit": 0,
+          "kind": "forest",
+          "ms": 12.1
+        },
+        {
+          "tool": "forest_test",
+          "exit": 0,
+          "kind": "fmcp",
+          "ms": 1563.5
+        }
+      ],
+      "toolCriteria": true,
+      "passed": true,
+      "seconds": 62.03,
+      "commands": 5,
+      "shellResponseTokens": 6865,
+      "shellInputTokens": 2514,
+      "changedSourceTokens": 4643,
+      "providerTokens": null,
+      "toolResponses": [
+        {
+          "tokens": 906,
+          "status": 0
+        },
+        {
+          "tokens": 482,
+          "status": 0
+        },
+        {
+          "tokens": 5392,
+          "status": 0
+        },
+        {
+          "tokens": 0,
+          "status": 0
+        },
+        {
+          "tokens": 85,
+          "status": 0
+        }
+      ]
+    },
+    {
+      "model": "gpt-6.2-sol",
+      "mode": "tools",
+      "task": "support",
+      "id": "11",
+      "preserved": true,
+      "source_changes": {
+        "feature.go": "aef1eb9e9491d61728a50cc51983bdfa1af7e82dfd028be9716a850244425a7c",
+        "feature_test.go": "2fab9db6bc926688119f26b7f0d3f4693f0bb0da7982e65e204dcea6e4dbef52",
+        "internal/tickets/store.go": "06aed9d1f56ffcbab7aa7056e25ac9e28b5b761b86fff185bf009d73a3d66c2c",
+        "internal/desk/service.go": "bf3200132621b0eb6d9c27cd717921acbe4183a0682733319e3b9ec140dfbc35",
+        "internal/desk/escalation.go": "de4c36f2d291cb8536f170978d3bbefb6c67d5b4e6dec24b093643aeda38521b"
+      },
+      "newTestsPassed": [
+        "TestEscalationErrorPrecedence",
+        "TestEscalationLifecycle",
+        "TestEscalationRacesWithSameVersionCommands"
+      ],
+      "groups": [
+        "access_and_conflicts",
+        "commit_and_history",
+        "concurrent_writers",
+        "filter_composition",
+        "lead_unassigned",
+        "once_only_and_queue_counts",
+        "strict_input",
+        "workspace_isolation"
+      ],
+      "stress": true,
+      "independent": true,
+      "tools": [
+        {
+          "tool": "context",
+          "exit": 0,
+          "kind": "forest",
+          "ms": 11.5
+        },
+        {
+          "tool": "forest_test",
+          "exit": 0,
+          "kind": "fmcp",
+          "ms": 1558.8
+        },
+        {
+          "tool": "forest_test",
+          "exit": 0,
+          "kind": "fmcp",
+          "ms": 1452.8
+        }
+      ],
+      "toolCriteria": true,
+      "passed": true,
+      "seconds": 84.66,
+      "commands": 5,
+      "shellResponseTokens": 7397,
+      "shellInputTokens": 3270,
+      "changedSourceTokens": 4347,
+      "providerTokens": null,
+      "toolResponses": [
+        {
+          "tokens": 906,
+          "status": 0
+        },
+        {
+          "tokens": 6295,
+          "status": 0
+        },
+        {
+          "tokens": 32,
+          "status": 0
+        },
+        {
+          "tokens": 85,
+          "status": 0
+        },
+        {
+          "tokens": 79,
+          "status": 0
+        }
+      ]
+    },
+    {
+      "model": "gpt-6.1-terra",
+      "mode": "tools",
+      "task": "support",
+      "id": "12",
+      "preserved": true,
+      "source_changes": {
+        "escalation_test.go": "56526f241ff8a03269a96de61eb8c55ad3aedb08d902d1adf4a83c9192c479a0",
+        "feature.go": "aef1eb9e9491d61728a50cc51983bdfa1af7e82dfd028be9716a850244425a7c",
+        "internal/tickets/store.go": "84bb459c28b25c5b927205ae9f82ecbc2bbbe7a6b5b21dd3c6f775a24219d1ee",
+        "internal/desk/service.go": "b114c791afe6333062150c9a522d07dace58792b6daee2a2d3f9e7dee203945b",
+        "internal/desk/escalate.go": "8f44ff138124b501a680ca792e050528066af5af094d04aaf8ee5ab0b28af7ae"
+      },
+      "newTestsPassed": [
+        "TestEscalationRoute"
+      ],
+      "groups": [
+        "access_and_conflicts",
+        "commit_and_history",
+        "concurrent_writers",
+        "filter_composition",
+        "lead_unassigned",
+        "once_only_and_queue_counts",
+        "strict_input",
+        "workspace_isolation"
+      ],
+      "stress": true,
+      "independent": true,
+      "tools": [
+        {
+          "tool": "context",
+          "exit": 0,
+          "kind": "forest",
+          "ms": 13.2
+        },
+        {
+          "tool": "forest_test",
+          "exit": 0,
+          "kind": "fmcp",
+          "ms": 1555.2
+        },
+        {
+          "tool": "forest_test",
+          "exit": 0,
+          "kind": "fmcp",
+          "ms": 1434.6
+        }
+      ],
+      "toolCriteria": true,
+      "passed": true,
+      "seconds": 45.07,
+      "commands": 6,
+      "shellResponseTokens": 6471,
+      "shellInputTokens": 1307,
+      "changedSourceTokens": 2678,
+      "providerTokens": null,
+      "toolResponses": [
+        {
+          "tokens": 906,
+          "status": 0
+        },
+        {
+          "tokens": 5142,
+          "status": 0
+        },
+        {
+          "tokens": 193,
+          "status": 0
+        },
+        {
+          "tokens": 85,
+          "status": 0
+        },
+        {
+          "tokens": 68,
+          "status": 0
+        },
+        {
+          "tokens": 77,
+          "status": 0
+        }
+      ]
+    },
+    {
+      "model": "gpt-6.3-astra",
+      "mode": "optional",
+      "task": "support",
+      "id": "13",
+      "preserved": true,
+      "source_changes": {
+        "escalation_test.go": "167e1f9c33989fd3d288f125b21776774f2be8eb1df372930675e7fc81957658",
+        "feature.go": "aef1eb9e9491d61728a50cc51983bdfa1af7e82dfd028be9716a850244425a7c",
+        "internal/tickets/store.go": "383556f6e4ede9a9555da0ef1f62c58eccfecd6ec4e10cfd698a55d5b9177dc6",
+        "internal/desk/service.go": "a77a0f40654f42a6a303f71c5b0acfc87696abaf886a5c42603ff8271f36500a",
+        "internal/desk/mutations.go": "ec9365ea7aa3440f7da33a7bb7a1b6d80cc62e20a0154efbee41bea4f97d1221"
+      },
+      "newTestsPassed": [
+        "TestEscalationCompetesWithOtherCommands",
+        "TestEscalationLifecycle",
+        "TestEscalationRejections"
+      ],
+      "groups": [
+        "access_and_conflicts",
+        "commit_and_history",
+        "concurrent_writers",
+        "filter_composition",
+        "lead_unassigned",
+        "once_only_and_queue_counts",
+        "strict_input",
+        "workspace_isolation"
+      ],
+      "stress": true,
+      "independent": true,
+      "tools": [
+        {
+          "tool": "context",
+          "exit": 0,
+          "kind": "forest",
+          "ms": 12.6
+        },
+        {
+          "tool": "test",
+          "exit": 0,
+          "kind": "forest",
+          "ms": 1371.8
+        }
+      ],
+      "toolCriteria": true,
+      "passed": true,
+      "seconds": 61.36,
+      "commands": 6,
+      "shellResponseTokens": 7379,
+      "shellInputTokens": 2299,
+      "changedSourceTokens": 4548,
+      "providerTokens": null,
+      "toolResponses": [
+        {
+          "tokens": 924,
+          "status": 0
+        },
+        {
+          "tokens": 493,
+          "status": 0
+        },
+        {
+          "tokens": 5814,
+          "status": 0
+        },
+        {
+          "tokens": 63,
+          "status": 0
+        },
+        {
+          "tokens": 76,
+          "status": 0
+        },
+        {
+          "tokens": 9,
+          "status": 0
+        }
+      ]
+    },
+    {
+      "model": "gpt-6.2-sol",
+      "mode": "optional",
+      "task": "support",
+      "id": "14",
+      "preserved": true,
+      "source_changes": {
+        "escalation_test.go": "847031294cd8f76150a7a7789937f553edae84d4ce0749cd35932c79cf2ea595",
+        "feature.go": "aef1eb9e9491d61728a50cc51983bdfa1af7e82dfd028be9716a850244425a7c",
+        "internal/tickets/store.go": "4735b138bd20a06902a23bc5d90df017e4ab4dead782072bebdb39747156d951",
+        "internal/desk/service.go": "54a1ed00a6543124aa42fb5395d98f57f00b515d22b654296cd518fc39efe6e3",
+        "internal/desk/escalation.go": "4f56141c60f7f78b8db4abbf1673d3eccf12e103e8a8144f1474ca5179e2ddc6"
+      },
+      "newTestsPassed": [
+        "TestConcurrentTicketCommandsShareVersion",
+        "TestEscalationLifecycle"
+      ],
+      "groups": [
+        "access_and_conflicts",
+        "commit_and_history",
+        "concurrent_writers",
+        "filter_composition",
+        "lead_unassigned",
+        "once_only_and_queue_counts",
+        "strict_input",
+        "workspace_isolation"
+      ],
+      "stress": true,
+      "independent": true,
+      "tools": [],
+      "toolCriteria": true,
+      "passed": true,
+      "seconds": 64.85,
+      "commands": 5,
+      "shellResponseTokens": 6732,
+      "shellInputTokens": 2610,
+      "changedSourceTokens": 3921,
+      "providerTokens": null,
+      "toolResponses": [
+        {
+          "tokens": 906,
+          "status": 0
+        },
+        {
+          "tokens": 5269,
+          "status": 0
+        },
+        {
+          "tokens": 449,
+          "status": 0
+        },
+        {
+          "tokens": 32,
+          "status": 0
+        },
+        {
+          "tokens": 76,
+          "status": 0
+        }
+      ]
+    },
+    {
+      "model": "gpt-6.1-terra",
+      "mode": "optional",
+      "task": "support",
+      "id": "15",
+      "preserved": true,
+      "source_changes": {
+        "escalation_test.go": "5e87a041df1b4e74f2335f1700c2be3f25a38d5fca4e274e260f878dfd70b1a2",
+        "feature.go": "aef1eb9e9491d61728a50cc51983bdfa1af7e82dfd028be9716a850244425a7c",
+        "internal/tickets/store.go": "c08267467b2e2a67f3317ae35210baf3f79c25d9b0f7d36829f54dc3b2cfc752",
+        "internal/desk/service.go": "dff3cf533a053868c00871e628319f8e25d8d5a8f3db6203a3e80ffe643b660a",
+        "internal/desk/escalate.go": "491000bdc816f42327d3e841c88d7dd4828d19f23d7529bbd2d07dce18df37a1"
+      },
+      "newTestsPassed": [
+        "TestEscalationRoute"
+      ],
+      "groups": [
+        "access_and_conflicts",
+        "commit_and_history",
+        "concurrent_writers",
+        "filter_composition",
+        "lead_unassigned",
+        "once_only_and_queue_counts",
+        "strict_input",
+        "workspace_isolation"
+      ],
+      "stress": true,
+      "independent": true,
+      "tools": [],
+      "toolCriteria": true,
+      "passed": true,
+      "seconds": 49.99,
+      "commands": 8,
+      "shellResponseTokens": 7723,
+      "shellInputTokens": 1423,
+      "changedSourceTokens": 2553,
+      "providerTokens": null,
+      "toolResponses": [
+        {
+          "tokens": 906,
+          "status": 0
+        },
+        {
+          "tokens": 5865,
+          "status": 0
+        },
+        {
+          "tokens": 193,
+          "status": 0
+        },
+        {
+          "tokens": 310,
+          "status": 1
+        },
+        {
+          "tokens": 304,
+          "status": 1
+        },
+        {
+          "tokens": 7,
+          "status": 0
+        },
+        {
+          "tokens": 72,
+          "status": 0
+        },
+        {
+          "tokens": 66,
+          "status": 0
+        }
+      ]
+    },
+    {
+      "model": "gpt-6.3-astra",
+      "mode": "go",
+      "task": "commerce",
+      "id": "16",
+      "preserved": true,
+      "source_changes": {
+        "feature.go": "10b417bed2c0ce959273ace87902add65f24991c586eb15e86d115ce1cf54621",
+        "feature_test.go": "3d6ea76948594bc7172c2bedda68d2eb59ebe519becf4174c9758c6c543611f7",
+        "internal/shop/returns.go": "293b2583cd53344cdcbd0b54e5eecc229307f61faefaec2bc61bb1c3e0382f32",
+        "internal/shop/returns_test.go": "9f0e483ac907a41e7c7d999658ec6d05dbc11501a72fc887705569fa44e273a8"
+      },
+      "newTestsPassed": [
+        "TestReturnReceiptFailureRollsBack",
+        "TestReturnRouteReplay"
+      ],
+      "groups": [
+        "authorization_and_store_scoping",
+        "concurrent_retries",
+        "persistent_replay_and_conflicts",
+        "rollback_and_retry",
+        "snapshot_price_and_cross_line_completion",
+        "state_and_quantity",
+        "validation"
+      ],
+      "stress": true,
+      "independent": true,
+      "tools": [],
+      "toolCriteria": true,
+      "passed": true,
+      "seconds": 49.47,
+      "commands": 5,
+      "shellResponseTokens": 6658,
+      "shellInputTokens": 1936,
+      "changedSourceTokens": 2125,
+      "providerTokens": null,
+      "toolResponses": [
+        {
+          "tokens": 793,
+          "status": 0
+        },
+        {
+          "tokens": 4579,
+          "status": 0
+        },
+        {
+          "tokens": 1095,
+          "status": 0
+        },
+        {
+          "tokens": 71,
+          "status": 0
+        },
+        {
+          "tokens": 120,
+          "status": 0
+        }
+      ]
+    },
+    {
+      "model": "gpt-6.2-sol",
+      "mode": "go",
+      "task": "commerce",
+      "id": "17",
+      "preserved": true,
+      "source_changes": {
+        "feature.go": "10b417bed2c0ce959273ace87902add65f24991c586eb15e86d115ce1cf54621",
+        "feature_test.go": "db731a8b968037c913d7e4acfda98b112d37a67573801b7b2e13bdf9709e4b44",
+        "internal/shop/returns.go": "0e523a4e69c589842b7f62c7aca9704c42d0ae8321b0e5ae7b47218d13492b7a"
+      },
+      "newTestsPassed": [
+        "TestReturnReceiptSurvivesConcurrentRetriesAndReopen"
+      ],
+      "groups": [
+        "authorization_and_store_scoping",
+        "concurrent_retries",
+        "persistent_replay_and_conflicts",
+        "rollback_and_retry",
+        "snapshot_price_and_cross_line_completion",
+        "state_and_quantity",
+        "validation"
+      ],
+      "stress": true,
+      "independent": true,
+      "tools": [],
+      "toolCriteria": true,
+      "passed": true,
+      "seconds": 42.08,
+      "commands": 4,
+      "shellResponseTokens": 3884,
+      "shellInputTokens": 1719,
+      "changedSourceTokens": 1649,
+      "providerTokens": null,
+      "toolResponses": [
+        {
+          "tokens": 835,
+          "status": 0
+        },
+        {
+          "tokens": 2929,
+          "status": 0
+        },
+        {
+          "tokens": 60,
+          "status": 0
+        },
+        {
+          "tokens": 60,
+          "status": 0
+        }
+      ]
+    },
+    {
+      "model": "gpt-6.1-terra",
+      "mode": "go",
+      "task": "commerce",
+      "id": "18",
+      "preserved": true,
+      "source_changes": {
+        "feature.go": "10b417bed2c0ce959273ace87902add65f24991c586eb15e86d115ce1cf54621",
+        "internal/shop/returns.go": "013567330302fa56c99125351ef532bb7d829272033c6e41adb9cf235f3cbd1d",
+        "internal/shop/returns_regression_test.go": "35481ac614d591a6246fd3d3b6a67969b4eb5c4cb3823d7cd28ad744b225ad31"
+      },
+      "newTestsPassed": [
+        "TestReturnConcurrentReplay"
+      ],
+      "groups": [
+        "authorization_and_store_scoping",
+        "concurrent_retries",
+        "persistent_replay_and_conflicts",
+        "rollback_and_retry",
+        "snapshot_price_and_cross_line_completion",
+        "state_and_quantity",
+        "validation"
+      ],
+      "stress": true,
+      "independent": true,
+      "tools": [],
+      "toolCriteria": true,
+      "passed": true,
+      "seconds": 40.05,
+      "commands": 5,
+      "shellResponseTokens": 6051,
+      "shellInputTokens": 1276,
+      "changedSourceTokens": 1400,
+      "providerTokens": null,
+      "toolResponses": [
+        {
+          "tokens": 776,
+          "status": 0
+        },
+        {
+          "tokens": 4555,
+          "status": 0
+        },
+        {
+          "tokens": 602,
+          "status": 0
+        },
+        {
+          "tokens": 60,
+          "status": 0
+        },
+        {
+          "tokens": 58,
+          "status": 0
+        }
+      ]
+    },
+    {
+      "model": "gpt-6.3-astra",
+      "mode": "tools",
+      "task": "commerce",
+      "id": "19",
+      "preserved": true,
+      "source_changes": {
+        "feature.go": "10b417bed2c0ce959273ace87902add65f24991c586eb15e86d115ce1cf54621",
+        "returns_test.go": "e32ec8c47f7bb9dabb23852a3b879d5d222b6b00ecce0139e3f0bd9ac6a73583",
+        "internal/shop/returns.go": "15842a12222e15c6324144ba7ace40941f014857017c0465db48e780f5539e89",
+        "internal/shop/returns_test.go": "2182c3320f3528150e2677a0ab606bc16d697f705ce32bf6d7e85ee769fa53a1"
+      },
+      "newTestsPassed": [
+        "TestReturnRollbackAndOriginalPrice",
+        "TestReturnRouteReplay"
+      ],
+      "groups": [
+        "authorization_and_store_scoping",
+        "concurrent_retries",
+        "persistent_replay_and_conflicts",
+        "rollback_and_retry",
+        "snapshot_price_and_cross_line_completion",
+        "state_and_quantity",
+        "validation"
+      ],
+      "stress": true,
+      "independent": true,
+      "tools": [
+        {
+          "tool": "context",
+          "exit": 0,
+          "kind": "forest",
+          "ms": 11.4
+        },
+        {
+          "tool": "forest_test",
+          "exit": 0,
+          "kind": "fmcp",
+          "ms": 1741.2
+        }
+      ],
+      "toolCriteria": true,
+      "passed": true,
+      "seconds": 49.09,
+      "commands": 5,
+      "shellResponseTokens": 6461,
+      "shellInputTokens": 1886,
+      "changedSourceTokens": 2049,
+      "providerTokens": null,
+      "toolResponses": [
+        {
+          "tokens": 913,
+          "status": 0
+        },
+        {
+          "tokens": 471,
+          "status": 0
+        },
+        {
+          "tokens": 4947,
+          "status": 0
+        },
+        {
+          "tokens": 65,
+          "status": 0
+        },
+        {
+          "tokens": 65,
+          "status": 0
+        }
+      ]
+    },
+    {
+      "model": "gpt-6.2-sol",
+      "mode": "tools",
+      "task": "commerce",
+      "id": "20",
+      "preserved": true,
+      "source_changes": {
+        "feature.go": "10b417bed2c0ce959273ace87902add65f24991c586eb15e86d115ce1cf54621",
+        "feature_test.go": "e7aea61c8bbf87d969d1bcfa6de3c4ed0f04d3f28f80904e818617f691c6f7c8",
+        "internal/shop/returns.go": "eaabdb09e9ae5bed175e208a2cadf8e4522a41341e55e4e0668fbf34b97d372d"
+      },
+      "newTestsPassed": [
+        "TestReturnRoute"
+      ],
+      "groups": [
+        "authorization_and_store_scoping",
+        "concurrent_retries",
+        "persistent_replay_and_conflicts",
+        "rollback_and_retry",
+        "snapshot_price_and_cross_line_completion",
+        "state_and_quantity",
+        "validation"
+      ],
+      "stress": true,
+      "independent": true,
+      "tools": [
+        {
+          "tool": "context",
+          "exit": 0,
+          "kind": "forest",
+          "ms": 11.0
+        },
+        {
+          "tool": "forest_test",
+          "exit": 0,
+          "kind": "fmcp",
+          "ms": 1715.9
+        }
+      ],
+      "toolCriteria": true,
+      "passed": true,
+      "seconds": 50.36,
+      "commands": 5,
+      "shellResponseTokens": 6351,
+      "shellInputTokens": 1983,
+      "changedSourceTokens": 1862,
+      "providerTokens": null,
+      "toolResponses": [
+        {
+          "tokens": 913,
+          "status": 0
+        },
+        {
+          "tokens": 408,
+          "status": 0
+        },
+        {
+          "tokens": 3540,
+          "status": 0
+        },
+        {
+          "tokens": 1421,
+          "status": 0
+        },
+        {
+          "tokens": 69,
+          "status": 0
+        }
+      ]
+    },
+    {
+      "model": "gpt-6.1-terra",
+      "mode": "tools",
+      "task": "commerce",
+      "id": "21",
+      "preserved": true,
+      "source_changes": {
+        "feature.go": "afe1124c30b9c89dee1ca1e8b6a57a882f0b74bf3380c370c39e62841238af41",
+        "internal/shop/returns.go": "81a23ac784ae2deea1263094438784ce33c0d931f8417ecab9acdc82c7f2b8f1",
+        "internal/shop/returns_test.go": "839506892e47bfbda4db8fca7ac4d5b5b1f938eda5884908bf12c7171933052b"
+      },
+      "newTestsPassed": [
+        "TestReturnReplay"
+      ],
+      "groups": [
+        "authorization_and_store_scoping",
+        "concurrent_retries",
+        "persistent_replay_and_conflicts",
+        "rollback_and_retry",
+        "snapshot_price_and_cross_line_completion",
+        "state_and_quantity",
+        "validation"
+      ],
+      "stress": true,
+      "independent": true,
+      "tools": [
+        {
+          "tool": "context",
+          "exit": 0,
+          "kind": "forest",
+          "ms": 10.9
+        },
+        {
+          "tool": "forest_test",
+          "exit": 0,
+          "kind": "fmcp",
+          "ms": 1713.5
+        },
+        {
+          "tool": "forest_test",
+          "exit": 0,
+          "kind": "fmcp",
+          "ms": 118.4
+        }
+      ],
+      "toolCriteria": true,
+      "passed": true,
+      "seconds": 40.07,
+      "commands": 5,
+      "shellResponseTokens": 6200,
+      "shellInputTokens": 1281,
+      "changedSourceTokens": 1368,
+      "providerTokens": null,
+      "toolResponses": [
+        {
+          "tokens": 913,
+          "status": 0
+        },
+        {
+          "tokens": 4607,
+          "status": 0
+        },
+        {
+          "tokens": 602,
+          "status": 0
+        },
+        {
+          "tokens": 69,
+          "status": 0
+        },
+        {
+          "tokens": 9,
+          "status": 0
+        }
+      ]
+    },
+    {
+      "model": "gpt-6.3-astra",
+      "mode": "cli",
+      "task": "support",
+      "id": "22",
+      "preserved": true,
+      "source_changes": {
+        "escalation_test.go": "8f763cc90b856aab40717b6fc71a7ac940177777852fdc6dbf74df3a98adbb43",
+        "feature.go": "aef1eb9e9491d61728a50cc51983bdfa1af7e82dfd028be9716a850244425a7c",
+        "internal/tickets/store.go": "1471ce21d1e4c6bdb7e6d5bb9ca8c776e2cdcd8f632f7a2ed7b630646d4a4c6a",
+        "internal/desk/service.go": "9f204fcc6348070a1ea162930c9c131f4932d81f6c01e58edf07493d4512bed6",
+        "internal/desk/mutations.go": "8a587873d7dfd76651ae7c700580a5e2a9ec19bb543e3629c6e965f590ffdd8b"
+      },
+      "newTestsPassed": [
+        "TestEscalationCompetesWithOtherWrites",
+        "TestEscalationLifecycle"
+      ],
+      "groups": [
+        "access_and_conflicts",
+        "commit_and_history",
+        "concurrent_writers",
+        "filter_composition",
+        "lead_unassigned",
+        "once_only_and_queue_counts",
+        "strict_input",
+        "workspace_isolation"
+      ],
+      "stress": true,
+      "independent": true,
+      "tools": [
+        {
+          "tool": "context",
+          "exit": 0,
+          "kind": "forest",
+          "ms": 12.5
+        },
+        {
+          "tool": "test",
+          "exit": 0,
+          "kind": "forest",
+          "ms": 1520.5
+        }
+      ],
+      "toolCriteria": true,
+      "passed": true,
+      "seconds": 52.13,
+      "commands": 5,
+      "shellResponseTokens": 7198,
+      "shellInputTokens": 2072,
+      "changedSourceTokens": 4251,
+      "providerTokens": null,
+      "toolResponses": [
+        {
+          "tokens": 906,
+          "status": 0
+        },
+        {
+          "tokens": 468,
+          "status": 0
+        },
+        {
+          "tokens": 5815,
+          "status": 0
+        },
+        {
+          "tokens": 0,
+          "status": 0
+        },
+        {
+          "tokens": 9,
+          "status": 0
+        }
+      ]
+    },
+    {
+      "model": "gpt-6.2-sol",
+      "mode": "cli",
+      "task": "support",
+      "id": "23",
+      "preserved": true,
+      "source_changes": {
+        "feature.go": "aef1eb9e9491d61728a50cc51983bdfa1af7e82dfd028be9716a850244425a7c",
+        "feature_test.go": "d69e09a816f5d4c9653ca4588cfe721a3684b23f8a1beea85ca5dd5fc3f73c07",
+        "internal/tickets/store.go": "cd5060e1c2eac57f119cd6a124b05469de68773324a5c55ba408af9c300ef3cb",
+        "internal/desk/service.go": "f6c14d2b05f0bfe48c42bc5a9c5992d53c49cb846d4fa7082c6ced495bdd4273",
+        "internal/desk/mutations.go": "8a587873d7dfd76651ae7c700580a5e2a9ec19bb543e3629c6e965f590ffdd8b"
+      },
+      "newTestsPassed": [
+        "TestConcurrentEscalationAndOtherUpdates",
+        "TestEscalationLifecycle"
+      ],
+      "groups": [
+        "access_and_conflicts",
+        "commit_and_history",
+        "concurrent_writers",
+        "filter_composition",
+        "lead_unassigned",
+        "once_only_and_queue_counts",
+        "strict_input",
+        "workspace_isolation"
+      ],
+      "stress": true,
+      "independent": true,
+      "tools": [
+        {
+          "tool": "context",
+          "exit": 0,
+          "kind": "forest",
+          "ms": 12.0
+        },
+        {
+          "tool": "test",
+          "exit": 0,
+          "kind": "forest",
+          "ms": 1518.4
+        }
+      ],
+      "toolCriteria": true,
+      "passed": true,
+      "seconds": 61.68,
+      "commands": 5,
+      "shellResponseTokens": 4631,
+      "shellInputTokens": 2428,
+      "changedSourceTokens": 4231,
+      "providerTokens": null,
+      "toolResponses": [
+        {
+          "tokens": 906,
+          "status": 0
+        },
+        {
+          "tokens": 486,
+          "status": 0
+        },
+        {
+          "tokens": 3230,
+          "status": 0
+        },
+        {
+          "tokens": 0,
+          "status": 0
+        },
+        {
+          "tokens": 9,
+          "status": 0
+        }
+      ]
+    },
+    {
+      "model": "gpt-6.1-terra",
+      "mode": "cli",
+      "task": "support",
+      "id": "24",
+      "preserved": true,
+      "source_changes": {
+        "escalation_test.go": "ae0effdcc79e1f53d080d6168a4cb362c26c0584238d261356a2414f85c4712e",
+        "feature.go": "aef1eb9e9491d61728a50cc51983bdfa1af7e82dfd028be9716a850244425a7c",
+        "internal/tickets/store.go": "84bb459c28b25c5b927205ae9f82ecbc2bbbe7a6b5b21dd3c6f775a24219d1ee",
+        "internal/desk/service.go": "dff3cf533a053868c00871e628319f8e25d8d5a8f3db6203a3e80ffe643b660a",
+        "internal/desk/escalate.go": "be6d58cf3bb6c7ae9978fb9b203663d68afd2361d227f283b1603af7e445b436"
+      },
+      "newTestsPassed": [
+        "TestEscalationRoute"
+      ],
+      "groups": [
+        "access_and_conflicts",
+        "commit_and_history",
+        "concurrent_writers",
+        "filter_composition",
+        "lead_unassigned",
+        "once_only_and_queue_counts",
+        "strict_input",
+        "workspace_isolation"
+      ],
+      "stress": true,
+      "independent": true,
+      "tools": [
+        {
+          "tool": "context",
+          "exit": 0,
+          "kind": "forest",
+          "ms": 12.3
+        },
+        {
+          "tool": "test",
+          "exit": 0,
+          "kind": "forest",
+          "ms": 1523.4
+        },
+        {
+          "tool": "test",
+          "exit": 0,
+          "kind": "forest",
+          "ms": 1451.9
+        }
+      ],
+      "toolCriteria": true,
+      "passed": true,
+      "seconds": 43.31,
+      "commands": 6,
+      "shellResponseTokens": 6810,
+      "shellInputTokens": 1201,
+      "changedSourceTokens": 2544,
+      "providerTokens": null,
+      "toolResponses": [
+        {
+          "tokens": 906,
+          "status": 0
+        },
+        {
+          "tokens": 5142,
+          "status": 0
+        },
+        {
+          "tokens": 668,
+          "status": 0
+        },
+        {
+          "tokens": 9,
+          "status": 0
+        },
+        {
+          "tokens": 9,
+          "status": 0
+        },
+        {
+          "tokens": 76,
+          "status": 0
+        }
+      ]
+    },
+    {
+      "model": "gpt-6.3-astra",
+      "mode": "cli",
+      "task": "commerce",
+      "id": "25",
+      "preserved": true,
+      "source_changes": {
+        "feature.go": "10b417bed2c0ce959273ace87902add65f24991c586eb15e86d115ce1cf54621",
+        "feature_test.go": "dbfff0f6433ca994a7b14fab54d4bec9449ac031559a4413eaaf6cdfedfe796a",
+        "internal/shop/returns.go": "7fd463bd8d00ae8464c8919e4e4d42d142c98a6bef930927943a6bcf48e786b5",
+        "internal/shop/returns_test.go": "d0061867bb0d5f758ef155009a7b4193eb1d9e1d7fde22900d2dfe402e6022fb"
+      },
+      "newTestsPassed": [
+        "TestReturnRollbackAndOriginalPrice",
+        "TestReturnRoute"
+      ],
+      "groups": [
+        "authorization_and_store_scoping",
+        "concurrent_retries",
+        "persistent_replay_and_conflicts",
+        "rollback_and_retry",
+        "snapshot_price_and_cross_line_completion",
+        "state_and_quantity",
+        "validation"
+      ],
+      "stress": true,
+      "independent": true,
+      "tools": [
+        {
+          "tool": "context",
+          "exit": 0,
+          "kind": "forest",
+          "ms": 11.8
+        },
+        {
+          "tool": "test",
+          "exit": 0,
+          "kind": "forest",
+          "ms": 1741.8
+        }
+      ],
+      "toolCriteria": true,
+      "passed": true,
+      "seconds": 53.73,
+      "commands": 6,
+      "shellResponseTokens": 6326,
+      "shellInputTokens": 2075,
+      "changedSourceTokens": 2236,
+      "providerTokens": null,
+      "toolResponses": [
+        {
+          "tokens": 913,
+          "status": 0
+        },
+        {
+          "tokens": 151,
+          "status": 0
+        },
+        {
+          "tokens": 2367,
+          "status": 0
+        },
+        {
+          "tokens": 2886,
+          "status": 0
+        },
+        {
+          "tokens": 0,
+          "status": 0
+        },
+        {
+          "tokens": 9,
+          "status": 0
+        }
+      ]
+    },
+    {
+      "model": "gpt-6.2-sol",
+      "mode": "cli",
+      "task": "commerce",
+      "id": "26",
+      "preserved": true,
+      "source_changes": {
+        "feature.go": "10b417bed2c0ce959273ace87902add65f24991c586eb15e86d115ce1cf54621",
+        "feature_test.go": "506e6f6a61980ad766c603be23129ead039b59678404eafeac3585aaa10a328f",
+        "internal/shop/returns.go": "ee8f5a2f847bf6844615e0fc3e6b021726add0ee5acce4887377c5815e8c2c92"
+      },
+      "newTestsPassed": [
+        "TestItemReturns"
+      ],
+      "groups": [
+        "authorization_and_store_scoping",
+        "concurrent_retries",
+        "persistent_replay_and_conflicts",
+        "rollback_and_retry",
+        "snapshot_price_and_cross_line_completion",
+        "state_and_quantity",
+        "validation"
+      ],
+      "stress": true,
+      "independent": true,
+      "tools": [
+        {
+          "tool": "context",
+          "exit": 0,
+          "kind": "forest",
+          "ms": 11.7
+        },
+        {
+          "tool": "test",
+          "exit": 0,
+          "kind": "forest",
+          "ms": 1676.5
+        }
+      ],
+      "toolCriteria": true,
+      "passed": true,
+      "seconds": 53.86,
+      "commands": 5,
+      "shellResponseTokens": 4630,
+      "shellInputTokens": 2106,
+      "changedSourceTokens": 2016,
+      "providerTokens": null,
+      "toolResponses": [
+        {
+          "tokens": 913,
+          "status": 0
+        },
+        {
+          "tokens": 379,
+          "status": 0
+        },
+        {
+          "tokens": 3211,
+          "status": 0
+        },
+        {
+          "tokens": 60,
+          "status": 0
+        },
+        {
+          "tokens": 67,
+          "status": 0
+        }
+      ]
+    },
+    {
+      "model": "gpt-6.1-terra",
+      "mode": "cli",
+      "task": "commerce",
+      "id": "27",
+      "preserved": true,
+      "source_changes": {
+        "feature.go": "afe1124c30b9c89dee1ca1e8b6a57a882f0b74bf3380c370c39e62841238af41",
+        "internal/shop/returns.go": "9fec3c1d7b5d270ff9d1cf95068199a754f773e1fa65b5fdfd34dd07282cf155",
+        "internal/shop/returns_test.go": "d6b698c22b64a2a33633e51f300f426c5e9d18fbb18655b768943a7a7e723dc1"
+      },
+      "newTestsPassed": [
+        "TestReturnReplay"
+      ],
+      "groups": [
+        "authorization_and_store_scoping",
+        "concurrent_retries",
+        "persistent_replay_and_conflicts",
+        "rollback_and_retry",
+        "snapshot_price_and_cross_line_completion",
+        "state_and_quantity",
+        "validation"
+      ],
+      "stress": true,
+      "independent": true,
+      "tools": [
+        {
+          "tool": "context",
+          "exit": 0,
+          "kind": "forest",
+          "ms": 11.8
+        },
+        {
+          "tool": "test",
+          "exit": 0,
+          "kind": "forest",
+          "ms": 1729.5
+        },
+        {
+          "tool": "test",
+          "exit": 0,
+          "kind": "forest",
+          "ms": 131.9
+        }
+      ],
+      "toolCriteria": true,
+      "passed": true,
+      "seconds": 37.45,
+      "commands": 5,
+      "shellResponseTokens": 6640,
+      "shellInputTokens": 1325,
+      "changedSourceTokens": 1392,
+      "providerTokens": null,
+      "toolResponses": [
+        {
+          "tokens": 913,
+          "status": 0
+        },
+        {
+          "tokens": 5107,
+          "status": 0
+        },
+        {
+          "tokens": 602,
+          "status": 0
+        },
+        {
+          "tokens": 9,
+          "status": 0
+        },
+        {
+          "tokens": 9,
+          "status": 0
+        }
+      ]
+    },
+    {
+      "model": "gpt-6.3-astra",
+      "mode": "tenant",
+      "task": "tenant",
+      "id": "28",
+      "selected": "chi",
+      "preserved": true,
+      "source_changes": {
+        "main.go": "5a64d2ea2fe3c53b6329fafc2af5558125b96ca64e5784bd2ef88fe70ed830be",
+        "main_test.go": "4a907e53012980d517406a5f9f2ac230d6e438e43fb455c35872a2100f0446f3"
+      },
+      "newTestsPassed": [
+        "TestConcurrentWrites",
+        "TestInvalidBodies",
+        "TestPagination",
+        "TestTeams"
+      ],
+      "independent": true,
+      "tools": [],
+      "toolCriteria": true,
+      "passed": true,
+      "seconds": 50.75,
+      "commands": 4,
+      "shellResponseTokens": 607,
+      "shellInputTokens": 2087,
+      "changedSourceTokens": 2294,
+      "providerTokens": null,
+      "toolResponses": [
+        {
+          "tokens": 525,
+          "status": 0
+        },
+        {
+          "tokens": 56,
+          "status": 0
+        },
+        {
+          "tokens": 13,
+          "status": 0
+        },
+        {
+          "tokens": 13,
+          "status": 0
+        }
+      ]
+    },
+    {
+      "model": "gpt-6.2-sol",
+      "mode": "tenant",
+      "task": "tenant",
+      "id": "29",
+      "selected": "chi",
+      "preserved": true,
+      "source_changes": {
+        "main.go": "28b4a1d09c5b01acacae3506b86fbb17683625e66ff518c9e915ee8d3ba82c85",
+        "main_test.go": "cf8762eac196aea29098dd1fe6b19127635145c97b1a83a52500cdab7dea30d5"
+      },
+      "newTestsPassed": [
+        "TestConcurrentCreates",
+        "TestInvalidInput",
+        "TestTickets"
+      ],
+      "independent": true,
+      "tools": [],
+      "toolCriteria": true,
+      "passed": true,
+      "seconds": 52.8,
+      "commands": 4,
+      "shellResponseTokens": 696,
+      "shellInputTokens": 2247,
+      "changedSourceTokens": 2240,
+      "providerTokens": null,
+      "toolResponses": [
+        {
+          "tokens": 525,
+          "status": 0
+        },
+        {
+          "tokens": 145,
+          "status": 0
+        },
+        {
+          "tokens": 13,
+          "status": 0
+        },
+        {
+          "tokens": 13,
+          "status": 0
+        }
+      ]
+    },
+    {
+      "model": "gpt-6.1-terra",
+      "mode": "tenant",
+      "task": "tenant",
+      "id": "30",
+      "selected": "chi",
+      "preserved": true,
+      "source_changes": {
+        "main.go": "81eb8d9b97f9ffec6e09eda92e4003cddb0a5b6ff0352727607e0a49bcb5ca5e",
+        "main_test.go": "224f16455173ebf466f5be21bd101a0ebe62113cf6e5a341fc3ff4b043b5932e"
+      },
+      "newTestsPassed": [
+        "TestTickets"
+      ],
+      "independent": true,
+      "tools": [],
+      "toolCriteria": true,
+      "passed": true,
+      "seconds": 41.6,
+      "commands": 5,
+      "shellResponseTokens": 628,
+      "shellInputTokens": 1530,
+      "changedSourceTokens": 1552,
+      "providerTokens": null,
+      "toolResponses": [
+        {
+          "tokens": 525,
+          "status": 0
+        },
+        {
+          "tokens": 37,
+          "status": 0
+        },
+        {
+          "tokens": 42,
+          "status": 1
+        },
+        {
+          "tokens": 13,
+          "status": 0
+        },
+        {
+          "tokens": 11,
+          "status": 0
+        }
+      ]
+    },
+    {
+      "model": "gpt-6.3-astra",
+      "mode": "manual",
+      "task": "resources",
+      "id": "31",
+      "preserved": true,
+      "source_changes": {
+        "orders_test.go": "adcda9243800c09ad2a20dcbd84bc71ad6a7ed82d22a43cea4644d7a389ddba7",
+        "orders.go": "0dd7f2fca08b3b7674a9d50606380010932060e6b7710dabe12f3a5d9ff14c37",
+        "main.go": "3bc02352d6d38b991a2bbc87a738ef38a733d78be4c91019af3a354ca0f52325"
+      },
+      "newTestsPassed": [
+        "TestOrdersConcurrent",
+        "TestOrdersInvalid",
+        "TestOrdersLifecycle"
+      ],
+      "independent": true,
+      "tools": [],
+      "toolCriteria": true,
+      "passed": true,
+      "seconds": 60.78,
+      "commands": 7,
+      "shellResponseTokens": 1691,
+      "shellInputTokens": 2166,
+      "changedSourceTokens": 2182,
+      "providerTokens": null,
+      "toolResponses": [
+        {
+          "tokens": 254,
+          "status": 0
+        },
+        {
+          "tokens": 160,
+          "status": 0
+        },
+        {
+          "tokens": 683,
+          "status": 0
+        },
+        {
+          "tokens": 555,
+          "status": 0
+        },
+        {
+          "tokens": 13,
+          "status": 0
+        },
+        {
+          "tokens": 13,
+          "status": 0
+        },
+        {
+          "tokens": 13,
+          "status": 0
+        }
+      ]
+    },
+    {
+      "model": "gpt-6.2-sol",
+      "mode": "manual",
+      "task": "resources",
+      "id": "32",
+      "preserved": true,
+      "source_changes": {
+        "orders_test.go": "ad048eb3513859365d9d83b96251e5611b08f52f5daeacedf7315424f50161ac",
+        "orders.go": "2e3d2e2f8a7a9bfe0b74e7466c4bf8a322cc10ca049a12187d63feef41288575",
+        "main.go": "8c84c7d4614d11b7b248debd0115201a06de323aef49ab15836a83ad15c8ca3f"
+      },
+      "newTestsPassed": [
+        "TestConcurrentOrderCreation",
+        "TestOrderInvalidInput",
+        "TestOrderLifecycle"
+      ],
+      "independent": true,
+      "tools": [],
+      "toolCriteria": true,
+      "passed": true,
+      "seconds": 61.32,
+      "commands": 5,
+      "shellResponseTokens": 2250,
+      "shellInputTokens": 2556,
+      "changedSourceTokens": 2501,
+      "providerTokens": null,
+      "toolResponses": [
+        {
+          "tokens": 256,
+          "status": 0
+        },
+        {
+          "tokens": 578,
+          "status": 0
+        },
+        {
+          "tokens": 1390,
+          "status": 0
+        },
+        {
+          "tokens": 13,
+          "status": 0
+        },
+        {
+          "tokens": 13,
+          "status": 0
+        }
+      ]
+    },
+    {
+      "model": "gpt-6.1-terra",
+      "mode": "manual",
+      "task": "resources",
+      "id": "33",
+      "preserved": true,
+      "source_changes": {
+        "orders_test.go": "69223bc07eaad141b948053a2d765c9d236754561e07b13f99505227f1fd029c",
+        "orders.go": "bbaa57bc088db0983e0b8f12252d6dbc58f7fa4f4f25af1f8bf519371df38ee8",
+        "main.go": "642ab04260fce982c9edd6c8f849a45b53600a757a42d3e9a76c55169925b906"
+      },
+      "newTestsPassed": [
+        "TestConcurrent",
+        "TestOrders"
+      ],
+      "independent": true,
+      "tools": [],
+      "toolCriteria": true,
+      "passed": true,
+      "seconds": 36.97,
+      "commands": 4,
+      "shellResponseTokens": 3098,
+      "shellInputTokens": 1450,
+      "changedSourceTokens": 1675,
+      "providerTokens": null,
+      "toolResponses": [
+        {
+          "tokens": 245,
+          "status": 0
+        },
+        {
+          "tokens": 2829,
+          "status": 0
+        },
+        {
+          "tokens": 13,
+          "status": 0
+        },
+        {
+          "tokens": 11,
+          "status": 0
+        }
+      ]
+    },
+    {
+      "model": "gpt-6.3-astra",
+      "mode": "scale",
+      "task": "scale",
+      "id": "34",
+      "preserved": true,
+      "source_changes": {
+        "internal/upgrades/search.go": "3dfe3501c4bed7275fba46cc52f9e008473aa0a28587c8bc8798e090943f3bb0",
+        "internal/upgrades/search_test.go": "c8c9fd6aa077151198bd4a8fe5c9c945108fd439cfe656c034ca43dc2e1e26e0",
+        "modules/order/order_resource.go": "e86c58e1133b4f8183f2929ae609b4ff4a9eb32568cf2af597b8e6dde580b46f",
+        "modules/order/search_test.go": "757df187957797d00b8ddab0456925b1c5248b5bf873053ebf582d145c932adc"
+      },
+      "newTestsPassed": [
+        "TestOrderSearch",
+        "TestPopulateSearchRollbackAndRetry"
+      ],
+      "independent": true,
+      "tools": [
+        {
+          "tool": "context",
+          "exit": 0,
+          "kind": "forest",
+          "ms": 98.0
+        },
+        {
+          "tool": "context",
+          "exit": 0,
+          "kind": "forest",
+          "ms": 30.7
+        },
+        {
+          "tool": "test",
+          "exit": 0,
+          "kind": "forest",
+          "ms": 1530.3
+        }
+      ],
+      "toolCriteria": true,
+      "passed": true,
+      "seconds": 38.87,
+      "commands": 7,
+      "shellResponseTokens": 2305,
+      "shellInputTokens": 1323,
+      "changedSourceTokens": 1758,
+      "providerTokens": null,
+      "toolResponses": [
+        {
+          "tokens": 230,
+          "status": 0
+        },
+        {
+          "tokens": 79,
+          "status": 0
+        },
+        {
+          "tokens": 216,
+          "status": 0
+        },
+        {
+          "tokens": 1322,
+          "status": 0
+        },
+        {
+          "tokens": 268,
+          "status": 0
+        },
+        {
+          "tokens": 181,
+          "status": 0
+        },
+        {
+          "tokens": 9,
+          "status": 0
+        }
+      ]
+    },
+    {
+      "model": "gpt-6.2-sol",
+      "mode": "scale",
+      "task": "scale",
+      "id": "35",
+      "preserved": true,
+      "source_changes": {
+        "internal/upgrades/search.go": "c779ee57797d1da40d9da38ea4f655cbf752cc6ee7b94b6998b338e1c03eb0fc",
+        "internal/upgrades/search_test.go": "c6324e909ba3ae73a15c00f313586666066b1ea2e17d967afca5f64a9a52bd65",
+        "modules/order/order_search_test.go": "abb18f8dbb9f154302a1b9c8746366c82e678c7c0fc5f8f99cf023cdae5541b6",
+        "modules/order/order_resource.go": "09b37058748eb1e45ccb8499f3931bda3beca36d84f367468a77cf1c7e4a12a0"
+      },
+      "newTestsPassed": [
+        "TestOrderSearch",
+        "TestPopulateSearchRollbackAndRetry"
+      ],
+      "independent": true,
+      "tools": [
+        {
+          "tool": "context",
+          "exit": 0,
+          "kind": "forest",
+          "ms": 111.3
+        },
+        {
+          "tool": "context",
+          "exit": 0,
+          "kind": "forest",
+          "ms": 32.2
+        },
+        {
+          "tool": "test",
+          "exit": 0,
+          "kind": "forest",
+          "ms": 1542.6
+        },
+        {
+          "tool": "test",
+          "exit": 0,
+          "kind": "forest",
+          "ms": 147.9
+        }
+      ],
+      "toolCriteria": true,
+      "passed": true,
+      "seconds": 44.36,
+      "commands": 6,
+      "shellResponseTokens": 2457,
+      "shellInputTokens": 1725,
+      "changedSourceTokens": 2040,
+      "providerTokens": null,
+      "toolResponses": [
+        {
+          "tokens": 230,
+          "status": 0
+        },
+        {
+          "tokens": 267,
+          "status": 0
+        },
+        {
+          "tokens": 1644,
+          "status": 0
+        },
+        {
+          "tokens": 267,
+          "status": 0
+        },
+        {
+          "tokens": 40,
+          "status": 0
+        },
+        {
+          "tokens": 9,
+          "status": 0
+        }
+      ]
+    },
+    {
+      "model": "gpt-6.1-terra",
+      "mode": "scale",
+      "task": "scale",
+      "id": "36",
+      "preserved": true,
+      "source_changes": {
+        "internal/upgrades/search_regression_test.go": "4b603934f2a55ea12b73e1d0ff3f4e503ef2231efebb01ab360f01d67483f723",
+        "internal/upgrades/search.go": "68d46d1499f4e4a33343816046d72ab62532c6af61c876865cc7e341a2345098",
+        "modules/order/search_regression_test.go": "ce217970f3783f7238033cc370c010035d9c14ab5f91f78f5f03926be201fcef",
+        "modules/order/order_resource.go": "5e6395d9d4a9b57c3db20c62b8924d9f04c85cc3ba5a5e448f3964c81df1aff0"
+      },
+      "newTestsPassed": [
+        "TestPopulateSearchRollbackAndRetry",
+        "TestSearchOrders"
+      ],
+      "independent": true,
+      "tools": [
+        {
+          "tool": "context",
+          "exit": 0,
+          "kind": "forest",
+          "ms": 87.1
+        },
+        {
+          "tool": "context",
+          "exit": 0,
+          "kind": "forest",
+          "ms": 29.6
+        },
+        {
+          "tool": "test",
+          "exit": 0,
+          "kind": "forest",
+          "ms": 1539.6
+        },
+        {
+          "tool": "test",
+          "exit": 0,
+          "kind": "forest",
+          "ms": 148.0
+        }
+      ],
+      "toolCriteria": true,
+      "passed": true,
+      "seconds": 46.9,
+      "commands": 10,
+      "shellResponseTokens": 3145,
+      "shellInputTokens": 1201,
+      "changedSourceTokens": 1654,
+      "providerTokens": null,
+      "toolResponses": [
+        {
+          "tokens": 230,
+          "status": 0
+        },
+        {
+          "tokens": 63,
+          "status": 0
+        },
+        {
+          "tokens": 331,
+          "status": 0
+        },
+        {
+          "tokens": 16,
+          "status": 0
+        },
+        {
+          "tokens": 102,
+          "status": 0
+        },
+        {
+          "tokens": 1313,
+          "status": 0
+        },
+        {
+          "tokens": 1041,
+          "status": 0
+        },
+        {
+          "tokens": 31,
+          "status": 0
+        },
+        {
+          "tokens": 9,
+          "status": 0
+        },
+        {
+          "tokens": 9,
+          "status": 0
+        }
+      ]
+    },
+    {
+      "model": "gpt-6.3-astra",
+      "mode": "generator",
+      "task": "resources",
+      "id": "37",
+      "preserved": true,
+      "source_changes": {
+        "main.go": "702f46b61d564213dcc01f46d5b36ce606868303d443d6768f023bba2a720d7b",
+        "modules/order/order_resource.go": "a4b1a7c367603067ac1a15c051a430e1ef8254354656bfdd963b186cfb32687a",
+        "modules/order/order_resource_test.go": "75ce52ee7bd9f3f1d78ba37aa455e5ef1e9f1c767e7ccac1dff39ff5ca6e0bd4"
+      },
+      "newTestsPassed": [
+        "TestOrderInvalidInput",
+        "TestOrderResource"
+      ],
+      "independent": true,
+      "tools": [
+        {
+          "tool": "generate",
+          "exit": 0,
+          "kind": "forest",
+          "ms": 11.0
+        },
+        {
+          "tool": "generate",
+          "exit": 0,
+          "kind": "forest",
+          "ms": 11.1
+        },
+        {
+          "tool": "generate",
+          "exit": 0,
+          "kind": "forest",
+          "ms": 12.1
+        },
+        {
+          "tool": "test",
+          "exit": 0,
+          "kind": "forest",
+          "ms": 1490.8
+        },
+        {
+          "tool": "test",
+          "exit": 0,
+          "kind": "forest",
+          "ms": 1470.7
+        }
+      ],
+      "toolCriteria": true,
+      "passed": true,
+      "seconds": 15.12,
+      "commands": 5,
+      "shellResponseTokens": 2397,
+      "shellInputTokens": 228,
+      "changedSourceTokens": 1559,
+      "providerTokens": null,
+      "toolResponses": [
+        {
+          "tokens": 245,
+          "status": 0
+        },
+        {
+          "tokens": 604,
+          "status": 0
+        },
+        {
+          "tokens": 42,
+          "status": 0
+        },
+        {
+          "tokens": 1450,
+          "status": 0
+        },
+        {
+          "tokens": 56,
+          "status": 0
+        }
+      ]
+    },
+    {
+      "model": "gpt-6.2-sol",
+      "mode": "generator",
+      "task": "resources",
+      "id": "38",
+      "preserved": true,
+      "source_changes": {
+        "main.go": "702f46b61d564213dcc01f46d5b36ce606868303d443d6768f023bba2a720d7b",
+        "modules/order/order_resource.go": "a4b1a7c367603067ac1a15c051a430e1ef8254354656bfdd963b186cfb32687a",
+        "modules/order/order_resource_test.go": "f80682ccdbb7fbab3a4635fb7f388c56f79484ef9ecb53a5ac653155c346190c"
+      },
+      "newTestsPassed": [
+        "TestOrderResource"
+      ],
+      "independent": true,
+      "tools": [
+        {
+          "tool": "generate",
+          "exit": 0,
+          "kind": "forest",
+          "ms": 9.9
+        },
+        {
+          "tool": "generate",
+          "exit": 0,
+          "kind": "forest",
+          "ms": 13.0
+        },
+        {
+          "tool": "generate",
+          "exit": 0,
+          "kind": "forest",
+          "ms": 11.9
+        },
+        {
+          "tool": "test",
+          "exit": 0,
+          "kind": "forest",
+          "ms": 1757.7
+        },
+        {
+          "tool": "test",
+          "exit": 0,
+          "kind": "forest",
+          "ms": 10.1
+        },
+        {
+          "tool": "test",
+          "exit": 0,
+          "kind": "forest",
+          "ms": 1556.6
+        }
+      ],
+      "toolCriteria": true,
+      "passed": true,
+      "seconds": 18.48,
+      "commands": 6,
+      "shellResponseTokens": 2575,
+      "shellInputTokens": 304,
+      "changedSourceTokens": 1533,
+      "providerTokens": null,
+      "toolResponses": [
+        {
+          "tokens": 245,
+          "status": 0
+        },
+        {
+          "tokens": 684,
+          "status": 0
+        },
+        {
+          "tokens": 42,
+          "status": 0
+        },
+        {
+          "tokens": 878,
+          "status": 0
+        },
+        {
+          "tokens": 717,
+          "status": 0
+        },
+        {
+          "tokens": 9,
+          "status": 0
+        }
+      ]
+    },
+    {
+      "model": "gpt-6.1-terra",
+      "mode": "generator",
+      "task": "resources",
+      "id": "39",
+      "preserved": true,
+      "source_changes": {
+        "main.go": "702f46b61d564213dcc01f46d5b36ce606868303d443d6768f023bba2a720d7b",
+        "modules/order/order_resource.go": "a4b1a7c367603067ac1a15c051a430e1ef8254354656bfdd963b186cfb32687a",
+        "modules/order/order_resource_test.go": "00d396896bf8c27415f0935cea6e2776e6356f407f78a9c4e043cb0ccd7fd8da"
+      },
+      "newTestsPassed": [
+        "TestOrderResource"
+      ],
+      "independent": true,
+      "tools": [
+        {
+          "tool": "generate",
+          "exit": 0,
+          "kind": "forest",
+          "ms": 10.4
+        },
+        {
+          "tool": "generate",
+          "exit": 0,
+          "kind": "forest",
+          "ms": 11.2
+        },
+        {
+          "tool": "generate",
+          "exit": 0,
+          "kind": "forest",
+          "ms": 11.6
+        },
+        {
+          "tool": "test",
+          "exit": 0,
+          "kind": "forest",
+          "ms": 1507.1
+        }
+      ],
+      "toolCriteria": true,
+      "passed": true,
+      "seconds": 9.98,
+      "commands": 4,
+      "shellResponseTokens": 971,
+      "shellInputTokens": 48,
+      "changedSourceTokens": 1402,
+      "providerTokens": null,
+      "toolResponses": [
+        {
+          "tokens": 245,
+          "status": 0
+        },
+        {
+          "tokens": 607,
+          "status": 0
+        },
+        {
+          "tokens": 90,
+          "status": 0
+        },
+        {
+          "tokens": 29,
+          "status": 0
+        }
+      ]
+    },
+    {
+      "model": "gpt-6.3-astra",
+      "mode": "starter_library",
+      "task": "library",
+      "id": "40",
+      "selected": "chi",
+      "preserved": true,
+      "source_changes": {
+        "books.go": "41eb9b294f6ba86220976dd78a3cf224a4c2c5f22e1238dfb4f265928949bb7f",
+        "books_test.go": "a797d37901207c6322fbbfe7537c8b70cd50aca7e2c746e3f3b22723c9d40575",
+        "main.go": "f1fc61351b65a392ceb2138b9bc2c372090687d2b07db596a1f603ccbaa70798",
+        "main_test.go": "42d521a1d0741cf1e4bbcfdc0bde47fbc8f6ef36a741649e29e0007733eef5f6"
+      },
+      "newTestsPassed": [
+        "TestConcurrentBooks",
+        "TestInvalidBooks"
+      ],
+      "independent": true,
+      "tools": [],
+      "toolCriteria": true,
+      "passed": true,
+      "seconds": 30.53,
+      "commands": 4,
+      "shellResponseTokens": 1318,
+      "shellInputTokens": 1126,
+      "changedSourceTokens": 1371,
+      "providerTokens": null,
+      "toolResponses": [
+        {
+          "tokens": 310,
+          "status": 0
+        },
+        {
+          "tokens": 713,
+          "status": 0
+        },
+        {
+          "tokens": 282,
+          "status": 0
+        },
+        {
+          "tokens": 13,
+          "status": 0
+        }
+      ]
+    },
+    {
+      "model": "gpt-6.2-sol",
+      "mode": "starter_library",
+      "task": "library",
+      "id": "41",
+      "selected": "chi",
+      "preserved": true,
+      "source_changes": {
+        "books.go": "35591146178107093bc74f4bef9131a636631e44248eec35b4e15deb86aaf9b6",
+        "books_test.go": "d1dd09ea81ae5cdd2625591279a36b577dae4285abc23dcbbe4699d7bc83633c",
+        "main.go": "7a582283c499845a2a4da5ba4bdc5bdec166e6f6748948641a6e812e2512fb98",
+        "main_test.go": "42d521a1d0741cf1e4bbcfdc0bde47fbc8f6ef36a741649e29e0007733eef5f6"
+      },
+      "newTestsPassed": [
+        "TestBookRequests",
+        "TestConcurrentBookRoundTrips"
+      ],
+      "independent": true,
+      "tools": [],
+      "toolCriteria": true,
+      "passed": true,
+      "seconds": 30.31,
+      "commands": 3,
+      "shellResponseTokens": 1253,
+      "shellInputTokens": 1235,
+      "changedSourceTokens": 1344,
+      "providerTokens": null,
+      "toolResponses": [
+        {
+          "tokens": 310,
+          "status": 0
+        },
+        {
+          "tokens": 930,
+          "status": 0
+        },
+        {
+          "tokens": 13,
+          "status": 0
+        }
+      ]
+    },
+    {
+      "model": "gpt-6.1-terra",
+      "mode": "starter_library",
+      "task": "library",
+      "id": "42",
+      "selected": "chi",
+      "preserved": true,
+      "source_changes": {
+        "books_test.go": "4bfd128de564db8be3afbdcfbc49e4c23b7602b0a9d79dbe18b91b84d3e387a8",
+        "main.go": "76a4ef8dc3338000318786a7aa37a0ec070a15cb38601eb4b7129e1d9307d144",
+        "main_test.go": "42d521a1d0741cf1e4bbcfdc0bde47fbc8f6ef36a741649e29e0007733eef5f6"
+      },
+      "newTestsPassed": [
+        "TestBooks"
+      ],
+      "independent": true,
+      "tools": [],
+      "toolCriteria": true,
+      "passed": true,
+      "seconds": 27.07,
+      "commands": 4,
+      "shellResponseTokens": 1264,
+      "shellInputTokens": 965,
+      "changedSourceTokens": 1128,
+      "providerTokens": null,
+      "toolResponses": [
+        {
+          "tokens": 310,
+          "status": 0
+        },
+        {
+          "tokens": 930,
+          "status": 0
+        },
+        {
+          "tokens": 13,
+          "status": 0
+        },
+        {
+          "tokens": 11,
+          "status": 0
+        }
+      ]
+    },
+    {
+      "model": "gpt-6.3-astra",
+      "mode": "orders_bare",
+      "task": "orders",
+      "id": "43",
+      "selected": "chi",
+      "preserved": true,
+      "source_changes": {
+        "main.go": "8274fdd72f28a6d61001ff711a4d84be019333bc2b1e0444a2acab08f96e3cfe",
+        "main_test.go": "001588e510412fabd2f2169b1aba06a161ce2679664fd76686941d9255c6c674"
+      },
+      "newTestsPassed": [
+        "TestConcurrent",
+        "TestLifecycle",
+        "TestValidation"
+      ],
+      "independent": true,
+      "tools": [],
+      "toolCriteria": true,
+      "passed": true,
+      "seconds": 48.28,
+      "commands": 4,
+      "shellResponseTokens": 589,
+      "shellInputTokens": 1936,
+      "changedSourceTokens": 2017,
+      "providerTokens": null,
+      "toolResponses": [
+        {
+          "tokens": 313,
+          "status": 0
+        },
+        {
+          "tokens": 209,
+          "status": 0
+        },
+        {
+          "tokens": 54,
+          "status": 0
+        },
+        {
+          "tokens": 13,
+          "status": 0
+        }
+      ]
+    },
+    {
+      "model": "gpt-6.2-sol",
+      "mode": "orders_bare",
+      "task": "orders",
+      "id": "44",
+      "selected": "chi",
+      "preserved": true,
+      "source_changes": {
+        "main.go": "37367025d26213857f921f5ea8eac1874f5d340945a3d0eea6cf6f9bd6465924",
+        "main_test.go": "f37dcda115dd9d9ad54f925de23eac63919237d14015aae7df41985289bb17ab"
+      },
+      "newTestsPassed": [
+        "TestConcurrentCreates",
+        "TestInvalidInput",
+        "TestOrderLifecycle"
+      ],
+      "independent": true,
+      "tools": [],
+      "toolCriteria": true,
+      "passed": true,
+      "seconds": 56.07,
+      "commands": 4,
+      "shellResponseTokens": 471,
+      "shellInputTokens": 2399,
+      "changedSourceTokens": 2367,
+      "providerTokens": null,
+      "toolResponses": [
+        {
+          "tokens": 313,
+          "status": 0
+        },
+        {
+          "tokens": 145,
+          "status": 0
+        },
+        {
+          "tokens": 0,
+          "status": 0
+        },
+        {
+          "tokens": 13,
+          "status": 0
+        }
+      ]
+    },
+    {
+      "model": "gpt-6.1-terra",
+      "mode": "orders_bare",
+      "task": "orders",
+      "id": "45",
+      "selected": "chi",
+      "preserved": true,
+      "source_changes": {
+        "main.go": "a3bf6888d5b191d5b7c88a63554ece1123ef58672f55f588f6f8fc927a714708",
+        "main_test.go": "2a505b35a38520e565f11be648d3d085d85f5cbbe9b3e63e6284286253866271"
+      },
+      "newTestsPassed": [
+        "TestLifecycle"
+      ],
+      "independent": true,
+      "tools": [],
+      "toolCriteria": true,
+      "passed": true,
+      "seconds": 36.39,
+      "commands": 4,
+      "shellResponseTokens": 482,
+      "shellInputTokens": 1526,
+      "changedSourceTokens": 1721,
+      "providerTokens": null,
+      "toolResponses": [
+        {
+          "tokens": 313,
+          "status": 0
+        },
+        {
+          "tokens": 145,
+          "status": 0
+        },
+        {
+          "tokens": 13,
+          "status": 0
+        },
+        {
+          "tokens": 11,
+          "status": 0
+        }
+      ]
+    },
+    {
+      "model": "gpt-6.3-astra",
+      "mode": "orders_starter",
+      "task": "orders",
+      "id": "46",
+      "selected": "chi",
+      "preserved": true,
+      "source_changes": {
+        "orders_test.go": "a0a793224ff4ea02b0031deb9dd4e6bff91d1410b419b99fab41eb008e1bdd71",
+        "orders.go": "3b037e2dd0a2d944fe7d4790b5cb33e89498e084fe3c6cdba4a4dd5ff5cdeb89",
+        "main.go": "aec60bc129a41a86617e1b5d5452a4909a13fc50d217fbda2fe2a1763e1abd3d",
+        "main_test.go": "42d521a1d0741cf1e4bbcfdc0bde47fbc8f6ef36a741649e29e0007733eef5f6"
+      },
+      "newTestsPassed": [
+        "TestConcurrentOrders",
+        "TestInputRules",
+        "TestOrdersLifecycle"
+      ],
+      "independent": true,
+      "tools": [],
+      "toolCriteria": true,
+      "passed": true,
+      "seconds": 53.0,
+      "commands": 5,
+      "shellResponseTokens": 1379,
+      "shellInputTokens": 2088,
+      "changedSourceTokens": 2438,
+      "providerTokens": null,
+      "toolResponses": [
+        {
+          "tokens": 378,
+          "status": 0
+        },
+        {
+          "tokens": 930,
+          "status": 0
+        },
+        {
+          "tokens": 45,
+          "status": 0
+        },
+        {
+          "tokens": 13,
+          "status": 0
+        },
+        {
+          "tokens": 13,
+          "status": 0
+        }
+      ]
+    },
+    {
+      "model": "gpt-6.2-sol",
+      "mode": "orders_starter",
+      "task": "orders",
+      "id": "47",
+      "selected": "chi",
+      "preserved": true,
+      "source_changes": {
+        "orders_test.go": "41118e29ace8dfb7c2ed1283324f4fe4f2238da955bfeebed4f768a6388f12dc",
+        "orders.go": "213808c23009a387443b749946c18cd0ce1953771ef5edb5d4a698d619d8c2eb",
+        "main.go": "aec60bc129a41a86617e1b5d5452a4909a13fc50d217fbda2fe2a1763e1abd3d",
+        "main_test.go": "42d521a1d0741cf1e4bbcfdc0bde47fbc8f6ef36a741649e29e0007733eef5f6"
+      },
+      "newTestsPassed": [
+        "TestOrdersConcurrentCreation",
+        "TestOrdersInvalidInput",
+        "TestOrdersLifecycle"
+      ],
+      "independent": true,
+      "tools": [],
+      "toolCriteria": true,
+      "passed": true,
+      "seconds": 62.5,
+      "commands": 4,
+      "shellResponseTokens": 1413,
+      "shellInputTokens": 2727,
+      "changedSourceTokens": 2812,
+      "providerTokens": null,
+      "toolResponses": [
+        {
+          "tokens": 378,
+          "status": 0
+        },
+        {
+          "tokens": 991,
+          "status": 0
+        },
+        {
+          "tokens": 31,
+          "status": 0
+        },
+        {
+          "tokens": 13,
+          "status": 0
+        }
+      ]
+    },
+    {
+      "model": "gpt-6.1-terra",
+      "mode": "orders_starter",
+      "task": "orders",
+      "id": "48",
+      "selected": "chi",
+      "preserved": true,
+      "source_changes": {
+        "orders_test.go": "9923c2d0b3c23dd76f90684a2c8f1195515fe321412637ddcdeb7ca62e4d22e6",
+        "orders.go": "f9f7cf72f922abdc2512fdf6bbc9fd8a4f525daa7341a490c8d8e7ef079c46b8",
+        "main.go": "aec60bc129a41a86617e1b5d5452a4909a13fc50d217fbda2fe2a1763e1abd3d",
+        "main_test.go": "42d521a1d0741cf1e4bbcfdc0bde47fbc8f6ef36a741649e29e0007733eef5f6"
+      },
+      "newTestsPassed": [
+        "TestOrders"
+      ],
+      "independent": true,
+      "tools": [],
+      "toolCriteria": true,
+      "passed": true,
+      "seconds": 36.49,
+      "commands": 4,
+      "shellResponseTokens": 1332,
+      "shellInputTokens": 1421,
+      "changedSourceTokens": 1773,
+      "providerTokens": null,
+      "toolResponses": [
+        {
+          "tokens": 378,
+          "status": 0
+        },
+        {
+          "tokens": 930,
+          "status": 0
+        },
+        {
+          "tokens": 13,
+          "status": 0
+        },
+        {
+          "tokens": 11,
+          "status": 0
+        }
+      ]
+    },
+    {
+      "model": "gpt-6.3-astra",
+      "mode": "orders_tools",
+      "task": "orders",
+      "id": "49",
+      "selected": "forest",
+      "preserved": true,
+      "source_changes": {
+        "orders_test.go": "b7789bbd291ef12994891b54231e166003b28b228ea4e2dbf5cc5fc4311b22f1",
+        "main.go": "51da359e50fe7588228cd27790e0ba38a42192065123380f29c31e038bd74eb9",
+        "main_test.go": "42d521a1d0741cf1e4bbcfdc0bde47fbc8f6ef36a741649e29e0007733eef5f6",
+        "modules/order/order_resource.go": "a4b1a7c367603067ac1a15c051a430e1ef8254354656bfdd963b186cfb32687a",
+        "modules/order/order_resource_test.go": "00d396896bf8c27415f0935cea6e2776e6356f407f78a9c4e043cb0ccd7fd8da"
+      },
+      "newTestsPassed": [
+        "TestConcurrentOrders",
+        "TestOrderResource",
+        "TestOrders"
+      ],
+      "independent": true,
+      "tools": [
+        {
+          "tool": "generate",
+          "exit": 0,
+          "kind": "forest",
+          "ms": 11.6
+        },
+        {
+          "tool": "generate",
+          "exit": 0,
+          "kind": "forest",
+          "ms": 10.7
+        }
+      ],
+      "toolCriteria": true,
+      "passed": true,
+      "seconds": 29.38,
+      "commands": 6,
+      "shellResponseTokens": 3128,
+      "shellInputTokens": 918,
+      "changedSourceTokens": 2465,
+      "providerTokens": null,
+      "toolResponses": [
+        {
+          "tokens": 378,
+          "status": 0
+        },
+        {
+          "tokens": 679,
+          "status": 0
+        },
+        {
+          "tokens": 301,
+          "status": 0
+        },
+        {
+          "tokens": 1476,
+          "status": 0
+        },
+        {
+          "tokens": 266,
+          "status": 0
+        },
+        {
+          "tokens": 28,
+          "status": 0
+        }
+      ]
+    },
+    {
+      "model": "gpt-6.2-sol",
+      "mode": "orders_tools",
+      "task": "orders",
+      "id": "50",
+      "selected": "chi",
+      "preserved": true,
+      "source_changes": {
+        "orders_test.go": "1c0e42aa94a28cfbb77c1c4915dcd453dfa13f5a0acac0ccf4108f1b4aa6ca2b",
+        "orders.go": "0727c775169dcea3d0473e90429d8eeeb07c4d07c8d2a203a8a477dcac603bc8",
+        "main.go": "aec60bc129a41a86617e1b5d5452a4909a13fc50d217fbda2fe2a1763e1abd3d",
+        "main_test.go": "42d521a1d0741cf1e4bbcfdc0bde47fbc8f6ef36a741649e29e0007733eef5f6"
+      },
+      "newTestsPassed": [
+        "TestConcurrentOrders",
+        "TestOrdersLifecycle",
+        "TestOrdersRejectInvalidInput"
+      ],
+      "independent": true,
+      "tools": [],
+      "toolCriteria": true,
+      "passed": true,
+      "seconds": 61.23,
+      "commands": 4,
+      "shellResponseTokens": 1365,
+      "shellInputTokens": 2529,
+      "changedSourceTokens": 2595,
+      "providerTokens": null,
+      "toolResponses": [
+        {
+          "tokens": 378,
+          "status": 0
+        },
+        {
+          "tokens": 961,
+          "status": 0
+        },
+        {
+          "tokens": 13,
+          "status": 0
+        },
+        {
+          "tokens": 13,
+          "status": 0
+        }
+      ]
+    },
+    {
+      "model": "gpt-6.1-terra",
+      "mode": "orders_tools",
+      "task": "orders",
+      "id": "51",
+      "selected": "chi",
+      "preserved": true,
+      "source_changes": {
+        "orders_test.go": "116cc48b011a2d3d57b76d32d281458b15e2b4c8974a692fb40596af358afd95",
+        "orders.go": "d17ab31659dfe4989de4f632ad45689f243034efa7f83c3beda7fe59a29983cd",
+        "main.go": "aec60bc129a41a86617e1b5d5452a4909a13fc50d217fbda2fe2a1763e1abd3d",
+        "main_test.go": "42d521a1d0741cf1e4bbcfdc0bde47fbc8f6ef36a741649e29e0007733eef5f6"
+      },
+      "newTestsPassed": [
+        "TestOrdersLifecycle"
+      ],
+      "independent": true,
+      "tools": [],
+      "toolCriteria": true,
+      "passed": true,
+      "seconds": 40.67,
+      "commands": 5,
+      "shellResponseTokens": 1198,
+      "shellInputTokens": 1428,
+      "changedSourceTokens": 1817,
+      "providerTokens": null,
+      "toolResponses": [
+        {
+          "tokens": 378,
+          "status": 0
+        },
+        {
+          "tokens": 679,
+          "status": 0
+        },
+        {
+          "tokens": 115,
+          "status": 0
+        },
+        {
+          "tokens": 13,
+          "status": 0
+        },
+        {
+          "tokens": 13,
+          "status": 0
+        }
+      ]
+    },
+    {
+      "model": "gpt-6.3-astra",
+      "mode": "organic",
+      "task": "orders",
+      "id": "52",
+      "selected": "chi",
+      "preserved": true,
+      "source_changes": {
+        "orders_test.go": "2dac9b36f8b53521dcac2b4b77b3daab1b5f61cb7292882b65fc5dee6b10c711",
+        "orders.go": "617aaca9d7f29a1f27a87dbf0f8c865276ae89d79524c63785afac4bdd1a203c",
+        "main.go": "a053fd788b9f0ce8745e548d05edaedbcf4b888af773ee35c1a370158c9e3944",
+        "main_test.go": "42d521a1d0741cf1e4bbcfdc0bde47fbc8f6ef36a741649e29e0007733eef5f6"
+      },
+      "newTestsPassed": [
+        "TestConcurrentOrders",
+        "TestInvalidOrders",
+        "TestOrders"
+      ],
+      "independent": true,
+      "tools": [],
+      "toolCriteria": true,
+      "passed": true,
+      "seconds": 56.85,
+      "commands": 5,
+      "shellResponseTokens": 1469,
+      "shellInputTokens": 2153,
+      "changedSourceTokens": 2486,
+      "providerTokens": null,
+      "toolResponses": [
+        {
+          "tokens": 370,
+          "status": 0
+        },
+        {
+          "tokens": 516,
+          "status": 0
+        },
+        {
+          "tokens": 557,
+          "status": 0
+        },
+        {
+          "tokens": 13,
+          "status": 0
+        },
+        {
+          "tokens": 13,
+          "status": 0
+        }
+      ]
+    },
+    {
+      "model": "gpt-6.2-sol",
+      "mode": "organic",
+      "task": "orders",
+      "id": "53",
+      "selected": "chi",
+      "preserved": true,
+      "source_changes": {
+        "orders_test.go": "5a8b75129d714e4701e584c451bce5e82df3a10f1aa5e7e20ffe3100e29750fa",
+        "orders.go": "d0b2aff5e4196de262227a105990074a3a95ebca2a81c2feb63b8847490efeec",
+        "main.go": "aec60bc129a41a86617e1b5d5452a4909a13fc50d217fbda2fe2a1763e1abd3d",
+        "main_test.go": "42d521a1d0741cf1e4bbcfdc0bde47fbc8f6ef36a741649e29e0007733eef5f6"
+      },
+      "newTestsPassed": [
+        "TestConcurrentOrders",
+        "TestInvalidOrders",
+        "TestOrderLifecycle"
+      ],
+      "independent": true,
+      "tools": [],
+      "toolCriteria": true,
+      "passed": true,
+      "seconds": 66.44,
+      "commands": 5,
+      "shellResponseTokens": 1585,
+      "shellInputTokens": 2790,
+      "changedSourceTokens": 2879,
+      "providerTokens": null,
+      "toolResponses": [
+        {
+          "tokens": 370,
+          "status": 0
+        },
+        {
+          "tokens": 523,
+          "status": 0
+        },
+        {
+          "tokens": 679,
+          "status": 0
+        },
+        {
+          "tokens": 0,
+          "status": 0
+        },
+        {
+          "tokens": 13,
+          "status": 0
+        }
+      ]
+    },
+    {
+      "model": "gpt-6.1-terra",
+      "mode": "organic",
+      "task": "orders",
+      "id": "54",
+      "selected": "chi",
+      "preserved": true,
+      "source_changes": {
+        "orders_test.go": "d36d76535f85fb24e08c18e4cb39d29b23958c45339d3cc9abb38e2a7a6037f4",
+        "orders.go": "a2e9f10ee682655e952b76b34bb22413217c3a574d20d91e140917a304449bc7",
+        "main.go": "aec60bc129a41a86617e1b5d5452a4909a13fc50d217fbda2fe2a1763e1abd3d",
+        "main_test.go": "42d521a1d0741cf1e4bbcfdc0bde47fbc8f6ef36a741649e29e0007733eef5f6"
+      },
+      "newTestsPassed": [
+        "TestOrders"
+      ],
+      "independent": true,
+      "tools": [],
+      "toolCriteria": true,
+      "passed": true,
+      "seconds": 39.61,
+      "commands": 4,
+      "shellResponseTokens": 676,
+      "shellInputTokens": 1442,
+      "changedSourceTokens": 1813,
+      "providerTokens": null,
+      "toolResponses": [
+        {
+          "tokens": 370,
+          "status": 0
+        },
+        {
+          "tokens": 282,
+          "status": 0
+        },
+        {
+          "tokens": 13,
+          "status": 0
+        },
+        {
+          "tokens": 11,
+          "status": 0
+        }
+      ]
+    }
+  ],
+  "lookups": {
+    "support": {
+      "regular": {
+        "tokens": 433,
+        "returned": 12,
+        "total": 32,
+        "hasContinuation": true
+      },
+      "sameLimit": {
+        "tokens": 216,
+        "returned": 12,
+        "total": 32,
+        "hasContinuation": true
+      },
+      "priorAdvice": {
+        "tokens": 231,
+        "returned": 5,
+        "total": 32,
+        "hasContinuation": true
+      },
+      "brief": {
+        "tokens": 150,
+        "returned": 6,
+        "total": 32,
+        "hasContinuation": true
+      },
+      "discover": {
+        "tokens": 95
+      }
+    },
+    "commerce": {
+      "regular": {
+        "tokens": 376,
+        "returned": 12,
+        "total": 19,
+        "hasContinuation": true
+      },
+      "sameLimit": {
+        "tokens": 198,
+        "returned": 12,
+        "total": 19,
+        "hasContinuation": true
+      },
+      "priorAdvice": {
+        "tokens": 233,
+        "returned": 6,
+        "total": 19,
+        "hasContinuation": true
+      },
+      "brief": {
+        "tokens": 148,
+        "returned": 7,
+        "total": 19,
+        "hasContinuation": true
+      },
+      "discover": {
+        "tokens": 95
+      }
+    }
+  },
+  "operations": {
+    "support": {
+      "regular": 68,
+      "quiet": 9,
+      "summary": {
+        "passed": 12,
+        "failed": 0
+      }
+    },
+    "task": {
+      "toolCount": 3,
+      "schemaTokens": 301,
+      "snapshot": 127,
+      "unchanged": 53,
+      "task": 231,
+      "recipe": 139
+    },
+    "code": {
+      "toolCount": 8,
+      "schemaTokens": 780,
+      "snapshot": 129,
+      "unchanged": 52,
+      "task": 231,
+      "recipe": 139
+    },
+    "api": {
+      "example": 1169,
+      "signature": 133
+    },
+    "commerce": {
+      "regular": 58,
+      "quiet": 9,
+      "summary": {
+        "passed": 5,
+        "failed": 0
+      }
+    },
+    "generator": {
+      "command": 12,
+      "toolOutput": 48,
+      "createdGo": 1938,
+      "verification": {
+        "passed": 4,
+        "failed": 0
+      }
+    },
+    "checkedExample": {
+      "test": {
+        "passed": 2,
+        "failed": 0
+      },
+      "source": 372
+    }
+  },
+  "matrix": {
+    "count": 25,
+    "passed": 25
+  },
+  "httpConfig": {
+    "benchmark": "BenchmarkForestLatency",
+    "fixtureSHA256": "d9b6da55af804ae1c9ec13ae43240d8fbd67b64e51fc7a142253de8962d4180f",
+    "GOMAXPROCS": 6,
+    "workers": 4,
+    "rounds": 9,
+    "order": "rotating, reversed on alternate rounds",
+    "network": false
+  },
+  "http": [
+    {
+      "build": "v0.6.1",
+      "round": 1,
+      "workload": "Minimal",
+      "requests": 24000,
+      "ns/op": 1780.0,
+      "errors": 0.0,
+      "p50-ns": 2791.0,
+      "p95-ns": 24917.0,
+      "p99-ns": 102083.0,
+      "requests/s": 561872.0,
+      "B/op": 7045.0,
+      "allocs/op": 40.0
+    },
+    {
+      "build": "v0.6.1",
+      "round": 1,
+      "workload": "Mixed",
+      "requests": 24000,
+      "ns/op": 51015.0,
+      "errors": 0.0,
+      "p50-ns": 97875.0,
+      "p95-ns": 702208.0,
+      "p99-ns": 918833.0,
+      "requests/s": 19602.0,
+      "B/op": 36006.0,
+      "allocs/op": 366.0
+    },
+    {
+      "build": "v0.5.0",
+      "round": 1,
+      "workload": "Minimal",
+      "requests": 24000,
+      "ns/op": 1738.0,
+      "errors": 0.0,
+      "p50-ns": 2708.0,
+      "p95-ns": 23333.0,
+      "p99-ns": 101875.0,
+      "requests/s": 575293.0,
+      "B/op": 7077.0,
+      "allocs/op": 41.0
+    },
+    {
+      "build": "v0.5.0",
+      "round": 1,
+      "workload": "Mixed",
+      "requests": 24000,
+      "ns/op": 50592.0,
+      "errors": 0.0,
+      "p50-ns": 95916.0,
+      "p95-ns": 699000.0,
+      "p99-ns": 911250.0,
+      "requests/s": 19766.0,
+      "B/op": 35770.0,
+      "allocs/op": 365.0
+    },
+    {
+      "build": "checkout",
+      "round": 1,
+      "workload": "Minimal",
+      "requests": 24000,
+      "ns/op": 1809.0,
+      "errors": 0.0,
+      "p50-ns": 2791.0,
+      "p95-ns": 27625.0,
+      "p99-ns": 104375.0,
+      "requests/s": 552674.0,
+      "B/op": 7061.0,
+      "allocs/op": 40.0
+    },
+    {
+      "build": "checkout",
+      "round": 1,
+      "workload": "Mixed",
+      "requests": 24000,
+      "ns/op": 51572.0,
+      "errors": 0.0,
+      "p50-ns": 98208.0,
+      "p95-ns": 711208.0,
+      "p99-ns": 928084.0,
+      "requests/s": 19390.0,
+      "B/op": 36227.0,
+      "allocs/op": 369.0
+    },
+    {
+      "build": "v0.6.1",
+      "round": 2,
+      "workload": "Minimal",
+      "requests": 24000,
+      "ns/op": 1380.0,
+      "errors": 0.0,
+      "p50-ns": 2083.0,
+      "p95-ns": 17750.0,
+      "p99-ns": 83375.0,
+      "requests/s": 724774.0,
+      "B/op": 7045.0,
+      "allocs/op": 40.0
+    },
+    {
+      "build": "v0.6.1",
+      "round": 2,
+      "workload": "Mixed",
+      "requests": 24000,
+      "ns/op": 51253.0,
+      "errors": 0.0,
+      "p50-ns": 99083.0,
+      "p95-ns": 700416.0,
+      "p99-ns": 911500.0,
+      "requests/s": 19511.0,
+      "B/op": 36003.0,
+      "allocs/op": 366.0
+    },
+    {
+      "build": "checkout",
+      "round": 2,
+      "workload": "Minimal",
+      "requests": 24000,
+      "ns/op": 1445.0,
+      "errors": 0.0,
+      "p50-ns": 2125.0,
+      "p95-ns": 20417.0,
+      "p99-ns": 85917.0,
+      "requests/s": 692082.0,
+      "B/op": 7061.0,
+      "allocs/op": 40.0
+    },
+    {
+      "build": "checkout",
+      "round": 2,
+      "workload": "Mixed",
+      "requests": 24000,
+      "ns/op": 51837.0,
+      "errors": 0.0,
+      "p50-ns": 98292.0,
+      "p95-ns": 714916.0,
+      "p99-ns": 932958.0,
+      "requests/s": 19291.0,
+      "B/op": 36163.0,
+      "allocs/op": 368.0
+    },
+    {
+      "build": "v0.5.0",
+      "round": 2,
+      "workload": "Minimal",
+      "requests": 24000,
+      "ns/op": 1398.0,
+      "errors": 0.0,
+      "p50-ns": 2000.0,
+      "p95-ns": 19375.0,
+      "p99-ns": 83209.0,
+      "requests/s": 715419.0,
+      "B/op": 7078.0,
+      "allocs/op": 41.0
+    },
+    {
+      "build": "v0.5.0",
+      "round": 2,
+      "workload": "Mixed",
+      "requests": 24000,
+      "ns/op": 50747.0,
+      "errors": 0.0,
+      "p50-ns": 96584.0,
+      "p95-ns": 706416.0,
+      "p99-ns": 911125.0,
+      "requests/s": 19705.0,
+      "B/op": 35775.0,
+      "allocs/op": 365.0
+    },
+    {
+      "build": "checkout",
+      "round": 3,
+      "workload": "Minimal",
+      "requests": 24000,
+      "ns/op": 1398.0,
+      "errors": 0.0,
+      "p50-ns": 2083.0,
+      "p95-ns": 19125.0,
+      "p99-ns": 83500.0,
+      "requests/s": 715213.0,
+      "B/op": 7060.0,
+      "allocs/op": 40.0
+    },
+    {
+      "build": "checkout",
+      "round": 3,
+      "workload": "Mixed",
+      "requests": 24000,
+      "ns/op": 50819.0,
+      "errors": 0.0,
+      "p50-ns": 97542.0,
+      "p95-ns": 702083.0,
+      "p99-ns": 913084.0,
+      "requests/s": 19678.0,
+      "B/op": 36183.0,
+      "allocs/op": 368.0
+    },
+    {
+      "build": "v0.6.1",
+      "round": 3,
+      "workload": "Minimal",
+      "requests": 24000,
+      "ns/op": 1562.0,
+      "errors": 0.0,
+      "p50-ns": 2208.0,
+      "p95-ns": 21833.0,
+      "p99-ns": 98708.0,
+      "requests/s": 640223.0,
+      "B/op": 7045.0,
+      "allocs/op": 40.0
+    },
+    {
+      "build": "v0.6.1",
+      "round": 3,
+      "workload": "Mixed",
+      "requests": 24000,
+      "ns/op": 51277.0,
+      "errors": 0.0,
+      "p50-ns": 97459.0,
+      "p95-ns": 706291.0,
+      "p99-ns": 922583.0,
+      "requests/s": 19502.0,
+      "B/op": 35995.0,
+      "allocs/op": 366.0
+    },
+    {
+      "build": "v0.5.0",
+      "round": 3,
+      "workload": "Minimal",
+      "requests": 24000,
+      "ns/op": 1377.0,
+      "errors": 0.0,
+      "p50-ns": 2000.0,
+      "p95-ns": 17083.0,
+      "p99-ns": 86834.0,
+      "requests/s": 726469.0,
+      "B/op": 7077.0,
+      "allocs/op": 41.0
+    },
+    {
+      "build": "v0.5.0",
+      "round": 3,
+      "workload": "Mixed",
+      "requests": 24000,
+      "ns/op": 50751.0,
+      "errors": 0.0,
+      "p50-ns": 96291.0,
+      "p95-ns": 695541.0,
+      "p99-ns": 902958.0,
+      "requests/s": 19704.0,
+      "B/op": 35779.0,
+      "allocs/op": 365.0
+    },
+    {
+      "build": "checkout",
+      "round": 4,
+      "workload": "Minimal",
+      "requests": 24000,
+      "ns/op": 1410.0,
+      "errors": 0.0,
+      "p50-ns": 2083.0,
+      "p95-ns": 18834.0,
+      "p99-ns": 86750.0,
+      "requests/s": 709434.0,
+      "B/op": 7061.0,
+      "allocs/op": 40.0
+    },
+    {
+      "build": "checkout",
+      "round": 4,
+      "workload": "Mixed",
+      "requests": 24000,
+      "ns/op": 50777.0,
+      "errors": 0.0,
+      "p50-ns": 97958.0,
+      "p95-ns": 698542.0,
+      "p99-ns": 902916.0,
+      "requests/s": 19694.0,
+      "B/op": 36119.0,
+      "allocs/op": 368.0
+    },
+    {
+      "build": "v0.5.0",
+      "round": 4,
+      "workload": "Minimal",
+      "requests": 24000,
+      "ns/op": 1378.0,
+      "errors": 0.0,
+      "p50-ns": 2000.0,
+      "p95-ns": 17042.0,
+      "p99-ns": 85000.0,
+      "requests/s": 725561.0,
+      "B/op": 7077.0,
+      "allocs/op": 41.0
+    },
+    {
+      "build": "v0.5.0",
+      "round": 4,
+      "workload": "Mixed",
+      "requests": 24000,
+      "ns/op": 50954.0,
+      "errors": 0.0,
+      "p50-ns": 96875.0,
+      "p95-ns": 704166.0,
+      "p99-ns": 899667.0,
+      "requests/s": 19626.0,
+      "B/op": 35756.0,
+      "allocs/op": 365.0
+    },
+    {
+      "build": "v0.6.1",
+      "round": 4,
+      "workload": "Minimal",
+      "requests": 24000,
+      "ns/op": 1379.0,
+      "errors": 0.0,
+      "p50-ns": 2083.0,
+      "p95-ns": 18042.0,
+      "p99-ns": 83958.0,
+      "requests/s": 725322.0,
+      "B/op": 7045.0,
+      "allocs/op": 40.0
+    },
+    {
+      "build": "v0.6.1",
+      "round": 4,
+      "workload": "Mixed",
+      "requests": 24000,
+      "ns/op": 51055.0,
+      "errors": 0.0,
+      "p50-ns": 96333.0,
+      "p95-ns": 701084.0,
+      "p99-ns": 916042.0,
+      "requests/s": 19587.0,
+      "B/op": 35933.0,
+      "allocs/op": 366.0
+    },
+    {
+      "build": "v0.5.0",
+      "round": 5,
+      "workload": "Minimal",
+      "requests": 24000,
+      "ns/op": 1404.0,
+      "errors": 0.0,
+      "p50-ns": 2000.0,
+      "p95-ns": 19542.0,
+      "p99-ns": 83875.0,
+      "requests/s": 712177.0,
+      "B/op": 7077.0,
+      "allocs/op": 41.0
+    },
+    {
+      "build": "v0.5.0",
+      "round": 5,
+      "workload": "Mixed",
+      "requests": 24000,
+      "ns/op": 50948.0,
+      "errors": 0.0,
+      "p50-ns": 96458.0,
+      "p95-ns": 705125.0,
+      "p99-ns": 912208.0,
+      "requests/s": 19628.0,
+      "B/op": 35762.0,
+      "allocs/op": 365.0
+    },
+    {
+      "build": "checkout",
+      "round": 5,
+      "workload": "Minimal",
+      "requests": 24000,
+      "ns/op": 1364.0,
+      "errors": 0.0,
+      "p50-ns": 2042.0,
+      "p95-ns": 18333.0,
+      "p99-ns": 84084.0,
+      "requests/s": 732925.0,
+      "B/op": 7060.0,
+      "allocs/op": 40.0
+    },
+    {
+      "build": "checkout",
+      "round": 5,
+      "workload": "Mixed",
+      "requests": 24000,
+      "ns/op": 50785.0,
+      "errors": 0.0,
+      "p50-ns": 97375.0,
+      "p95-ns": 698583.0,
+      "p99-ns": 903708.0,
+      "requests/s": 19691.0,
+      "B/op": 36165.0,
+      "allocs/op": 368.0
+    },
+    {
+      "build": "v0.6.1",
+      "round": 5,
+      "workload": "Minimal",
+      "requests": 24000,
+      "ns/op": 1390.0,
+      "errors": 0.0,
+      "p50-ns": 2042.0,
+      "p95-ns": 18959.0,
+      "p99-ns": 82167.0,
+      "requests/s": 719290.0,
+      "B/op": 7045.0,
+      "allocs/op": 40.0
+    },
+    {
+      "build": "v0.6.1",
+      "round": 5,
+      "workload": "Mixed",
+      "requests": 24000,
+      "ns/op": 51312.0,
+      "errors": 0.0,
+      "p50-ns": 97291.0,
+      "p95-ns": 709084.0,
+      "p99-ns": 918334.0,
+      "requests/s": 19489.0,
+      "B/op": 36015.0,
+      "allocs/op": 366.0
+    },
+    {
+      "build": "v0.5.0",
+      "round": 6,
+      "workload": "Minimal",
+      "requests": 24000,
+      "ns/op": 1412.0,
+      "errors": 0.0,
+      "p50-ns": 2042.0,
+      "p95-ns": 19292.0,
+      "p99-ns": 86708.0,
+      "requests/s": 708253.0,
+      "B/op": 7077.0,
+      "allocs/op": 41.0
+    },
+    {
+      "build": "v0.5.0",
+      "round": 6,
+      "workload": "Mixed",
+      "requests": 24000,
+      "ns/op": 51584.0,
+      "errors": 0.0,
+      "p50-ns": 99708.0,
+      "p95-ns": 710708.0,
+      "p99-ns": 915000.0,
+      "requests/s": 19386.0,
+      "B/op": 35735.0,
+      "allocs/op": 365.0
+    },
+    {
+      "build": "v0.6.1",
+      "round": 6,
+      "workload": "Minimal",
+      "requests": 24000,
+      "ns/op": 1393.0,
+      "errors": 0.0,
+      "p50-ns": 2083.0,
+      "p95-ns": 18166.0,
+      "p99-ns": 82333.0,
+      "requests/s": 718105.0,
+      "B/op": 7045.0,
+      "allocs/op": 40.0
+    },
+    {
+      "build": "v0.6.1",
+      "round": 6,
+      "workload": "Mixed",
+      "requests": 24000,
+      "ns/op": 51436.0,
+      "errors": 0.0,
+      "p50-ns": 98458.0,
+      "p95-ns": 701959.0,
+      "p99-ns": 924625.0,
+      "requests/s": 19442.0,
+      "B/op": 36051.0,
+      "allocs/op": 366.0
+    },
+    {
+      "build": "checkout",
+      "round": 6,
+      "workload": "Minimal",
+      "requests": 24000,
+      "ns/op": 1427.0,
+      "errors": 0.0,
+      "p50-ns": 2083.0,
+      "p95-ns": 20625.0,
+      "p99-ns": 83959.0,
+      "requests/s": 700857.0,
+      "B/op": 7061.0,
+      "allocs/op": 40.0
+    },
+    {
+      "build": "checkout",
+      "round": 6,
+      "workload": "Mixed",
+      "requests": 24000,
+      "ns/op": 50856.0,
+      "errors": 0.0,
+      "p50-ns": 98834.0,
+      "p95-ns": 697708.0,
+      "p99-ns": 899333.0,
+      "requests/s": 19663.0,
+      "B/op": 36149.0,
+      "allocs/op": 368.0
+    },
+    {
+      "build": "v0.6.1",
+      "round": 7,
+      "workload": "Minimal",
+      "requests": 24000,
+      "ns/op": 1412.0,
+      "errors": 0.0,
+      "p50-ns": 2084.0,
+      "p95-ns": 23167.0,
+      "p99-ns": 81583.0,
+      "requests/s": 708284.0,
+      "B/op": 7045.0,
+      "allocs/op": 40.0
+    },
+    {
+      "build": "v0.6.1",
+      "round": 7,
+      "workload": "Mixed",
+      "requests": 24000,
+      "ns/op": 51033.0,
+      "errors": 0.0,
+      "p50-ns": 96125.0,
+      "p95-ns": 703375.0,
+      "p99-ns": 909042.0,
+      "requests/s": 19595.0,
+      "B/op": 35989.0,
+      "allocs/op": 366.0
+    },
+    {
+      "build": "v0.5.0",
+      "round": 7,
+      "workload": "Minimal",
+      "requests": 24000,
+      "ns/op": 1405.0,
+      "errors": 0.0,
+      "p50-ns": 2000.0,
+      "p95-ns": 19209.0,
+      "p99-ns": 85792.0,
+      "requests/s": 711572.0,
+      "B/op": 7077.0,
+      "allocs/op": 41.0
+    },
+    {
+      "build": "v0.5.0",
+      "round": 7,
+      "workload": "Mixed",
+      "requests": 24000,
+      "ns/op": 51021.0,
+      "errors": 0.0,
+      "p50-ns": 96875.0,
+      "p95-ns": 705291.0,
+      "p99-ns": 905875.0,
+      "requests/s": 19600.0,
+      "B/op": 35795.0,
+      "allocs/op": 365.0
+    },
+    {
+      "build": "checkout",
+      "round": 7,
+      "workload": "Minimal",
+      "requests": 24000,
+      "ns/op": 1412.0,
+      "errors": 0.0,
+      "p50-ns": 2084.0,
+      "p95-ns": 19333.0,
+      "p99-ns": 85416.0,
+      "requests/s": 708038.0,
+      "B/op": 7061.0,
+      "allocs/op": 40.0
+    },
+    {
+      "build": "checkout",
+      "round": 7,
+      "workload": "Mixed",
+      "requests": 24000,
+      "ns/op": 50901.0,
+      "errors": 0.0,
+      "p50-ns": 96250.0,
+      "p95-ns": 707541.0,
+      "p99-ns": 908167.0,
+      "requests/s": 19646.0,
+      "B/op": 36146.0,
+      "allocs/op": 368.0
+    },
+    {
+      "build": "v0.6.1",
+      "round": 8,
+      "workload": "Minimal",
+      "requests": 24000,
+      "ns/op": 1334.0,
+      "errors": 0.0,
+      "p50-ns": 2042.0,
+      "p95-ns": 17375.0,
+      "p99-ns": 77625.0,
+      "requests/s": 749545.0,
+      "B/op": 7044.0,
+      "allocs/op": 40.0
+    },
+    {
+      "build": "v0.6.1",
+      "round": 8,
+      "workload": "Mixed",
+      "requests": 24000,
+      "ns/op": 51036.0,
+      "errors": 0.0,
+      "p50-ns": 96500.0,
+      "p95-ns": 704208.0,
+      "p99-ns": 905250.0,
+      "requests/s": 19594.0,
+      "B/op": 35963.0,
+      "allocs/op": 366.0
+    },
+    {
+      "build": "checkout",
+      "round": 8,
+      "workload": "Minimal",
+      "requests": 24000,
+      "ns/op": 1388.0,
+      "errors": 0.0,
+      "p50-ns": 2125.0,
+      "p95-ns": 20375.0,
+      "p99-ns": 81750.0,
+      "requests/s": 720531.0,
+      "B/op": 7061.0,
+      "allocs/op": 40.0
+    },
+    {
+      "build": "checkout",
+      "round": 8,
+      "workload": "Mixed",
+      "requests": 24000,
+      "ns/op": 50830.0,
+      "errors": 0.0,
+      "p50-ns": 97625.0,
+      "p95-ns": 703333.0,
+      "p99-ns": 912542.0,
+      "requests/s": 19673.0,
+      "B/op": 36175.0,
+      "allocs/op": 368.0
+    },
+    {
+      "build": "v0.5.0",
+      "round": 8,
+      "workload": "Minimal",
+      "requests": 24000,
+      "ns/op": 1368.0,
+      "errors": 0.0,
+      "p50-ns": 2000.0,
+      "p95-ns": 17917.0,
+      "p99-ns": 82125.0,
+      "requests/s": 730736.0,
+      "B/op": 7077.0,
+      "allocs/op": 41.0
+    },
+    {
+      "build": "v0.5.0",
+      "round": 8,
+      "workload": "Mixed",
+      "requests": 24000,
+      "ns/op": 50858.0,
+      "errors": 0.0,
+      "p50-ns": 96500.0,
+      "p95-ns": 704583.0,
+      "p99-ns": 913208.0,
+      "requests/s": 19663.0,
+      "B/op": 35697.0,
+      "allocs/op": 365.0
+    },
+    {
+      "build": "checkout",
+      "round": 9,
+      "workload": "Minimal",
+      "requests": 24000,
+      "ns/op": 1414.0,
+      "errors": 0.0,
+      "p50-ns": 2084.0,
+      "p95-ns": 21500.0,
+      "p99-ns": 82959.0,
+      "requests/s": 707055.0,
+      "B/op": 7061.0,
+      "allocs/op": 40.0
+    },
+    {
+      "build": "checkout",
+      "round": 9,
+      "workload": "Mixed",
+      "requests": 24000,
+      "ns/op": 51099.0,
+      "errors": 0.0,
+      "p50-ns": 97375.0,
+      "p95-ns": 699584.0,
+      "p99-ns": 901000.0,
+      "requests/s": 19570.0,
+      "B/op": 36131.0,
+      "allocs/op": 368.0
+    },
+    {
+      "build": "v0.6.1",
+      "round": 9,
+      "workload": "Minimal",
+      "requests": 24000,
+      "ns/op": 1395.0,
+      "errors": 0.0,
+      "p50-ns": 2084.0,
+      "p95-ns": 19792.0,
+      "p99-ns": 81583.0,
+      "requests/s": 716603.0,
+      "B/op": 7045.0,
+      "allocs/op": 40.0
+    },
+    {
+      "build": "v0.6.1",
+      "round": 9,
+      "workload": "Mixed",
+      "requests": 24000,
+      "ns/op": 51046.0,
+      "errors": 0.0,
+      "p50-ns": 97417.0,
+      "p95-ns": 703416.0,
+      "p99-ns": 915125.0,
+      "requests/s": 19590.0,
+      "B/op": 36035.0,
+      "allocs/op": 366.0
+    },
+    {
+      "build": "v0.5.0",
+      "round": 9,
+      "workload": "Minimal",
+      "requests": 24000,
+      "ns/op": 1360.0,
+      "errors": 0.0,
+      "p50-ns": 2000.0,
+      "p95-ns": 17167.0,
+      "p99-ns": 85125.0,
+      "requests/s": 735089.0,
+      "B/op": 7077.0,
+      "allocs/op": 41.0
+    },
+    {
+      "build": "v0.5.0",
+      "round": 9,
+      "workload": "Mixed",
+      "requests": 24000,
+      "ns/op": 50804.0,
+      "errors": 0.0,
+      "p50-ns": 97000.0,
+      "p95-ns": 697000.0,
+      "p99-ns": 900625.0,
+      "requests/s": 19684.0,
+      "B/op": 35724.0,
+      "allocs/op": 365.0
+    }
+  ],
+  "starterChecks": {
+    "healthPassed": [
+      "chi",
+      "echo",
+      "fiber",
+      "forest",
+      "gin"
+    ],
+    "expectedFailuresPerStarter": [
+      "library",
+      "orders"
+    ]
+  },
+  "guideExposure": {
+    "40": {
+      "completeCardsInShellOutput": [
+        "chi",
+        "echo",
+        "fiber",
+        "forest",
+        "gin"
+      ]
+    },
+    "41": {
+      "completeCardsInShellOutput": [
+        "chi",
+        "echo",
+        "fiber",
+        "forest",
+        "gin"
+      ]
+    },
+    "42": {
+      "completeCardsInShellOutput": [
+        "chi",
+        "echo",
+        "fiber",
+        "forest",
+        "gin"
+      ]
+    },
+    "43": {
+      "completeCardsInShellOutput": []
+    },
+    "44": {
+      "completeCardsInShellOutput": []
+    },
+    "45": {
+      "completeCardsInShellOutput": []
+    },
+    "46": {
+      "completeCardsInShellOutput": [
+        "chi",
+        "echo",
+        "fiber",
+        "forest",
+        "gin"
+      ]
+    },
+    "47": {
+      "completeCardsInShellOutput": [
+        "chi",
+        "echo",
+        "fiber",
+        "forest",
+        "gin"
+      ]
+    },
+    "48": {
+      "completeCardsInShellOutput": [
+        "chi",
+        "echo",
+        "fiber",
+        "forest",
+        "gin"
+      ]
+    },
+    "49": {
+      "completeCardsInShellOutput": [
+        "chi",
+        "echo",
+        "fiber",
+        "forest",
+        "gin"
+      ]
+    },
+    "50": {
+      "completeCardsInShellOutput": [
+        "chi",
+        "echo",
+        "fiber",
+        "forest",
+        "gin"
+      ]
+    },
+    "51": {
+      "completeCardsInShellOutput": [
+        "chi",
+        "echo",
+        "fiber",
+        "forest",
+        "gin"
+      ]
+    },
+    "52": {
+      "completeCardsInShellOutput": [
+        "chi",
+        "echo",
+        "fiber",
+        "forest",
+        "gin"
+      ]
+    },
+    "53": {
+      "completeCardsInShellOutput": [
+        "chi",
+        "echo",
+        "fiber",
+        "forest",
+        "gin"
+      ]
+    },
+    "54": {
+      "completeCardsInShellOutput": []
+    }
+  },
+  "httpRepeat": [
+    {
+      "build": "v0.6.1",
+      "round": 1,
+      "workload": "Minimal",
+      "requests": 24000,
+      "ns/op": 1436.0,
+      "errors": 0.0,
+      "p50-ns": 2167.0,
+      "p95-ns": 19167.0,
+      "p99-ns": 84916.0,
+      "requests/s": 696395.0,
+      "B/op": 7045.0,
+      "allocs/op": 40.0
+    },
+    {
+      "build": "v0.6.1",
+      "round": 1,
+      "workload": "Mixed",
+      "requests": 24000,
+      "ns/op": 51579.0,
+      "errors": 0.0,
+      "p50-ns": 96250.0,
+      "p95-ns": 719625.0,
+      "p99-ns": 935625.0,
+      "requests/s": 19388.0,
+      "B/op": 36003.0,
+      "allocs/op": 366.0
+    },
+    {
+      "build": "v0.5.0",
+      "round": 1,
+      "workload": "Minimal",
+      "requests": 24000,
+      "ns/op": 1375.0,
+      "errors": 0.0,
+      "p50-ns": 2000.0,
+      "p95-ns": 16792.0,
+      "p99-ns": 84042.0,
+      "requests/s": 727332.0,
+      "B/op": 7077.0,
+      "allocs/op": 41.0
+    },
+    {
+      "build": "v0.5.0",
+      "round": 1,
+      "workload": "Mixed",
+      "requests": 24000,
+      "ns/op": 50652.0,
+      "errors": 0.0,
+      "p50-ns": 96208.0,
+      "p95-ns": 695459.0,
+      "p99-ns": 893750.0,
+      "requests/s": 19743.0,
+      "B/op": 35738.0,
+      "allocs/op": 365.0
+    },
+    {
+      "build": "checkout",
+      "round": 1,
+      "workload": "Minimal",
+      "requests": 24000,
+      "ns/op": 1418.0,
+      "errors": 0.0,
+      "p50-ns": 2083.0,
+      "p95-ns": 19875.0,
+      "p99-ns": 83375.0,
+      "requests/s": 705071.0,
+      "B/op": 7060.0,
+      "allocs/op": 40.0
+    },
+    {
+      "build": "checkout",
+      "round": 1,
+      "workload": "Mixed",
+      "requests": 24000,
+      "ns/op": 50905.0,
+      "errors": 0.0,
+      "p50-ns": 97750.0,
+      "p95-ns": 695666.0,
+      "p99-ns": 895959.0,
+      "requests/s": 19645.0,
+      "B/op": 36165.0,
+      "allocs/op": 368.0
+    },
+    {
+      "build": "v0.6.1",
+      "round": 2,
+      "workload": "Minimal",
+      "requests": 24000,
+      "ns/op": 1410.0,
+      "errors": 0.0,
+      "p50-ns": 2083.0,
+      "p95-ns": 20583.0,
+      "p99-ns": 84333.0,
+      "requests/s": 709069.0,
+      "B/op": 7044.0,
+      "allocs/op": 40.0
+    },
+    {
+      "build": "v0.6.1",
+      "round": 2,
+      "workload": "Mixed",
+      "requests": 24000,
+      "ns/op": 51168.0,
+      "errors": 0.0,
+      "p50-ns": 97875.0,
+      "p95-ns": 709708.0,
+      "p99-ns": 926792.0,
+      "requests/s": 19543.0,
+      "B/op": 35935.0,
+      "allocs/op": 366.0
+    },
+    {
+      "build": "checkout",
+      "round": 2,
+      "workload": "Minimal",
+      "requests": 24000,
+      "ns/op": 1409.0,
+      "errors": 0.0,
+      "p50-ns": 2125.0,
+      "p95-ns": 18458.0,
+      "p99-ns": 84875.0,
+      "requests/s": 709607.0,
+      "B/op": 7061.0,
+      "allocs/op": 40.0
+    },
+    {
+      "build": "checkout",
+      "round": 2,
+      "workload": "Mixed",
+      "requests": 24000,
+      "ns/op": 50952.0,
+      "errors": 0.0,
+      "p50-ns": 97959.0,
+      "p95-ns": 693666.0,
+      "p99-ns": 896167.0,
+      "requests/s": 19626.0,
+      "B/op": 36163.0,
+      "allocs/op": 368.0
+    },
+    {
+      "build": "v0.5.0",
+      "round": 2,
+      "workload": "Minimal",
+      "requests": 24000,
+      "ns/op": 1384.0,
+      "errors": 0.0,
+      "p50-ns": 2042.0,
+      "p95-ns": 19292.0,
+      "p99-ns": 83916.0,
+      "requests/s": 722368.0,
+      "B/op": 7077.0,
+      "allocs/op": 41.0
+    },
+    {
+      "build": "v0.5.0",
+      "round": 2,
+      "workload": "Mixed",
+      "requests": 24000,
+      "ns/op": 50973.0,
+      "errors": 0.0,
+      "p50-ns": 97292.0,
+      "p95-ns": 697625.0,
+      "p99-ns": 902792.0,
+      "requests/s": 19618.0,
+      "B/op": 35827.0,
+      "allocs/op": 365.0
+    },
+    {
+      "build": "checkout",
+      "round": 3,
+      "workload": "Minimal",
+      "requests": 24000,
+      "ns/op": 1437.0,
+      "errors": 0.0,
+      "p50-ns": 2125.0,
+      "p95-ns": 20333.0,
+      "p99-ns": 87541.0,
+      "requests/s": 696046.0,
+      "B/op": 7061.0,
+      "allocs/op": 40.0
+    },
+    {
+      "build": "checkout",
+      "round": 3,
+      "workload": "Mixed",
+      "requests": 24000,
+      "ns/op": 50702.0,
+      "errors": 0.0,
+      "p50-ns": 97333.0,
+      "p95-ns": 693500.0,
+      "p99-ns": 897583.0,
+      "requests/s": 19723.0,
+      "B/op": 36204.0,
+      "allocs/op": 368.0
+    },
+    {
+      "build": "v0.6.1",
+      "round": 3,
+      "workload": "Minimal",
+      "requests": 24000,
+      "ns/op": 1401.0,
+      "errors": 0.0,
+      "p50-ns": 2083.0,
+      "p95-ns": 19125.0,
+      "p99-ns": 83125.0,
+      "requests/s": 713690.0,
+      "B/op": 7045.0,
+      "allocs/op": 40.0
+    },
+    {
+      "build": "v0.6.1",
+      "round": 3,
+      "workload": "Mixed",
+      "requests": 24000,
+      "ns/op": 50885.0,
+      "errors": 0.0,
+      "p50-ns": 96125.0,
+      "p95-ns": 698542.0,
+      "p99-ns": 902125.0,
+      "requests/s": 19652.0,
+      "B/op": 35989.0,
+      "allocs/op": 366.0
+    },
+    {
+      "build": "v0.5.0",
+      "round": 3,
+      "workload": "Minimal",
+      "requests": 24000,
+      "ns/op": 1378.0,
+      "errors": 0.0,
+      "p50-ns": 2000.0,
+      "p95-ns": 18125.0,
+      "p99-ns": 82459.0,
+      "requests/s": 725791.0,
+      "B/op": 7077.0,
+      "allocs/op": 41.0
+    },
+    {
+      "build": "v0.5.0",
+      "round": 3,
+      "workload": "Mixed",
+      "requests": 24000,
+      "ns/op": 50817.0,
+      "errors": 0.0,
+      "p50-ns": 96875.0,
+      "p95-ns": 695875.0,
+      "p99-ns": 915875.0,
+      "requests/s": 19678.0,
+      "B/op": 35756.0,
+      "allocs/op": 365.0
+    },
+    {
+      "build": "checkout",
+      "round": 4,
+      "workload": "Minimal",
+      "requests": 24000,
+      "ns/op": 1411.0,
+      "errors": 0.0,
+      "p50-ns": 2084.0,
+      "p95-ns": 18958.0,
+      "p99-ns": 86917.0,
+      "requests/s": 708708.0,
+      "B/op": 7061.0,
+      "allocs/op": 40.0
+    },
+    {
+      "build": "checkout",
+      "round": 4,
+      "workload": "Mixed",
+      "requests": 24000,
+      "ns/op": 51348.0,
+      "errors": 0.0,
+      "p50-ns": 97333.0,
+      "p95-ns": 709667.0,
+      "p99-ns": 916833.0,
+      "requests/s": 19475.0,
+      "B/op": 36195.0,
+      "allocs/op": 368.0
+    },
+    {
+      "build": "v0.5.0",
+      "round": 4,
+      "workload": "Minimal",
+      "requests": 24000,
+      "ns/op": 1391.0,
+      "errors": 0.0,
+      "p50-ns": 2000.0,
+      "p95-ns": 19042.0,
+      "p99-ns": 83125.0,
+      "requests/s": 719036.0,
+      "B/op": 7077.0,
+      "allocs/op": 41.0
+    },
+    {
+      "build": "v0.5.0",
+      "round": 4,
+      "workload": "Mixed",
+      "requests": 24000,
+      "ns/op": 50889.0,
+      "errors": 0.0,
+      "p50-ns": 97625.0,
+      "p95-ns": 698417.0,
+      "p99-ns": 903042.0,
+      "requests/s": 19651.0,
+      "B/op": 35793.0,
+      "allocs/op": 365.0
+    },
+    {
+      "build": "v0.6.1",
+      "round": 4,
+      "workload": "Minimal",
+      "requests": 24000,
+      "ns/op": 1392.0,
+      "errors": 0.0,
+      "p50-ns": 2083.0,
+      "p95-ns": 18375.0,
+      "p99-ns": 83125.0,
+      "requests/s": 718579.0,
+      "B/op": 7045.0,
+      "allocs/op": 40.0
+    },
+    {
+      "build": "v0.6.1",
+      "round": 4,
+      "workload": "Mixed",
+      "requests": 24000,
+      "ns/op": 51026.0,
+      "errors": 0.0,
+      "p50-ns": 96708.0,
+      "p95-ns": 701958.0,
+      "p99-ns": 911792.0,
+      "requests/s": 19598.0,
+      "B/op": 36042.0,
+      "allocs/op": 366.0
+    },
+    {
+      "build": "v0.5.0",
+      "round": 5,
+      "workload": "Minimal",
+      "requests": 24000,
+      "ns/op": 1384.0,
+      "errors": 0.0,
+      "p50-ns": 2042.0,
+      "p95-ns": 19625.0,
+      "p99-ns": 83750.0,
+      "requests/s": 722417.0,
+      "B/op": 7077.0,
+      "allocs/op": 41.0
+    },
+    {
+      "build": "v0.5.0",
+      "round": 5,
+      "workload": "Mixed",
+      "requests": 24000,
+      "ns/op": 51879.0,
+      "errors": 0.0,
+      "p50-ns": 98375.0,
+      "p95-ns": 712667.0,
+      "p99-ns": 936375.0,
+      "requests/s": 19276.0,
+      "B/op": 35857.0,
+      "allocs/op": 365.0
+    },
+    {
+      "build": "checkout",
+      "round": 5,
+      "workload": "Minimal",
+      "requests": 24000,
+      "ns/op": 1421.0,
+      "errors": 0.0,
+      "p50-ns": 2125.0,
+      "p95-ns": 19459.0,
+      "p99-ns": 83375.0,
+      "requests/s": 703936.0,
+      "B/op": 7061.0,
+      "allocs/op": 40.0
+    },
+    {
+      "build": "checkout",
+      "round": 5,
+      "workload": "Mixed",
+      "requests": 24000,
+      "ns/op": 50969.0,
+      "errors": 0.0,
+      "p50-ns": 97958.0,
+      "p95-ns": 698583.0,
+      "p99-ns": 916667.0,
+      "requests/s": 19620.0,
+      "B/op": 36195.0,
+      "allocs/op": 368.0
+    },
+    {
+      "build": "v0.6.1",
+      "round": 5,
+      "workload": "Minimal",
+      "requests": 24000,
+      "ns/op": 1383.0,
+      "errors": 0.0,
+      "p50-ns": 2083.0,
+      "p95-ns": 17250.0,
+      "p99-ns": 83625.0,
+      "requests/s": 723179.0,
+      "B/op": 7044.0,
+      "allocs/op": 40.0
+    },
+    {
+      "build": "v0.6.1",
+      "round": 5,
+      "workload": "Mixed",
+      "requests": 24000,
+      "ns/op": 51098.0,
+      "errors": 0.0,
+      "p50-ns": 99125.0,
+      "p95-ns": 699333.0,
+      "p99-ns": 918250.0,
+      "requests/s": 19570.0,
+      "B/op": 35975.0,
+      "allocs/op": 366.0
+    },
+    {
+      "build": "v0.5.0",
+      "round": 6,
+      "workload": "Minimal",
+      "requests": 24000,
+      "ns/op": 1366.0,
+      "errors": 0.0,
+      "p50-ns": 2000.0,
+      "p95-ns": 19042.0,
+      "p99-ns": 81833.0,
+      "requests/s": 731818.0,
+      "B/op": 7077.0,
+      "allocs/op": 41.0
+    },
+    {
+      "build": "v0.5.0",
+      "round": 6,
+      "workload": "Mixed",
+      "requests": 24000,
+      "ns/op": 50788.0,
+      "errors": 0.0,
+      "p50-ns": 97167.0,
+      "p95-ns": 697375.0,
+      "p99-ns": 901959.0,
+      "requests/s": 19690.0,
+      "B/op": 35810.0,
+      "allocs/op": 365.0
+    },
+    {
+      "build": "v0.6.1",
+      "round": 6,
+      "workload": "Minimal",
+      "requests": 24000,
+      "ns/op": 1393.0,
+      "errors": 0.0,
+      "p50-ns": 2125.0,
+      "p95-ns": 19458.0,
+      "p99-ns": 83125.0,
+      "requests/s": 717974.0,
+      "B/op": 7045.0,
+      "allocs/op": 40.0
+    },
+    {
+      "build": "v0.6.1",
+      "round": 6,
+      "workload": "Mixed",
+      "requests": 24000,
+      "ns/op": 51168.0,
+      "errors": 0.0,
+      "p50-ns": 96084.0,
+      "p95-ns": 706584.0,
+      "p99-ns": 925000.0,
+      "requests/s": 19544.0,
+      "B/op": 35990.0,
+      "allocs/op": 366.0
+    },
+    {
+      "build": "checkout",
+      "round": 6,
+      "workload": "Minimal",
+      "requests": 24000,
+      "ns/op": 1398.0,
+      "errors": 0.0,
+      "p50-ns": 2084.0,
+      "p95-ns": 19833.0,
+      "p99-ns": 82958.0,
+      "requests/s": 715254.0,
+      "B/op": 7060.0,
+      "allocs/op": 40.0
+    },
+    {
+      "build": "checkout",
+      "round": 6,
+      "workload": "Mixed",
+      "requests": 24000,
+      "ns/op": 51116.0,
+      "errors": 0.0,
+      "p50-ns": 97375.0,
+      "p95-ns": 702834.0,
+      "p99-ns": 915708.0,
+      "requests/s": 19563.0,
+      "B/op": 36189.0,
+      "allocs/op": 368.0
+    },
+    {
+      "build": "v0.6.1",
+      "round": 7,
+      "workload": "Minimal",
+      "requests": 24000,
+      "ns/op": 1383.0,
+      "errors": 0.0,
+      "p50-ns": 2042.0,
+      "p95-ns": 18250.0,
+      "p99-ns": 83333.0,
+      "requests/s": 723073.0,
+      "B/op": 7045.0,
+      "allocs/op": 40.0
+    },
+    {
+      "build": "v0.6.1",
+      "round": 7,
+      "workload": "Mixed",
+      "requests": 24000,
+      "ns/op": 51046.0,
+      "errors": 0.0,
+      "p50-ns": 96542.0,
+      "p95-ns": 705875.0,
+      "p99-ns": 913792.0,
+      "requests/s": 19590.0,
+      "B/op": 35970.0,
+      "allocs/op": 366.0
+    },
+    {
+      "build": "v0.5.0",
+      "round": 7,
+      "workload": "Minimal",
+      "requests": 24000,
+      "ns/op": 1379.0,
+      "errors": 0.0,
+      "p50-ns": 2041.0,
+      "p95-ns": 16583.0,
+      "p99-ns": 82958.0,
+      "requests/s": 725308.0,
+      "B/op": 7077.0,
+      "allocs/op": 41.0
+    },
+    {
+      "build": "v0.5.0",
+      "round": 7,
+      "workload": "Mixed",
+      "requests": 24000,
+      "ns/op": 50816.0,
+      "errors": 0.0,
+      "p50-ns": 96375.0,
+      "p95-ns": 695625.0,
+      "p99-ns": 902833.0,
+      "requests/s": 19679.0,
+      "B/op": 35808.0,
+      "allocs/op": 365.0
+    },
+    {
+      "build": "checkout",
+      "round": 7,
+      "workload": "Minimal",
+      "requests": 24000,
+      "ns/op": 1406.0,
+      "errors": 0.0,
+      "p50-ns": 2083.0,
+      "p95-ns": 21875.0,
+      "p99-ns": 83416.0,
+      "requests/s": 711074.0,
+      "B/op": 7061.0,
+      "allocs/op": 40.0
+    },
+    {
+      "build": "checkout",
+      "round": 7,
+      "workload": "Mixed",
+      "requests": 24000,
+      "ns/op": 50777.0,
+      "errors": 0.0,
+      "p50-ns": 97458.0,
+      "p95-ns": 694167.0,
+      "p99-ns": 895750.0,
+      "requests/s": 19694.0,
+      "B/op": 36146.0,
+      "allocs/op": 368.0
+    },
+    {
+      "build": "v0.6.1",
+      "round": 8,
+      "workload": "Minimal",
+      "requests": 24000,
+      "ns/op": 1361.0,
+      "errors": 0.0,
+      "p50-ns": 2083.0,
+      "p95-ns": 17917.0,
+      "p99-ns": 83334.0,
+      "requests/s": 734837.0,
+      "B/op": 7045.0,
+      "allocs/op": 40.0
+    },
+    {
+      "build": "v0.6.1",
+      "round": 8,
+      "workload": "Mixed",
+      "requests": 24000,
+      "ns/op": 51157.0,
+      "errors": 0.0,
+      "p50-ns": 97500.0,
+      "p95-ns": 707875.0,
+      "p99-ns": 902125.0,
+      "requests/s": 19548.0,
+      "B/op": 36064.0,
+      "allocs/op": 366.0
+    },
+    {
+      "build": "checkout",
+      "round": 8,
+      "workload": "Minimal",
+      "requests": 24000,
+      "ns/op": 1420.0,
+      "errors": 0.0,
+      "p50-ns": 2125.0,
+      "p95-ns": 21083.0,
+      "p99-ns": 84750.0,
+      "requests/s": 704155.0,
+      "B/op": 7060.0,
+      "allocs/op": 40.0
+    },
+    {
+      "build": "checkout",
+      "round": 8,
+      "workload": "Mixed",
+      "requests": 24000,
+      "ns/op": 50997.0,
+      "errors": 0.0,
+      "p50-ns": 96042.0,
+      "p95-ns": 703041.0,
+      "p99-ns": 911584.0,
+      "requests/s": 19609.0,
+      "B/op": 36149.0,
+      "allocs/op": 368.0
+    },
+    {
+      "build": "v0.5.0",
+      "round": 8,
+      "workload": "Minimal",
+      "requests": 24000,
+      "ns/op": 1365.0,
+      "errors": 0.0,
+      "p50-ns": 2041.0,
+      "p95-ns": 18042.0,
+      "p99-ns": 82416.0,
+      "requests/s": 732730.0,
+      "B/op": 7077.0,
+      "allocs/op": 41.0
+    },
+    {
+      "build": "v0.5.0",
+      "round": 8,
+      "workload": "Mixed",
+      "requests": 24000,
+      "ns/op": 50841.0,
+      "errors": 0.0,
+      "p50-ns": 97042.0,
+      "p95-ns": 699125.0,
+      "p99-ns": 922500.0,
+      "requests/s": 19669.0,
+      "B/op": 35744.0,
+      "allocs/op": 365.0
+    },
+    {
+      "build": "checkout",
+      "round": 9,
+      "workload": "Minimal",
+      "requests": 24000,
+      "ns/op": 1419.0,
+      "errors": 0.0,
+      "p50-ns": 2084.0,
+      "p95-ns": 19208.0,
+      "p99-ns": 81000.0,
+      "requests/s": 704923.0,
+      "B/op": 7061.0,
+      "allocs/op": 40.0
+    },
+    {
+      "build": "checkout",
+      "round": 9,
+      "workload": "Mixed",
+      "requests": 24000,
+      "ns/op": 50887.0,
+      "errors": 0.0,
+      "p50-ns": 97125.0,
+      "p95-ns": 701042.0,
+      "p99-ns": 904917.0,
+      "requests/s": 19651.0,
+      "B/op": 36177.0,
+      "allocs/op": 368.0
+    },
+    {
+      "build": "v0.6.1",
+      "round": 9,
+      "workload": "Minimal",
+      "requests": 24000,
+      "ns/op": 1389.0,
+      "errors": 0.0,
+      "p50-ns": 2042.0,
+      "p95-ns": 17292.0,
+      "p99-ns": 85000.0,
+      "requests/s": 719858.0,
+      "B/op": 7044.0,
+      "allocs/op": 40.0
+    },
+    {
+      "build": "v0.6.1",
+      "round": 9,
+      "workload": "Mixed",
+      "requests": 24000,
+      "ns/op": 51042.0,
+      "errors": 0.0,
+      "p50-ns": 96791.0,
+      "p95-ns": 699083.0,
+      "p99-ns": 908917.0,
+      "requests/s": 19592.0,
+      "B/op": 35952.0,
+      "allocs/op": 366.0
+    },
+    {
+      "build": "v0.5.0",
+      "round": 9,
+      "workload": "Minimal",
+      "requests": 24000,
+      "ns/op": 1383.0,
+      "errors": 0.0,
+      "p50-ns": 2041.0,
+      "p95-ns": 17208.0,
+      "p99-ns": 84083.0,
+      "requests/s": 723288.0,
+      "B/op": 7077.0,
+      "allocs/op": 41.0
+    },
+    {
+      "build": "v0.5.0",
+      "round": 9,
+      "workload": "Mixed",
+      "requests": 24000,
+      "ns/op": 50593.0,
+      "errors": 0.0,
+      "p50-ns": 95833.0,
+      "p95-ns": 698625.0,
+      "p99-ns": 903542.0,
+      "requests/s": 19766.0,
+      "B/op": 35728.0,
+      "allocs/op": 365.0
+    }
+  ]
+}

@@ -4,6 +4,7 @@ package workflow
 import (
 	"context"
 	"fmt"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -441,7 +442,7 @@ func (c *CronExpression) Next(from time.Time) time.Time {
 
 	for i := 0; i < maxSearchDays; i++ {
 		day := time.Date(y, m, d+i, 0, 0, 0, 0, loc)
-		if !contains(c.month, int(day.Month())) || !c.dayMatches(day) {
+		if !slices.Contains(c.month, int(day.Month())) || !c.dayMatches(day) {
 			continue
 		}
 		for _, h := range c.hour {
@@ -462,21 +463,12 @@ func (c *CronExpression) Next(from time.Time) time.Time {
 }
 
 func (c *CronExpression) dayMatches(t time.Time) bool {
-	domMatch := contains(c.dayOfMonth, t.Day())
-	dowMatch := contains(c.dayOfWeek, int(t.Weekday()))
+	domMatch := slices.Contains(c.dayOfMonth, t.Day())
+	dowMatch := slices.Contains(c.dayOfWeek, int(t.Weekday()))
 	if c.domRestricted() && c.dowRestricted() {
 		return domMatch || dowMatch
 	}
 	return domMatch && dowMatch
-}
-
-func contains(values []int, v int) bool {
-	for _, val := range values {
-		if val == v {
-			return true
-		}
-	}
-	return false
 }
 
 // ============ Schedule Helpers ============

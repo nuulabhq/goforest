@@ -3,6 +3,7 @@ import { guideStop } from '~/lib/scenes'
 import { ChevronRight } from 'lucide-vue-next'
 
 export interface SidebarDocMeta {
+  checkoutOnly?: boolean
   file: string
   slug: string
   title: string
@@ -96,7 +97,9 @@ watch(filter, value => {
                 class="flex min-w-0 flex-1 items-center gap-2 px-2 py-2 text-xs font-semibold hover:text-[var(--accent-bright)]"
                 :class="current === item.slug || current.startsWith(item.slug + '/') ? 'text-[var(--accent-bright)]' : 'text-[var(--text)]'">
                 <LandmarkBadge :landmark="item.landmarkId" :stop="guideStop(item)" :size="22" />
-                <span class="min-w-0">{{ item.shortTitle }}</span>
+                <span class="min-w-0">{{ item.shortTitle }}
+                  <span v-if="item.checkoutOnly" class="block text-[10px] text-[var(--text-muted)]">Source checkout required</span>
+                </span>
               </NuxtLink>
               <button v-if="item.groups.length && !filter.trim()" type="button" class="flex h-10 min-w-10 shrink-0 cursor-pointer items-center justify-center rounded-lg text-[var(--text-muted)] hover:text-[var(--accent-bright)]"
                 :aria-label="item.shortTitle + ' chapters'" :aria-expanded="!!expanded[item.slug]" :aria-controls="id + item.slug"
@@ -114,6 +117,7 @@ watch(filter, value => {
                     class="block rounded-lg px-2 py-2 text-xs leading-5 hover:text-[var(--accent-bright)] lg:py-1.5"
                     :class="current === page.slug ? 'bg-[var(--accent-soft)] font-bold text-[var(--accent-bright)]' : 'text-[var(--text-muted)]'">
                     {{ page.shortTitle }}
+                    <span v-if="page.checkoutOnly && !item.checkoutOnly" class="block text-[10px]">Source checkout required</span>
                   </NuxtLink>
                 </div>
               </div>

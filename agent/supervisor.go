@@ -4,6 +4,7 @@ package agent
 import (
 	"context"
 	"fmt"
+	"strings"
 	"sync"
 
 	"github.com/nuulabhq/goforest/core"
@@ -104,9 +105,10 @@ func (r *KeywordRouter) AddKeywords(agent string, words ...string) *KeywordRoute
 func (r *KeywordRouter) Route(ctx context.Context, task string, available []string) (string, error) {
 	scores := make(map[string]int)
 
+	lowerTask := strings.ToLower(task)
 	for agent, words := range r.keywords {
 		for _, word := range words {
-			if contains(task, word) {
+			if strings.Contains(lowerTask, strings.ToLower(word)) {
 				scores[agent]++
 			}
 		}
@@ -127,38 +129,6 @@ func (r *KeywordRouter) Route(ctx context.Context, task string, available []stri
 	}
 
 	return best, nil
-}
-
-func contains(s, substr string) bool {
-	return len(s) >= len(substr) && (s == substr || len(s) > 0 && containsIgnoreCase(s, substr))
-}
-
-func containsIgnoreCase(s, substr string) bool {
-	for i := 0; i <= len(s)-len(substr); i++ {
-		if equalIgnoreCase(s[i:i+len(substr)], substr) {
-			return true
-		}
-	}
-	return false
-}
-
-func equalIgnoreCase(a, b string) bool {
-	if len(a) != len(b) {
-		return false
-	}
-	for i := 0; i < len(a); i++ {
-		ca, cb := a[i], b[i]
-		if ca >= 'A' && ca <= 'Z' {
-			ca += 32
-		}
-		if cb >= 'A' && cb <= 'Z' {
-			cb += 32
-		}
-		if ca != cb {
-			return false
-		}
-	}
-	return true
 }
 
 // NewSupervisor creates a new supervisor.

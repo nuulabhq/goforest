@@ -13,6 +13,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"slices"
 	"sort"
 	"strings"
 	"sync"
@@ -312,12 +313,12 @@ func scoreTool(t ToolInfo, terms []string, raw string) float64 {
 	var score float64
 	for _, term := range terms {
 		switch {
-		case contains(nameTokens, term):
+		case slices.Contains(nameTokens, term):
 			score += 3
 		case strings.Contains(name, term):
 			score += 2
 		}
-		if contains(descTokens, term) {
+		if slices.Contains(descTokens, term) {
 			score += 1
 		} else if len(term) > 3 && strings.Contains(strings.ToLower(t.Description), term) {
 			score += 0.5
@@ -340,15 +341,6 @@ func tokenize(s string) []string {
 }
 
 var stopwords = map[string]bool{"the": true, "and": true, "for": true, "with": true, "to": true, "of": true, "an": true, "in": true, "on": true, "a": true}
-
-func contains(xs []string, x string) bool {
-	for _, v := range xs {
-		if v == x {
-			return true
-		}
-	}
-	return false
-}
 
 func firstSentence(s string, max int) string {
 	s = strings.TrimSpace(s)

@@ -4,6 +4,8 @@ The root Go module is `github.com/nuulabhq/goforest`. Use Go 1.26 or later. The 
 
 ## Find the relevant code
 
+- Edit a known file directly. For an unfamiliar application use `forest discover --json` from the checkout CLI or read the MCP resource `forest://discover` at the project root. A version override needs verification before copying examples.
+- For a new CRUD API, [preview the generator](docs/content/cli-deployment/12-resource-generation.md). It uses in-memory storage. For existing code, use one focused lookup via `forest context --task "<change>" --brief` or `forest_context` with `brief=true`. Test the affected package first.
 - For an HTTP request, follow `app.go`, `pipeline.go`, `context.go` and the target controller. For providers and lifecycle hooks, start at `module.go`.
 - For a model call, follow `ai`, `core` and `gateway`. Model and tool instrumentation feeds `trace`. The optional `aitrace` and `trajectdb` packages export metadata. Use `eval` for output and trajectory checks.
 - Application MCP servers use `mcp`. The development server and its permission flags live in `cmd/forest/mcp_serve.go`. Keep protocol output on stdout and diagnostics on stderr.

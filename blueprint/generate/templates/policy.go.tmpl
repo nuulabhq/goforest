@@ -1,0 +1,16 @@
+// Application-owned. The server checks declared roles, columns and tenant
+// scope before calling Authorize. Returning an error further limits access.
+package foresthooks
+
+import (
+	"context"
+	"errors"
+
+	"github.com/nuulabhq/goforest/blueprint/api"
+)
+
+func Authorize(ctx context.Context, p api.Principal, action, model string) error {
+	if action!="read" && p.ID=="" { return errors.New("a verified writer is required") }
+	// Add application rules here, for example suspensions or account status.
+	return ctx.Err()
+}

@@ -43,7 +43,7 @@ func (q *QueryBuilder[T]) Stream(ctx context.Context) iter.Seq2[T, error] {
 		if q.debug && q.engine.logger != nil {
 			q.engine.logger.Info("orm debug sql (stream)", "table", q.schema.Table, "sql", query, "args", args)
 		}
-		rows, err := q.engine.querySQL(ctx, q.schema.Table, "stream", query, args...)
+		rows, err := q.engine.queryRows(ctx, !q.forUpdate, q.schema.Table, "stream", query, args...)
 		if err != nil {
 			yield(zero, err)
 			return

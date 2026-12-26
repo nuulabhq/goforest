@@ -14,7 +14,7 @@ import (
 )
 
 // Register modules only when the application has one unambiguous Forest root
-// with an inline module list. Custom bootstrap code stays under the user's control.
+// with an inline module list or the minimal starter's nil argument.
 func registerModule(dir, pkg string) error {
 	mod, err := os.ReadFile("go.mod")
 	if err != nil {
@@ -111,7 +111,7 @@ func registrationEdit(mod, src []byte, rel, pkg string) ([]byte, error) {
 	if forestName == "" || alias == "." || alias == "_" {
 		return nil, fmt.Errorf("custom imports need manual module registration")
 	}
-	var roots []*ast.CompositeLit
+	var roots []*ast.CallExpr
 	ast.Inspect(file, func(node ast.Node) bool {
 		if ident, ok := node.(*ast.Ident); ok {
 			used[ident.Name] = true
@@ -125,34 +125,27 @@ func registrationEdit(mod, src []byte, rel, pkg string) ([]byte, error) {
 			return true
 		}
 		id, ok := sel.X.(*ast.Ident)
-		if !ok || id.Name != forestName {
+		if !ok || id.Name != forestName || id.Obj != nil {
 			return true
 		}
-		lit, ok := call.Args[0].(*ast.CompositeLit)
-		if !ok {
-			return true
-		}
-		slice, ok := lit.Type.(*ast.ArrayType)
-		if !ok || slice.Len != nil {
-			return true
-		}
-		ptr, ok := slice.Elt.(*ast.StarExpr)
-		if !ok {
-			return true
-		}
-		typ, ok := ptr.X.(*ast.SelectorExpr)
-		if !ok || typ.Sel.Name != "Module" {
-			return true
-		}
-		if owner, ok := typ.X.(*ast.Ident); ok && owner.Name == forestName {
-			roots = append(roots, lit)
-		}
+		// Count every constructor, including ones using a variable. With two
+		// apps even a single editable literal is not an unambiguous choice.
+		roots = append(roots, call)
 		return true
 	})
 	if len(roots) != 1 {
-		return nil, fmt.Errorf("expected one forest.New([]*forest.Module{...}) in main.go")
+		return nil, fmt.Errorf("expected one forest.New call in main.go")
 	}
-	root := roots[0]
+	arg := roots[0].Args[0]
+	root, inline := arg.(*ast.CompositeLit)
+	if inline {
+		slice, _ := root.Type.(*ast.ArrayType)
+		if slice == nil || slice.Len != nil || !isModulePointer(slice.Elt, forestName) {
+			return nil, fmt.Errorf("expected an inline Forest module list")
+		}
+	} else if id, ok := arg.(*ast.Ident); !ok || id.Name != "nil" || id.Obj != nil {
+		return nil, fmt.Errorf("custom module initialization needs manual registration")
+	}
 	// Insert at AST offsets so comments stay with the original entries.
 	source := string(src)
 	importNeeded := alias == ""
@@ -161,7 +154,7 @@ func registrationEdit(mod, src []byte, rel, pkg string) ([]byte, error) {
 		for used[alias] {
 			alias += "Feature"
 		}
-	} else {
+	} else if inline {
 		for _, elt := range root.Elts {
 			call, ok := elt.(*ast.CallExpr)
 			if !ok {
@@ -177,15 +170,19 @@ func registrationEdit(mod, src []byte, rel, pkg string) ([]byte, error) {
 		}
 	}
 	offset := func(pos token.Pos) int { return fs.File(pos).Offset(pos) }
-	end := offset(root.Rbrace)
-	insert := alias + ".Module(),"
-	if fs.Position(root.Lbrace).Line == fs.Position(root.Rbrace).Line {
-		// In a single-line literal the last item may lack a trailing comma.
-		end = offset(root.Lbrace) + 1
+	if !inline {
+		source = source[:offset(arg.Pos())] + "[]*" + forestName + ".Module{" + alias + ".Module()}" + source[offset(arg.End()):]
 	} else {
-		insert += "\n"
+		end := offset(root.Rbrace)
+		insert := alias + ".Module(),"
+		if fs.Position(root.Lbrace).Line == fs.Position(root.Rbrace).Line {
+			// In a single-line literal the last item may lack a trailing comma.
+			end = offset(root.Lbrace) + 1
+		} else {
+			insert += "\n"
+		}
+		source = source[:end] + insert + source[end:]
 	}
-	source = source[:end] + insert + source[end:]
 	if importNeeded {
 		entry := strconv.Quote(importPath)
 		if alias != pkg {
@@ -213,4 +210,17 @@ func registrationEdit(mod, src []byte, rel, pkg string) ([]byte, error) {
 		}
 	}
 	return format.Source([]byte(source))
+}
+
+func isModulePointer(expr ast.Expr, name string) bool {
+	ptr, ok := expr.(*ast.StarExpr)
+	if !ok {
+		return false
+	}
+	sel, ok := ptr.X.(*ast.SelectorExpr)
+	if !ok || sel.Sel.Name != "Module" {
+		return false
+	}
+	id, ok := sel.X.(*ast.Ident)
+	return ok && id.Name == name
 }

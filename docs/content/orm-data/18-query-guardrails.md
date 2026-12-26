@@ -77,7 +77,8 @@ The third attempt reports `3 true`. The tracker increments before the middleware
 ## Know the coverage boundary
 
 - [BudgetMiddleware](/reference/orm#BudgetMiddleware) counts only when `MaxQueriesPerContext` is positive and [WithQueryBudget](/reference/orm#WithQueryBudget) has attached a tracker.
-- Multi-row queries and ordinary executions pass through the middleware. The engine's direct single-row path, used for `Count`, `Ping` and some `RETURNING` statements, calls the executor directly. Cache hits skip the executor too.
+- In Forest v0.7.0, single-row operations such as `Count`, `Ping` and `INSERT … RETURNING` pass through the middleware, including the call to `Scan`. On v0.6.1 those statements bypass the middleware. Cache hits skip SQL in both versions.
+- Allow two attempts for an uncached [numbered page](/docs/orm-data/pagination) in the checkout. `Paginate` counts matching rows and then selects the page. A strict limit of one rejects the second statement. If the UI only needs to know whether another page exists, `SimplePaginate` can fetch the items and that flag in one query. Budget separately for preloads.
 - [LintMiddleware](/reference/orm#LintMiddleware) checks SQL text. A soft-delete condition can satisfy the presence of `WHERE` while still allowing changes to every active row. A `LIMIT` check also cannot estimate the cost of a large sort. Check the affected count on writes and inspect plans for expensive reads.
 - The duration check runs after the inner operation returns. A strict time violation can surface after a write has executed. Avoid automatically replaying a write on this error.
 - `CancelOnTimeout` wraps the inner call in a child context and cancels it on return. A streaming driver can still need its context while rows are being consumed. For these reads, put the deadline around the complete operation as shown above.

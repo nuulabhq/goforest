@@ -8,6 +8,7 @@ import (
 	"io"
 	"net/http"
 	"net/url"
+	"slices"
 	"strings"
 	"time"
 
@@ -147,16 +148,16 @@ func (t *TrinoExecutor) Close() error { return nil }
 
 // AthenaConfig configures the pure-Go AWS Athena orm.Executor (zero AWS SDK deps).
 type AthenaConfig struct {
-	Endpoint       string // defaults to "https://athena.<Region>.amazonaws.com"
-	Region         string // e.g. "us-east-1"
-	AccessKeyID    string
+	Endpoint        string // defaults to "https://athena.<Region>.amazonaws.com"
+	Region          string // e.g. "us-east-1"
+	AccessKeyID     string
 	SecretAccessKey string
-	SessionToken   string
-	Database       string
-	WorkGroup      string
-	OutputLocation string // e.g. "s3://my-athena-results/prefix/"
-	PollInterval   time.Duration
-	HTTPClient     *http.Client
+	SessionToken    string
+	Database        string
+	WorkGroup       string
+	OutputLocation  string // e.g. "s3://my-athena-results/prefix/"
+	PollInterval    time.Duration
+	HTTPClient      *http.Client
 }
 
 // AthenaExecutor implements orm.Executor over AWS Athena's JSON-RPC SigV4 API.
@@ -610,7 +611,7 @@ func (d *CloudflareD1Executor) execute(ctx context.Context, query string, args [
 			cols = append(cols, k)
 		}
 		// Preserve deterministic column ordering.
-		sortStrings(cols)
+		slices.Sort(cols)
 		rows = make([][]any, len(r.Results))
 		for i, rec := range r.Results {
 			vals := make([]any, len(cols))
@@ -621,14 +622,6 @@ func (d *CloudflareD1Executor) execute(ctx context.Context, query string, args [
 		}
 	}
 	return NewResultSet(cols, rows), orm.ExecResult{RowsAffected: r.Meta.Changes, LastInsertID: r.Meta.LastRowID}, nil
-}
-
-func sortStrings(s []string) {
-	for i := 1; i < len(s); i++ {
-		for j := i; j > 0 && s[j-1] > s[j]; j-- {
-			s[j-1], s[j] = s[j], s[j-1]
-		}
-	}
 }
 
 func (d *CloudflareD1Executor) Exec(ctx context.Context, query string, args ...any) (orm.ExecResult, error) {

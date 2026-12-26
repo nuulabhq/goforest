@@ -1,0 +1,18 @@
+// Application-owned. Subscribe to "<Model>.create", "<Model>.update",
+// "<Model>.delete", "<Model>.*" or all changes with "*".
+package foresthooks
+
+import (
+	"context"
+	"log/slog"
+
+	"github.com/nuulabhq/goforest/blueprint/api"
+	"github.com/nuulabhq/goforest/events"
+)
+
+func RegisterEvents(bus *events.Bus) {
+	events.OnTyped(bus,"*",func(ctx context.Context,event api.Event)error{
+		slog.InfoContext(ctx,"Change committed","model",event.Model,"action",event.Action)
+		return nil
+	})
+}

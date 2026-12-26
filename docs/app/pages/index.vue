@@ -116,7 +116,7 @@ const faqs = [
   },
   {
     q: 'Can AI assistants read the entire Forest documentation?',
-    a: 'Start with /llms.txt for the guide index and focused API reads. Add ?version=' + forestStable + ' to select that release. Use /llms-full.txt when you need the complete Markdown bundle.',
+    a: 'Use /api/quickstart for runnable examples and /llms.txt for the guide index. Add ?version=' + forestStable + ' to select that release. Use /llms-full.txt when you need the complete Markdown bundle.',
   },
 ]
 </script>
@@ -140,7 +140,7 @@ const faqs = [
             <ForestWordmark />
           </h1>
           <p class="tagline">Full-stack Go with AI built in.</p>
-          <p class="summary">Start with one route. Add databases, background jobs and AI agents as your app grows.</p>
+          <p class="summary">Start with one Go handler or <a href="#starters" class="underline underline-offset-4">generate a tested CRUD API</a>. Add databases and AI agents as you grow.</p>
           <div class="routes">
             <NuxtLink to="/docs/getting-started" class="start">
               Create an app <ArrowRight :size="18" />
@@ -169,6 +169,8 @@ const faqs = [
         </div>
       </div>
     </section>
+
+    <StarterCommands />
 
     <div class="mx-auto max-w-7xl px-4 py-10 sm:px-6 lg:py-14">
       <NationalParkExplorer @select="selectLocation" />

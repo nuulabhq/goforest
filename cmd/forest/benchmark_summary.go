@@ -13,38 +13,42 @@ import (
 )
 
 type benchmarkSummary struct {
-	P95Seconds            *float64 `json:"p95_seconds_to_first_pass,omitempty"`
-	AcceptedInputMedian   *float64 `json:"median_input_tokens_to_first_pass,omitempty"`
-	AcceptedInputP95      *int     `json:"p95_input_tokens_to_first_pass,omitempty"`
-	AcceptedInputSamples  int      `json:"accepted_input_samples"`
-	InputPerSolved        *float64 `json:"input_tokens_per_solved,omitempty"`
-	CostPerSolved         *float64 `json:"cost_usd_per_solved,omitempty"`
-	acceptedInputs        []int
-	totalInputs           float64
-	totalCost             float64
-	inputKnown, costKnown int
-	Framework             string   `json:"framework"`
-	FrameworkVersion      string   `json:"framework_version"`
-	Suite                 string   `json:"suite"`
-	Task                  string   `json:"task,omitempty"`
-	TokenSamples          int      `json:"token_samples"`
-	FirstTokens           *int64   `json:"first_submission_tokens,omitempty"`
-	CostSamples           int      `json:"cost_samples"`
-	FirstCost             *float64 `json:"first_submission_cost_usd,omitempty"`
-	Agent                 string   `json:"agent"`
-	Trials                int      `json:"trials"`
-	Submissions           int      `json:"submissions"`
-	FirstPasses           int      `json:"first_passes"`
-	FirstPassRate         float64  `json:"first_pass_rate"`
-	Solved                int      `json:"solved"`
-	ViolationTrials       int      `json:"policy_violation_trials"`
-	InterventionSamples   int      `json:"intervention_samples"`
-	HumanFreePasses       int      `json:"unassisted_first_passes"`
-	HumanFreeRate         *float64 `json:"unassisted_first_pass_rate,omitempty"`
-	FirstInterventions    int      `json:"first_submission_interventions"`
-	TimeSamples           int      `json:"time_samples"`
-	MedianSeconds         *float64 `json:"median_seconds_to_first_pass,omitempty"`
-	durations             []float64
+	OutputPerSolved           *float64 `json:"output_tokens_per_solved,omitempty"`
+	CachedPerSolved           *float64 `json:"cached_input_tokens_per_solved,omitempty"`
+	outputKnown, cachedKnown  int
+	totalOutputs, totalCached float64
+	P95Seconds                *float64 `json:"p95_seconds_to_first_pass,omitempty"`
+	AcceptedInputMedian       *float64 `json:"median_input_tokens_to_first_pass,omitempty"`
+	AcceptedInputP95          *int     `json:"p95_input_tokens_to_first_pass,omitempty"`
+	AcceptedInputSamples      int      `json:"accepted_input_samples"`
+	InputPerSolved            *float64 `json:"input_tokens_per_solved,omitempty"`
+	CostPerSolved             *float64 `json:"cost_usd_per_solved,omitempty"`
+	acceptedInputs            []int
+	totalInputs               float64
+	totalCost                 float64
+	inputKnown, costKnown     int
+	Framework                 string   `json:"framework"`
+	FrameworkVersion          string   `json:"framework_version"`
+	Suite                     string   `json:"suite"`
+	Task                      string   `json:"task,omitempty"`
+	TokenSamples              int      `json:"token_samples"`
+	FirstTokens               *int64   `json:"first_submission_tokens,omitempty"`
+	CostSamples               int      `json:"cost_samples"`
+	FirstCost                 *float64 `json:"first_submission_cost_usd,omitempty"`
+	Agent                     string   `json:"agent"`
+	Trials                    int      `json:"trials"`
+	Submissions               int      `json:"submissions"`
+	FirstPasses               int      `json:"first_passes"`
+	FirstPassRate             float64  `json:"first_pass_rate"`
+	Solved                    int      `json:"solved"`
+	ViolationTrials           int      `json:"policy_violation_trials"`
+	InterventionSamples       int      `json:"intervention_samples"`
+	HumanFreePasses           int      `json:"unassisted_first_passes"`
+	HumanFreeRate             *float64 `json:"unassisted_first_pass_rate,omitempty"`
+	FirstInterventions        int      `json:"first_submission_interventions"`
+	TimeSamples               int      `json:"time_samples"`
+	MedianSeconds             *float64 `json:"median_seconds_to_first_pass,omitempty"`
+	durations                 []float64
 }
 
 func (s *benchmarkSummary) add(attempts []benchmarkReport) {
@@ -86,6 +90,14 @@ func (s *benchmarkSummary) add(attempts []benchmarkReport) {
 		s.totalInputs += float64(*terminal.InputTokens)
 		s.inputKnown++
 	}
+	if terminal.OutputTokens != nil {
+		s.outputKnown++
+		s.totalOutputs += float64(*terminal.OutputTokens)
+	}
+	if terminal.CachedInputTokens != nil {
+		s.cachedKnown++
+		s.totalCached += float64(*terminal.CachedInputTokens)
+	}
 	if terminal.CostUSD != nil {
 		s.totalCost += *terminal.CostUSD
 		s.costKnown++
@@ -121,6 +133,14 @@ func (s *benchmarkSummary) finish() {
 		s.HumanFreeRate = &rate
 	}
 	if s.Solved > 0 {
+		if s.outputKnown == s.Trials {
+			v := s.totalOutputs / float64(s.Solved)
+			s.OutputPerSolved = &v
+		}
+		if s.cachedKnown == s.Trials {
+			v := s.totalCached / float64(s.Solved)
+			s.CachedPerSolved = &v
+		}
 		if s.inputKnown == s.Trials {
 			v := s.totalInputs / float64(s.Solved)
 			s.InputPerSolved = &v
@@ -242,6 +262,15 @@ func printBenchmarkSummaries(w io.Writer, results []*benchmarkSummary) {
 		}
 		if s.MedianSeconds != nil {
 			fmt.Fprintf(w, "  Median time to first pass  %.2fs (%d measured)\n", *s.MedianSeconds, s.TimeSamples)
+		}
+		if s.InputPerSolved != nil {
+			fmt.Fprintf(w, "  Provider input tokens per solved task  %.1f\n", *s.InputPerSolved)
+		}
+		if s.CachedPerSolved != nil {
+			fmt.Fprintf(w, "  Cached input tokens per solved task  %.1f\n", *s.CachedPerSolved)
+		}
+		if s.OutputPerSolved != nil {
+			fmt.Fprintf(w, "  Provider output tokens per solved task  %.1f\n", *s.OutputPerSolved)
 		}
 		if s.FirstCost != nil {
 			fmt.Fprintf(w, "  First submission cost  $%.4f (%d measured)\n", *s.FirstCost, s.CostSamples)

@@ -92,6 +92,20 @@ const { isNight } = useForestTheme()
       </g>
     </template>
 
+    <template v-else-if="scene === 'junction'">
+      <path d="M9 37L18 22L26 31L38 17L54 37V47H9Z" :fill="isNight ? '#28506b' : '#5ba6ad'" />
+      <path d="M12 46H52" stroke="#4b331e" stroke-width="2" />
+      <g transform="translate(64 0) scale(-1 1)">
+        <path d="M23 19Q17 16 21 12Q23 10 26 12Q30 7 35 11Q41 9 40 14Q39 18 31 16L27 16Q25 16 23 19" fill="#fffce7" />
+        <path d="M20 21H27L26 30H22Z" fill="#233947" stroke="#112637" stroke-width="1.5" />
+        <path d="M17 39V32Q18 28 23 28H34V22H47V40Z" fill="#df4331" stroke="#6b2218" stroke-width="2" />
+        <path d="M32 22H48M15 39H48" stroke="#152937" stroke-width="3" />
+        <path d="M37 25H44V31H37Z" fill="#ffe892" />
+        <circle cx="18" cy="31" r="3" fill="#fff689" stroke="#c67b22" stroke-width="1.5" />
+        <circle v-for="x in [22, 32, 42]" :key="x" :cx="x" cy="40" r="4.2" fill="#ffca55" stroke="#203044" stroke-width="2.7" />
+      </g>
+    </template>
+
     <template v-else-if="scene === 'balloon'">
       <path d="M7 40L18 32L29 38L43 29L56 36V49H7Z" fill="#137462" />
       <path d="M26 34L29 43H35L38 34" stroke="#612f13" stroke-width="2" />

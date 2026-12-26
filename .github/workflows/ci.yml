@@ -55,6 +55,31 @@ jobs:
       - working-directory: examples
         run: go test -race ./...
 
+  sdks:
+    name: SDK types, auth and generated REST and GraphQL clients
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: sdks
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - uses: pnpm/action-setup@v4
+        with:
+          package_json_file: sdks/package.json
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm build
+      - run: pnpm types
+      - run: pnpm test
+      - run: pnpm bench
+      - run: node ../docs/tests/shop.mjs
+
   documentation:
     name: Guides, API, playgrounds and browser checks
     runs-on: ubuntu-latest
@@ -143,3 +168,5 @@ jobs:
         run: go test -race -count=1 -v ./integration
       - name: Test PostgreSQL snapshots, queues, memory and pagination
         run: go test -race -count=1 ./postgres ./queue/pgqueue ./memory/pgstore ./orm
+      - name: Round-trip Blueprint catalogs, migrations and APIs
+        run: FOREST_TEST_MYSQL_URL="$FOREST_TEST_MYSQL_DSN" go test -race -count=1 ./blueprint/...

@@ -18,6 +18,7 @@ const lights: Partial<Record<SceneId, Light[]>> = {
   'lab-ai': [[918, 212, 119]],
   camp: [[1137, 269, 61]],
   stars: [[1045, 210, 45], [1102, 203, 41], [1153, 200, 49], [1212, 213, 38]],
+  junction: [[1009, 174, 42], [1123, 155, 55], [1010, 209, 25]],
   cinema: [[1080, 235, 64]],
   mine: [[691, 178, 55], [1018, 146, 71], [912, 223, 46]],
 }
@@ -37,6 +38,10 @@ const signalRed = computed(() => (props.trigger & 1) === 1)
         <stop offset=".32" stop-color="#ffda58" stop-opacity=".68" />
         <stop offset="1" stop-color="#ff9d13" stop-opacity="0" />
       </radialGradient>
+      <linearGradient v-if="scene === 'junction'" :id="'beam-' + uid">
+        <stop stop-color="#fff5a8" stop-opacity=".8" />
+        <stop offset="1" stop-color="#ffe78a" stop-opacity="0" />
+      </linearGradient>
       <path :id="'shine-' + uid" d="M0-17Q2-2 12 0Q2 2 0 17Q-2 2-12 0Q-2-2 0-17" fill="#fffde1" />
     </defs>
     <circle v-for="([x,y,r],i) in lights[scene]" :key="i" class="light" :cx="x" :cy="y" :r="r"
@@ -59,6 +64,16 @@ const signalRed = computed(() => (props.trigger & 1) === 1)
     </g>
     <path v-if="scene === 'hourglass'" class="sand" d="M953 179V238" stroke="#fff599" stroke-width="4" />
 
+    <g v-if="scene === 'junction'" aria-hidden="true">
+      <g transform="translate(982 135)" fill="#fffef3">
+        <ellipse v-for="i in 6" :key="i" class="steam" rx="19" ry="12" :style="{ animationDelay: -i * .85 + 's' }" />
+      </g>
+      <g transform="translate(1061 61)" :fill="signalRed ? '#67ff9f' : '#ff5436'">
+        <circle r="4" />
+        <circle r="10" opacity=".67" style="filter: blur(5px)" />
+      </g>
+    </g>
+
     <!-- A paused visitor can toggle a still illustration of the action.
          Pausing a running effect instead freezes its current frame. -->
     <g v-if="show" :key="trigger" class="event" :class="{ static: stillFrame }">
@@ -74,6 +89,17 @@ const signalRed = computed(() => (props.trigger & 1) === 1)
         <g v-for="i in 45" :key="i" :transform="'translate(' + (474 + i * 137 % 736) + ' ' + (56 + i * 31 % 202) + ')'">
           <path class="confetti" :fill="colors[i%5]" stroke="#fff3ae" stroke-width="1" d="M-6-10L6-7L5 10L-6 8Z"
             :style="{ animationDelay: i%10 * .043 + 's', '--drift': (i%2 ? 1 : -1) * (i%7*17 + 30) + 'px' }" />
+        </g>
+      </g>
+
+      <g v-else-if="scene === 'junction'">
+        <path d="M1009 166L1072 151V219L1009 182Z" :fill="'url(#beam-' + uid + ')'" />
+        <circle cx="1009" cy="174" r="62" :fill="glow" />
+        <g v-for="i in 6" :key="i" :transform="'translate(' + (989 - i * 19) + ' ' + (135 - i * 10 + (i % 2) * 12) + ')'">
+          <use :href="'#shine-'+uid" class="rise" :style="{ animationDelay: i * .11 + 's' }" />
+        </g>
+        <g transform="translate(982 135)" fill="#fff8e8">
+          <ellipse v-for="i in 4" :key="i" class="vent" rx="16" ry="10" :style="{ animationDelay: i * .12 + 's' }" />
         </g>
       </g>
 
@@ -198,6 +224,21 @@ const signalRed = computed(() => (props.trigger & 1) === 1)
 </template>
 
 <style scoped>
+.steam { animation: steam 5.1s ease-out infinite both; opacity: 0 }
+.vent { animation: vent 2.3s ease-out both }
+.steam, .vent { filter: blur(2px) }
+.night .steam, .night .vent { fill: #bcd4f7 }
+@keyframes steam {
+  0% { transform: translate(0,0) scale(.26); opacity: .24 }
+  23% { transform: translate(-17px,-23px) scale(.62); opacity: .75 }
+  55% { transform: translate(-75px,-43px) scale(1.1); opacity: .42 }
+  100% { transform: translate(-156px,-67px) scale(1.85); opacity: 0 }
+}
+@keyframes vent {
+  0% { transform: scale(.1); opacity: 0 }
+  24% { transform: translate(-10px,-30px) scale(1.1); opacity: .94 }
+  100% { transform: translate(-113px,-79px) scale(2.25); opacity: 0 }
+}
 .effects.paused * { animation-play-state: paused !important }
 .event.static * { animation: none !important }
 .event { animation: fade 3.6s ease-in both }

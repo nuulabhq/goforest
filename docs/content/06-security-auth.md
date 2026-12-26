@@ -2,6 +2,8 @@
 
 Choose how callers establish an identity, which actions that identity can perform and where the application checks ownership of an individual record.
 
+Building a browser or mobile sign-in screen? [Try the local SDK login](/docs/sdks/sdk-services), then [implement user registration, password recovery, device revocation, MFA, SSO and passkeys](/docs/sdks/identity-providers). The generated REST and GraphQL APIs use the same account and tenant policies.
+
 For a service that already receives its own bearer tokens, start with [auth.JWTGuard](/docs/security-auth/jwt-guard). This route reads the principal established by the guard. The next guard restricts access to callers with the required scope.
 
 ```go

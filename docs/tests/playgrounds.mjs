@@ -12,6 +12,7 @@ import { join, resolve } from 'node:path'
 import { setTimeout as delay } from 'node:timers/promises'
 import { cliCommand, cliSetup, defaultProject, greeting, greetingPath, scaffoldFile, starterOptions } from '../app/lib/playgrounds/cli.ts'
 import { boundArgs, dialects, ormProgram, queryModes } from '../app/lib/playgrounds/orm.ts'
+import { publishedStarters } from '../shared/quickstart.ts'
 
 const root = resolve(import.meta.dirname, '../..')
 const work = mkdtempSync(join(tmpdir(), 'forest-playgrounds-'))
@@ -20,7 +21,7 @@ const go = (args, cwd = root) => execFileSync('go', args, { cwd, env, encoding: 
 const read = path => readFileSync(path, 'utf8')
 const results = {}
 
-async function checkServer(dir) {
+async function checkServer(dir, starter) {
   // Use an ephemeral port so this also works beside a running development app.
   const probe = createServer().listen(0, '127.0.0.1')
   await once(probe, 'listening')
@@ -31,14 +32,30 @@ async function checkServer(dir) {
   const server = spawn(binary, { cwd: dir, env: { ...env, PORT: String(port) }, stdio: 'inherit' })
   const exited = once(server, 'exit')
   const base = `http://127.0.0.1:${port}`
+  const path = starter ? starter.check.split('http://127.0.0.1:8080')[1] : greetingPath
   try {
     let response
     for (let i = 0; i < 100 && server.exitCode === null; i++) {
-      response = await fetch(base + greetingPath, { signal: AbortSignal.timeout(2000) }).catch(() => undefined)
+      response = await fetch(base + path, { signal: AbortSignal.timeout(2000) }).catch(() => undefined)
       if (response) break
       await delay(50)
     }
-    assert.equal(response?.status, 200, 'generated greeting did not start')
+    assert.equal(response?.status, 200, 'generated route failed at ' + path)
+    if (starter?.id === 'minimal') {
+      assert.equal(await response.text(), starter.expect)
+      return
+    }
+    if (starter?.id === 'orders') {
+      const page = await response.json()
+      assert.deepEqual(page.items, [])
+      assert.equal(page.total, 0)
+      const created = await fetch(base + path, {
+        method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ name: 'Cedar' }),
+      })
+      assert.equal(created.status, 201)
+      assert.deepEqual(await created.json(), { id: 1, name: 'Cedar' })
+      return
+    }
     assert.deepEqual(await response.json(), { message: greeting })
     for (const path of ['/openapi.json', '/docs', '/health']) {
       const res = await fetch(base + path, { signal: AbortSignal.timeout(2000) })
@@ -48,6 +65,24 @@ async function checkServer(dir) {
   } finally {
     server.kill('SIGTERM')
     await exited
+  }
+}
+
+async function checkPublishedStarters() {
+  const stable = 'v' + JSON.parse(read(join(root, 'docs/package.json'))).version
+  for (const starter of publishedStarters(stable)) {
+    const dir = join(work, starter.id === 'minimal' ? 'cedar' : 'shop')
+    // Execute the local source of the snippets, never commands returned by a server.
+    const run = (step, cwd) => execFileSync('sh', ['-ec', step.command], { cwd, env, encoding: 'utf8' })
+    const preview = run(starter.steps[0], work)
+    if (starter.id === 'orders') {
+      assert.match(preview, /WOULD REGISTER main.go/)
+      assert.ok(!readdirSync(join(dir, 'modules')).includes('order'))
+      run(starter.steps[1], dir)
+    }
+    assert.equal(go(['list', '-m', '-f', '{{.Version}}{{if .Replace}} (replaced){{end}}', 'github.com/nuulabhq/goforest'], dir).trim(), stable)
+    await checkServer(dir, starter)
+    console.log('Verified published starter', starter.id, stable)
   }
 }
 
@@ -158,6 +193,7 @@ func main() { fmt.Println(strings.Join(orm.SupportedDialects(), " ")) }
 }
 
 try {
+  await checkPublishedStarters()
   await checkCLI()
   checkORM()
   for (const [name, data] of Object.entries(results)) {

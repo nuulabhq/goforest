@@ -4,23 +4,29 @@ Use [the project wizard](#start-with-the-project-wizard) or [script the same set
 
 [Connect Codex, Claude Code or Cursor](/docs/cli-deployment/editor-mcp) and [choose the CLI permissions for your coding assistant](/docs/cli-deployment/agent-cli). For releases, [deploy to Railway, Render or Better Stack Cloud](/docs/cli-deployment/cloud-deployments) from the terminal or after a push to GitHub.
 
-With the v0.6.1 CLI, [find the code for one change](/docs/cli-deployment/task-context), [diagnose an app before starting it](/docs/cli-deployment/doctor), [look up a signature and working example for the installed version](/docs/cli-deployment/api-lookup) or [measure an agent on eight Forest tasks and five cross-framework tasks](/docs/cli-deployment/coding-benchmark).
+With the v0.7.0 CLI, [find the code for one change](/docs/cli-deployment/task-context), [diagnose an app before starting it](/docs/cli-deployment/doctor), [look up a signature and working example for the installed version](/docs/cli-deployment/api-lookup) or [measure an agent on eight Forest tasks and five cross-framework tasks](/docs/cli-deployment/coding-benchmark).
+
+## Build an application from a schema
+
+Forest v0.7.0 adds Blueprint. [Draft a plan](/docs/cli-deployment/blueprints) or [inspect an existing database](/docs/cli-deployment/schema-inspection). Choose which fields and roles can use [REST and GraphQL](/docs/cli-deployment/generated-apis), then [run the generated app and customize its hooks](/docs/cli-deployment/generated-apps). To let an editor agent reuse the same plan and verify changes, [connect the Blueprint MCP tools](/docs/cli-deployment/blueprint-agents).
+
+Continue to [Client SDKs](/docs/sdks) to generate a web or native client, sign in a user and load related records. For a deployment with multiple servers, [share sessions through Redis or SQL](/docs/sdks/shared-sessions).
 
 ---
 
 ## 1. Installing the `forest` CLI
 
-Install the release that matches your target application. Forest v0.6.1 includes the wizard, automatic module registration and the application console.
+Install the release that matches your target application. Forest v0.7.0 includes the wizard, automatic module registration and the application console.
 
 ```bash
-go install github.com/nuulabhq/goforest/cmd/forest@v0.6.1
+go install github.com/nuulabhq/goforest/cmd/forest@v0.7.0
 command -v forest
 forest new --help
 ```
 
 Look for `new [name]` and the `--database` flag. Run `forest version` to confirm the installed release. If the binary is missing from your `PATH`, check [the installation steps](/docs/getting-started#installation).
 
-The v0.6.1 CLI pins Forest v0.6.1 in new projects. Installing the CLI leaves existing applications unchanged. If your project came from the v0.5.0 generator, check for its old v0.1.0 dependency and [review the upgrade steps](/docs/upgrading) before changing it.
+The v0.7.0 CLI pins Forest v0.7.0 in new projects. Installing the CLI leaves existing applications unchanged. If your project came from the v0.5.0 generator, check for its old v0.1.0 dependency and [review the upgrade steps](/docs/upgrading) before changing it.
 
 ### Start with the project wizard
 
@@ -89,18 +95,25 @@ With the default choices the HTTP application starts without a database. It incl
 
 ## 2. CLI Command Reference
 
-These commands describe Forest v0.6.1. Use `forest help` to see which commands your installed binary supports.
+These commands describe Forest v0.7.0. Use `forest help` to see which commands your installed binary supports.
 
 | Command | What it does | Key options |
 | --- | --- | --- |
 | `forest new` | [Choose a starter interactively](#start-with-the-project-wizard). Supplied flags skip their questions. | `--starter`, `--module` |
 | `forest new <name>` | Generate an HTTP API or MCP server without prompts. Use a new or empty directory. | `--starter`, `--module` and [HTTP options](/docs/cli-deployment/starter-options) |
 | `forest g <kind> <name>` | Generate source files. Alias for `forest generate`. | `-d, --dir modules`, `--no-register` for modules |
+| [`forest discover`](/docs/cli-deployment/task-context) | Identify the nearest Go module or preview a resource. | `--resource Order`, `--json` |
+| [`forest context`](/docs/cli-deployment/task-context) | Find relevant code and tests. | `--task`, `--brief`, `--scope` |
+| [`forest plan`](/docs/cli-deployment/blueprints) | Draft a relational application from a description or model declarations. | `--orm-context`, `--dry-run`, `--dialect` |
+| [`forest schema`](/docs/cli-deployment/schema-inspection) | Inspect a database catalog or check a saved plan. | `pull`, `diff`, `lint`, `visualize` |
+| [`forest build`](/docs/cli-deployment/generated-apps) | Generate a Go application and SQL migrations from a reviewed blueprint. | `--dry-run`, `--include`, `--verify` |
+| [`forest generate sdk`](/docs/sdks) | Generate TypeScript, Swift, Kotlin or Dart clients. | `--target`, `--all`, `--dry-run` |
+| [`forest sdk`](/docs/sdks/universal-sdk#inspect-and-synchronize-clients) | Inspect the public contract and check generated clients for drift. | `inspect`, `diff`, `validate`, `sync` |
 | `forest dev` | Rebuild and restart a Go application on file changes. | `--target .`, `--watch .`, `--interval 400ms`, `--ext .go,.html,.yaml,.yml,.json,.env` |
 | `forest routes` | Scan literal Go route declarations and display method, path and source line. | `-d, --dir .` |
 | `forest test [pkgs...]` | Run `go test` with race detection by default. | `--race=false`, `-v`, `--e2e` for `-run E2E` |
 | `forest mcp new <dir>` | Create a standalone typed MCP tool server. | `--name weather-mcp` |
-| [`forest mcp serve`](/docs/cli-deployment/agent-cli) | Expose project tools over stdio. | `--root`, `--read-only`, `--allow-run`, `--allow-database`, `--allow-deploy` |
+| [`forest mcp serve`](/docs/cli-deployment/agent-cli) | Expose project tools over stdio. | `--root`, `--profile`, `--read-only`, `--allow-run`, `--allow-database`, `--allow-deploy` |
 | [`forest deploy <provider>`](/docs/cli-deployment/cloud-deployments) | Preview or submit a pushed commit or published image. | `--service`, `--revision`, `--apply`, `--wait`, `--json` |
 | [`forest deploy status <provider>`](/docs/cli-deployment/cloud-deployments#follow-a-deployment-without-resubmitting) | Track an existing rollout. | `--id`, `--wait`, `--timeout` |
 | [`forest deploy init <provider>`](/docs/cli-deployment/cloud-deployments#deploy-automatically-on-push) | Create a GitHub Actions workflow for a branch. | `--branch`, `--print` |
@@ -210,60 +223,29 @@ When embedding Forest inside a custom server or test harness, call `app.Bootstra
 
 The repository image runs the Forest CLI. For an application image, choose [`--docker` during setup](/docs/cli-deployment/starter-options) to generate a dedicated Dockerfile and Compose file or [build and deploy your service binary](/docs/cli-deployment/deploy-a-service).
 
-Forest builds static `CGO_ENABLED=0` binaries onto `gcr.io/distroless/static-debian12:nonroot`. Crucially, the root `go.mod` stays completely free of example-only dependencies (like SQLite), and `.dockerignore` keeps `examples/`, `docs/`, `reference/`, and `*_test.go` out of the Docker build context and final image.
+The v0.7.0 CLI image supports Linux on AMD64 and ARM64. Run a version check without installing Go on the host.
+
+```bash
+docker run --rm ghcr.io/nuulabhq/goforest:v0.7.0 version
+```
+
+Expect `Forest v0.7.0` in the output. If the registry requires authentication, sign in with a GitHub account that has package access or download the [multi-platform OCI archive](https://github.com/nuulabhq/goforest/releases/download/v0.7.0/goforest_v0.7.0_linux.oci.tar) from the [release](https://github.com/nuulabhq/goforest/releases/tag/v0.7.0). Use an OCI-compatible importer for the archive. The image contains the CLI and its runtime files. For commands that run Go builds or tests, install the CLI in an environment with Go.
 
 ### Root `Dockerfile`
 
-```dockerfile
-# syntax=docker/dockerfile:1
-FROM golang:1.26-alpine AS builder
+To build the CLI yourself, start at the root of the [v0.7.0 source](https://github.com/nuulabhq/goforest/tree/v0.7.0). The [Dockerfile](https://github.com/nuulabhq/goforest/blob/v0.7.0/Dockerfile) compiles a static binary and copies it into a non-root runtime image.
 
-ARG VERSION=v0.6.1
-ARG COMMIT=unknown
-
-WORKDIR /src
-COPY go.mod go.sum ./
-RUN go mod download
-
-COPY . .
-RUN CGO_ENABLED=0 GOOS=linux go build \
-    -trimpath \
-    -ldflags="-s -w -X github.com/nuulabhq/goforest/version.Version=${VERSION} -X github.com/nuulabhq/goforest/version.Commit=${COMMIT}" \
-    -o /out/forest ./cmd/forest
-
-FROM gcr.io/distroless/static-debian12:nonroot
-COPY --from=builder /out/forest /usr/local/bin/forest
-ENTRYPOINT ["/usr/local/bin/forest"]
+```bash
+docker build \
+  --build-arg VERSION=v0.7.0 \
+  --build-arg COMMIT=$(git rev-parse --short HEAD) \
+  -t forest-cli:v0.7.0 .
+docker run --rm forest-cli:v0.7.0 version
 ```
 
 ### `.dockerignore`
 
-```text
-.git/
-.github/
-.forest/
-examples/
-reference/
-docs/
-assets/
-bin/
-dist/
-*_test.go
-*.md
-*.log
-.env
-.env.*
-.DS_Store
-```
-
-Build a production image with version metadata stamped at compile time:
-
-```bash
-docker build \
-  --build-arg VERSION=v0.6.1 \
-  --build-arg COMMIT=$(git rev-parse --short HEAD) \
-  -t forest-app:v0.6.1 .
-```
+The [repository exclusions](https://github.com/nuulabhq/goforest/blob/v0.7.0/.dockerignore) keep documentation, example projects and local build output out of the CLI build context. Review the exclusions for your own project before sending a build context to a remote builder. Keep credentials, local databases and environment files out of the image.
 
 ---
 
@@ -285,7 +267,7 @@ The repository `Makefile` standardizes common build, test, benchmark, CLI, and d
 
 ### Release Versioning (`version/`)
 
-The `version` package declares the source version in `version.Release` (currently `"0.6.0"`). Use `version.String()` for display or `version.Get()` for build metadata, including the version and commit injected by the Makefile.
+The `version` package declares the source version in `version.Release` (currently `"0.7.0"`). Use `version.String()` for display or `version.Get()` for build metadata, including the version and commit injected by the Makefile.
 
 Check which release your service uses before upgrading.
 

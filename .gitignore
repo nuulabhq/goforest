@@ -31,3 +31,9 @@ docs/.cache/
 .idea/
 .vscode/
 *.swp
+
+# Frontend SDK workspace
+sdks/node_modules/
+sdks/packages/*/node_modules/
+sdks/bundle/
+sdks/*.tgz

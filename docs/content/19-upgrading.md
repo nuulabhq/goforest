@@ -1,6 +1,6 @@
 # Upgrading Forest
 
-Start with the version **your application builds against**. The installed CLI, the Forest release embedded in a scaffold and the code selected by a local Go workspace can all differ. These notes cover the seven [tagged releases](https://github.com/nuulabhq/goforest/tags) from v0.1.0 to v0.6.1. Each declares Go 1.26.0 as its minimum. Use the [version archive](/versions) to compare the guides and declarations shipped with each release.
+Start with the version **your application builds against**. The installed CLI, the Forest release embedded in a scaffold and the code selected by a local Go workspace can all differ. These notes cover the [tagged releases](https://github.com/nuulabhq/goforest/tags) from v0.1.0 to v0.7.0. Each declares Go 1.26.0 as its minimum. Use the [version archive](/versions) to compare the guides and declarations shipped with each release.
 
 | Target | Who needs to take action? | Main check |
 | --- | --- | --- |
@@ -11,6 +11,7 @@ Start with the version **your application builds against**. The installed CLI, t
 | [v0.5.0](#v050-documentation-build) | Documentation contributors and build pipelines | Replace the static viewer with the Nuxt build |
 | [v0.6.0](#v060-cli-and-application-updates) | API teams, application maintainers and CLI users | Confirm the dependency, check pagination and test generated routes |
 | [v0.6.1](#v061-windows-support) | Windows developers and teams building Windows binaries | Update the CLI and the application dependency, then check the generated project |
+| [v0.7.0](#v070-blueprint-and-sdks) | Applications using transactions, streaming or generated code | Check transaction boundaries, slow consumers and generator previews |
 
 For an application with several services, [rehearse the upgrade and rollback](/docs/upgrading/rehearsal) with one producer and one consumer first. For a custom MCP server, [update the registration callback](/docs/upgrading/ai-mcp) and check what an existing client discovers.
 
@@ -215,6 +216,26 @@ go test ./...
 
 Expect the module listing to end in `v0.6.1`. A local replacement overrides that version until you remove the replacement or update the checkout it points to.
 
+## v0.7.0 Blueprint and SDKs
+
+Upgrade the CLI and the application separately. Run these commands in the application's Go module.
+
+```bash
+go install github.com/nuulabhq/goforest/cmd/forest@v0.7.0
+go get github.com/nuulabhq/goforest@v0.7.0
+go mod tidy
+forest version
+go list -m github.com/nuulabhq/goforest
+go test -race ./...
+```
+
+Expect `v0.7.0` in both listings. If an earlier Blueprint preview added a local `replace` directive, review it first. To switch that application to the tagged dependency, run `go mod edit -dropreplace=github.com/nuulabhq/goforest` before the upgrade. Recheck the active workspace.
+
+- **Transactions.** A [transaction](/docs/orm-data/transactions) now rejects a different engine or connection pool. Route each repository through the original engine and pass the transaction context through to the query. Recheck rollback and lock behavior. Locked and transaction-bound reads bypass the ORM cache.
+- **Streaming.** A slow consumer can receive a prefix of a [stream](/docs/ai-workflows-mcp/streaming). Select only the views you need, check for truncation and use the final result after `Wait`.
+- **Generators.** Run `forest generate resource Order --dry-run` before writing files. The CLI can now register a module in a minimal app using `forest.New(nil)`. Check the proposed edit to `main.go` or add `--no-register` to manage it yourself.
+- **Blueprint and SDKs.** Existing apps can keep their current routes. To adopt [Blueprint](/docs/cli-deployment/blueprints), preview `forest build --dry-run` in a separate directory and inspect the SQL and field permissions. For generated apps, run `forest sdk diff` before updating [clients](/docs/sdks). Check [session sharing](/docs/sdks/shared-sessions) and [account mail](/docs/sdks/account-mail) before a multi-server rollout.
+
 ## Verify and roll back
 
 [Rehearse an upgrade and rollback](/docs/upgrading/rehearsal) with separate binaries and shared test data.
@@ -224,4 +245,4 @@ Expect the module listing to end in `v0.6.1`. A local replacement overrides that
 3. If a check fails, keep the logs and restore the known-good artifact, application source, configuration, `go.mod` and `go.sum` together. Confirm any workspace replacement points back to the expected source.
 4. A dependency rollback leaves persisted data and schemas in place. If the previous version cannot read the new schema, use the migration's tested recovery plan before directing traffic back to it.
 
-For the complete release history, see the [changelog](https://github.com/nuulabhq/goforest/blob/v0.6.1/CHANGELOG.md). To investigate a specific error, use [Troubleshooting](/docs/troubleshooting).
+For the complete release history, see the [changelog](https://github.com/nuulabhq/goforest/blob/v0.7.0/CHANGELOG.md). To investigate a specific error, use [Troubleshooting](/docs/troubleshooting).

@@ -20,6 +20,9 @@ type recipeInput struct {
 	Budget  int    `json:"budget,omitempty"`
 }
 type recipeOutput struct {
+	Partial    []string    `json:"partial,omitempty"`
+	NextCursor string      `json:"next_cursor,omitempty"`
+	Workflow   string      `json:"workflow"`
 	Version    string      `json:"version"`
 	Warning    string      `json:"warning,omitempty"`
 	Pattern    string      `json:"pattern"`
@@ -50,14 +53,21 @@ func newRecipeCmd() *cobra.Command {
 	return cmd
 }
 func (c *cliServer) registerRecipe(srv *mcp.Server) {
-	mcp.AddTool(srv, "forest_recipe", "Find a versioned implementation pattern and nearby code. No writes.", func(ctx context.Context, in recipeInput) (recipeOutput, error) {
+	mcp.AddTool(srv, "forest_recipe", "Versioned pattern and code locations. Read only.", func(ctx context.Context, in recipeInput) (recipeOutput, error) {
 		c.mu.Lock()
 		defer c.mu.Unlock()
 		dir, err := c.projectDir(in.Project, "context")
 		if err != nil {
 			return recipeOutput{}, err
 		}
-		return recipe(ctx, dir, in)
+		out, err := recipe(ctx, dir, in)
+		if err == nil && out.Workflow == "inspect" {
+			out.Workflow = "forest_context"
+		}
+		if err == nil && c.allowRun {
+			out.Check = "forest_test"
+		}
+		return out, err
 	}, mcp.ReadOnly(), mcp.OpenWorld(false))
 }
 
@@ -83,11 +93,12 @@ func recipe(ctx context.Context, dir string, in recipeInput) (recipeOutput, erro
 		return o, errors.New("recipes cover v0.5.0, v0.6.0 and checkout. Check older versions with forest api")
 	}
 	tenant := has("tenant", "multitenant", "workspace")
+	existing := has("existing", "refactor")
 	if tenant {
 		o.Guardrails = append(o.Guardrails, "Resolve the tenant from a verified principal before decoding. Scope every store key and query to that tenant. Test missing credentials and cross-tenant access.")
 	}
 	switch {
-	case has("resource", "crud") || tenant && has("pag"):
+	case !existing && (has("resource", "crud") || tenant && has("pag")):
 		o.Pattern = "resource"
 		if next {
 			o.Preview = "forest generate resource Order"
@@ -132,6 +143,9 @@ func recipe(ctx context.Context, dir string, in recipeInput) (recipeOutput, erro
 			o.Code = "return forest.Paginate(c, rows)"
 		}
 		o.Guardrails = append(o.Guardrails, "Filter by access first, then order by a stable unique key. Use ORM pagination for database collections. Test duplicate query parameters and an empty last page.")
+	case existing && has("module", "provider", "service", "controller", "resource", "crud"):
+		o.Pattern = "existing code"
+		o.Guardrails = append(o.Guardrails, "Reuse the current routes and service. Check callers and tests before changing an exported signature.")
 	case has("module", "provider", "service", "controller"):
 		o.Pattern = "module"
 		o.Preview = "forest generate module Order --dry-run"
@@ -152,24 +166,49 @@ func recipe(ctx context.Context, dir string, in recipeInput) (recipeOutput, erro
 	if !next && o.Code == "" && o.Preview == "" {
 		o.Guardrails = append(o.Guardrails, fmt.Sprintf("Check %s with forest api for %s. New root helpers require v0.6.0 or a verified checkout.", o.Pattern, v.Version))
 	}
+	// A local edit rarely justifies a second discovery call. Prefer an
+	// available generator for new structures, and discovery for changes
+	// spanning boundaries. Never execute or enable a permission here.
+	o.Workflow = "go"
+	switch {
+	case o.Preview != "":
+		o.Workflow = "generate"
+	case tenant || has("existing", "refactor", "migration", "transaction", "idempotency", "retry", "atomic", "rollback"):
+		o.Workflow = "inspect"
+	}
+	if in.Budget == 0 {
+		in.Budget = 500
+	}
 	if v.Module != "" {
 		var p projectContext
 		if err := p.focus(ctx, dir, in.Task); err != nil {
 			return o, err
 		}
-		o.Locations = p.Matches[:min(3, len(p.Matches))]
-		o.Truncated = p.Truncated || len(p.Matches) > len(o.Locations)
-	}
-	if in.Budget == 0 {
-		in.Budget = 500
-	}
-	for len(o.Locations) > 0 && !fits(o, in.Budget) {
-		o.Truncated = true
-		o.Locations = o.Locations[:len(o.Locations)-1]
+		// Continue the same ranked search with context rather than asking
+		// the agent to fetch these declarations again. Preserve scan limits.
+		if len(p.Matches) > 3 {
+			p.Matches = p.Matches[:3]
+			p.partial("matches")
+		}
+		for {
+			p.taskCursor()
+			o.Locations, o.Partial, o.NextCursor, o.Truncated = p.Matches, p.Partial, p.NextCursor, p.Truncated
+			if len(o.Locations) == 0 || fits(o, in.Budget) {
+				break
+			}
+			p.Matches = p.Matches[:len(p.Matches)-1]
+			p.partial("budget")
+		}
+		if len(o.Locations) > 0 && o.Workflow == "inspect" {
+			o.Workflow = "go"
+		}
 	}
 	if !fits(o, in.Budget) {
 		o.Truncated = true
 		o.Code = ""
+		if !slices.Contains(o.Partial, "budget") {
+			o.Partial = append(o.Partial, "budget")
+		}
 	}
 	return o, nil
 }

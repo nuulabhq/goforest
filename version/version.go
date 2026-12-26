@@ -7,14 +7,14 @@ import (
 )
 
 // Release is the published version used by local development starters.
-const Release = "0.6.1"
+const Release = "0.7.0"
 
 // Development identifies the working tree separately from its default starter dependency.
-const Development = "v0.6.1-dev"
+const Development = "v0.7.0-dev"
 
 // Version can be stamped at build time via:
 //
-//	go build -ldflags "-X github.com/nuulabhq/goforest/version.Version=v0.6.1"
+//	go build -ldflags "-X github.com/nuulabhq/goforest/version.Version=v0.7.0"
 var Version = ""
 
 // Commit is optionally stamped at build time.

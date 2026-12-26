@@ -143,6 +143,8 @@ button:focus-visible { outline: 3px solid #ffe98a; outline-offset: -4px }
   .panorama:not([data-landmark="bridge"], [data-landmark="waterfall"]) .interact { inset: 6% auto auto .75rem }
 }
 @container (width < 500px) {
+  /* Keep the station signal clear of the pause control on narrow phones. */
+  .panorama[data-landmark="junction"] .painting { margin-left: -47% }
   .interact { padding-inline: .78rem; font-size: .75rem; min-height: 34px }
   .pause { width: 34px; min-height: 34px }
 }

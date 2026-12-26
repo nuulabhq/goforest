@@ -2,7 +2,7 @@
 
 Check which operations Forest verifies for each backend and build a deployment check for the query your application actually runs.
 
-This guide covers **Forest v0.6.1 with Go 1.26.0 or newer**. The expanded dialect registry, HTTP executors and document adapters arrived in [v0.4.0](/docs/upgrading). Start by identifying whether your application relies on SQL generation, a transport protocol or a particular storage behavior.
+This guide covers **Forest v0.7.0 with Go 1.26.0 or newer**. The expanded dialect registry, HTTP executors and document adapters arrived in [v0.4.0](/docs/upgrading). Start by identifying whether your application relies on SQL generation, a transport protocol or a particular storage behavior.
 
 | If you need to… | Start with | What the checks prove |
 | --- | --- | --- |
@@ -16,7 +16,7 @@ These checks run without cloud credentials. They leave server versions, account 
 
 [Test pagination and argument order](/docs/compatibility/driver-matrix) across three dialects.
 
-All 21 rows have a **SQL generation** check. The [dialect suite](https://github.com/nuulabhq/goforest/blob/v0.6.1/orm/dialects_extended_test.go) resolves each canonical name and requires nonempty DDL for a model with JSON, a vector and a timestamp. The table lists additional assertions where available, including [expression tests](https://github.com/nuulabhq/goforest/blob/v0.6.1/orm/orm_test.go). An alias selects SQL syntax. It grants no additional test coverage.
+All 21 rows have a **SQL generation** check. The [dialect suite](https://github.com/nuulabhq/goforest/blob/v0.7.0/orm/dialects_extended_test.go) resolves each canonical name and requires nonempty DDL for a model with JSON, a vector and a timestamp. The table lists additional assertions where available, including [expression tests](https://github.com/nuulabhq/goforest/blob/v0.7.0/orm/orm_test.go). An alias selects SQL syntax. It grants no additional test coverage.
 
 | Dialect | Connection needed to execute | Verified output | Check before deploying |
 | --- | --- | --- | --- |
@@ -88,7 +88,7 @@ A successful read leaves other operations untested. Follow the [driver matrix ex
 
 ## HTTP engines and catalogs
 
-The [datalake package](/reference/datalake) has eight HTTP query engines and one catalog client. Each row has an **HTTP fixture** in the [protocol tests](https://github.com/nuulabhq/goforest/blob/v0.6.1/datalake/datalake_test.go). Supply the relevant configuration to its constructor. These clients do not need a `database/sql` driver.
+The [datalake package](/reference/datalake) has eight HTTP query engines and one catalog client. Each row has an **HTTP fixture** in the [protocol tests](https://github.com/nuulabhq/goforest/blob/v0.7.0/datalake/datalake_test.go). Supply the relevant configuration to its constructor. These clients do not need a `database/sql` driver.
 
 | Service | Configuration for the tested path | Verified operation | Boundary |
 | --- | --- | --- | --- |
@@ -102,17 +102,17 @@ The [datalake package](/reference/datalake) has eight HTTP query engines and one
 | [Cloudflare D1](/reference/datalake#OpenCloudflareD1Engine) | Account ID, database ID and API token | Decode rows from a D1 REST query | The fixture exercises a single result set. |
 | [Iceberg REST](/reference/datalake#NewIcebergREST) | Catalog URI and bearer token | List namespaces and tables, load metadata and drop a fixture table | No data scan. Use a query engine to read table rows. |
 
-For ClickHouse, Snowflake, Databricks, BigQuery, Trino and Athena, Forest [interpolates arguments into SQL text](https://github.com/nuulabhq/goforest/blob/v0.6.1/datalake/rows.go) before submission. Keep SQL expressions, table names and file locations under application control. Check the [warehouse](https://github.com/nuulabhq/goforest/blob/v0.6.1/datalake/warehouses.go) and [federated](https://github.com/nuulabhq/goforest/blob/v0.6.1/datalake/federated.go) clients before relying on pagination or streaming for large results.
+For ClickHouse, Snowflake, Databricks, BigQuery, Trino and Athena, Forest [interpolates arguments into SQL text](https://github.com/nuulabhq/goforest/blob/v0.7.0/datalake/rows.go) before submission. Keep SQL expressions, table names and file locations under application control. Check the [warehouse](https://github.com/nuulabhq/goforest/blob/v0.7.0/datalake/warehouses.go) and [federated](https://github.com/nuulabhq/goforest/blob/v0.7.0/datalake/federated.go) clients before relying on pagination or streaming for large results.
 
 ## Document stores and time series
 
-The first seven adapters implement [nosql.Store](/reference/nosql#Store). The last row has its own time-series API. The [repository tests](https://github.com/nuulabhq/goforest/blob/v0.6.1/nosql/nosql_test.go) cover the in-memory implementation and HTTP fixtures. Redis has a separate [emulator check](#check-redis-locally) below.
+The first seven adapters implement [nosql.Store](/reference/nosql#Store). The last row has its own time-series API. The [repository tests](https://github.com/nuulabhq/goforest/blob/v0.7.0/nosql/nosql_test.go) cover the in-memory implementation and HTTP fixtures. Redis has a separate [emulator check](#check-redis-locally) below.
 
 | Backend | Connection | Verified operation and level | Boundary |
 | --- | --- | --- | --- |
 | [Memory](/reference/nosql#NewMemoryStore) | No external service | **Local** collection injection, put, get, filtered sort, count, delete and missing key | Documents live only in that store instance. |
 | [Redis](/reference/nosql#NewRedisStore) | `*redis.Client` from go-redis v9 | **Emulated** put, get, filtered find and delete | `Find` reads the entire hash. The caller closes the client. |
-| [DynamoDB](/reference/nosql#NewDynamoDB) | Region, AWS credentials and table | **HTTP** signed put, get and paged scans in the checkout | `Find` follows scan keys until the filtered page fills. Sorting and counting read the entire table. The published v0.6.1 adapter stops after a single scan. |
+| [DynamoDB](/reference/nosql#NewDynamoDB) | Region, AWS credentials and table | **HTTP** signed put, get and paged scans in v0.7.0 | `Find` follows scan keys until the filtered page fills. Sorting and counting read the entire table. The v0.6.1 adapter stops after a single scan. |
 | [Elasticsearch or OpenSearch](/reference/nosql#NewElasticsearch) | Endpoint, API key and index | **HTTP** put and filtered search | The fixture exercises one search response. Check index mappings for term matches. |
 | [Firestore](/reference/nosql#NewFirestore) | Project and access token | **HTTP** write then read a string and integer | `Find` applies equality filters locally after the remote limit and offset. |
 | [CouchDB or Cloudant](/reference/nosql#NewCouchDB) | Endpoint, username, password and database | **HTTP** put and delete with revision lookup | `Count` counts returned Mango documents. Verify pagination for large sets. |
@@ -121,7 +121,7 @@ The first seven adapters implement [nosql.Store](/reference/nosql#Store). The la
 
 ### Check Redis locally
 
-This optional test runs a disposable server on loopback with `miniredis`. It exercises the [Redis adapter](https://github.com/nuulabhq/goforest/blob/v0.6.1/nosql/nosql.go) without touching a real Redis database. In a shell at the root of your Forest checkout, create a temporary Go module.
+This optional test runs a disposable server on loopback with `miniredis`. It exercises the [Redis adapter](https://github.com/nuulabhq/goforest/blob/v0.7.0/nosql/nosql.go) without touching a real Redis database. In a shell at the root of your Forest checkout, create a temporary Go module.
 
 ```bash
 root=$(pwd)
@@ -129,7 +129,7 @@ probe=$(mktemp -d)
 cd "$probe"
 go mod init sample.org/compatibility
 go mod edit -replace github.com/nuulabhq/goforest="$root"
-go mod edit -require github.com/nuulabhq/goforest@v0.6.1
+go mod edit -require github.com/nuulabhq/goforest@v0.7.0
 go get github.com/alicebob/miniredis/v2@v2.35.0
 ```
 

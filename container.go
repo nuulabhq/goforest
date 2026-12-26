@@ -188,11 +188,43 @@ type Container struct {
 	defs      map[reflect.Type]ProviderDef
 	instances map[reflect.Type]any
 	order     []reflect.Type // instantiation order for deterministic lifecycle hooks
+	pending   map[reflect.Type]*providerBuild
+	graphMu   *sync.Mutex    // shared by the root and its children for cycle detection
+	building  *providerBuild // set only on the view passed to a constructor
+}
+
+// Concurrent resolutions share a result, including an error or panic. Only
+// successes enter the scope cache, so later calls can retry a failed build.
+type providerBuild struct {
+	done       chan struct{}
+	value      any
+	err        error
+	panicValue any
+	needs      []*providerBuild // active dependencies, protected by graphMu
+}
+
+// Waiting on a different builder can introduce a cycle across goroutines
+// even when each individual constructor stack is acyclic.
+func (b *providerBuild) dependsOn(target *providerBuild, seen map[*providerBuild]bool) bool {
+	if b == target {
+		return true
+	}
+	if seen[b] {
+		return false
+	}
+	seen[b] = true
+	for _, dep := range b.needs {
+		if dep.dependsOn(target, seen) {
+			return true
+		}
+	}
+	return false
 }
 
 // NewContainer creates a root DI container.
 func NewContainer() *Container {
 	return &Container{
+		graphMu:   new(sync.Mutex),
 		defs:      make(map[reflect.Type]ProviderDef),
 		instances: make(map[reflect.Type]any),
 	}
@@ -201,14 +233,16 @@ func NewContainer() *Container {
 // Child creates a request-scoped child container sharing singleton definitions
 // and instances with its parent, while isolating ScopeRequest instances.
 func (c *Container) Child() *Container {
-	if c.source != nil {
-		return c.source.Child().forModule(c.ref)
-	}
-	return &Container{
-		parent:    c,
+	base := c.base()
+	child := &Container{
+		graphMu:   base.graphMu,
+		parent:    base,
 		defs:      make(map[reflect.Type]ProviderDef),
 		instances: make(map[reflect.Type]any),
 	}
+	view := child.forModule(c.ref)
+	view.building = c.building
+	return view
 }
 
 // Register adds one or more ProviderDefs to the container.
@@ -237,6 +271,9 @@ func (c *Container) Override(def ProviderDef) {
 	def.module = c.defs[def.provides].module
 	c.defs[def.provides] = def
 	delete(c.instances, def.provides)
+	// An in-progress build can finish for its existing callers, but must
+	// never publish a stale value after the override.
+	delete(c.pending, def.provides)
 }
 
 // Has reports whether a provider for type T is registered in this container or its ancestors.
@@ -245,7 +282,7 @@ func Has[T any](c *Container) bool {
 }
 
 func (c *Container) hasType(t reflect.Type) bool {
-	if c.ref != nil {
+	if c.source != nil {
 		def, _, ok := c.base().lookupDef(t)
 		return ok && c.visible(def)
 	}
@@ -441,37 +478,95 @@ func (c *Container) resolveType(t reflect.Type, stack []reflect.Type) (any, erro
 		return nil, fmt.Errorf("forest: no provider registered for type %v", t)
 	}
 
-	// Determine where instances are cached based on scope.
-	cacheTarget := owner
+	if def.scope == ScopeTransient {
+		view := c.forModule(def.module)
+		if view != c {
+			view.building = c.building
+		}
+		return def.build(view, append(stack, t))
+	}
+	target := owner
 	if def.scope == ScopeRequest {
-		cacheTarget = c.base()
+		target = c.base()
+	}
+	target.mu.RLock()
+	inst, exists := target.instances[t]
+	target.mu.RUnlock()
+	if exists {
+		return inst, nil
 	}
 
-	if def.scope == ScopeSingleton || def.scope == ScopeRequest {
-		cacheTarget.mu.RLock()
-		inst, exists := cacheTarget.instances[t]
-		cacheTarget.mu.RUnlock()
-		if exists {
-			return inst, nil
+	return c.construct(target, def, stack)
+}
+
+// construct coalesces cache misses by type and scope. Never hold a container
+// lock while invoking a constructor or waiting for it. Factories can resolve
+// other providers, including in other scopes.
+func (c *Container) construct(target *Container, def ProviderDef, stack []reflect.Type) (any, error) {
+	t := def.provides
+	target.mu.Lock()
+	if inst, exists := target.instances[t]; exists {
+		target.mu.Unlock()
+		return inst, nil
+	}
+	call := target.pending[t]
+	leader := call == nil
+	if leader {
+		if target.pending == nil {
+			target.pending = make(map[reflect.Type]*providerBuild)
 		}
+		call = &providerBuild{done: make(chan struct{})}
+		target.pending[t] = call
 	}
+	target.mu.Unlock()
 
-	nextStack := append(append([]reflect.Type(nil), stack...), t)
-	inst, err := def.build(c.forModule(def.module), nextStack)
-	if err != nil {
-		return nil, err
-	}
-
-	if def.scope == ScopeSingleton || def.scope == ScopeRequest {
-		cacheTarget.mu.Lock()
-		if existing, exists := cacheTarget.instances[t]; exists {
-			cacheTarget.mu.Unlock()
-			return existing, nil
+	if parent := c.building; parent != nil {
+		target.graphMu.Lock()
+		select {
+		case <-parent.done: // A factory retained its view after construction.
+		default:
+			if !leader && call.dependsOn(parent, make(map[*providerBuild]bool)) {
+				target.graphMu.Unlock()
+				return nil, fmt.Errorf("forest: circular dependency detected while resolving %v", t)
+			}
+			parent.needs = append(parent.needs, call)
 		}
-		cacheTarget.instances[t] = inst
-		cacheTarget.order = append(cacheTarget.order, t)
-		cacheTarget.mu.Unlock()
+		target.graphMu.Unlock()
+	}
+	if !leader {
+		<-call.done
+		if call.panicValue != nil {
+			panic(call.panicValue)
+		}
+		return call.value, call.err
 	}
 
-	return inst, nil
+	finished := false
+	defer func() {
+		if !finished {
+			call.panicValue = recover()
+			call.err = fmt.Errorf("forest: constructor for %v exited without returning", t)
+		}
+		target.mu.Lock()
+		if target.pending[t] == call {
+			delete(target.pending, t)
+			if call.err == nil {
+				target.instances[t] = call.value
+				target.order = append(target.order, t)
+			}
+		}
+		target.graphMu.Lock()
+		call.needs = nil
+		close(call.done)
+		target.graphMu.Unlock()
+		target.mu.Unlock()
+		if call.panicValue != nil {
+			panic(call.panicValue)
+		}
+	}()
+	view := c.forModule(def.module)
+	scope := &Container{source: view.base(), ref: view.ref, building: call}
+	call.value, call.err = def.build(scope, append(stack, t))
+	finished = true
+	return call.value, call.err
 }

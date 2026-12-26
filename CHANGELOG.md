@@ -2,6 +2,18 @@
 
 All notable changes to **Forest** (`github.com/nuulabhq/goforest`) are documented in this file.
 
+## [v0.7.0] — 2026-12-26
+
+Install the CLI with `go install github.com/nuulabhq/goforest/cmd/forest@v0.7.0`. In an existing module run `go get github.com/nuulabhq/goforest@v0.7.0`. Both require Go 1.26.0 or later.
+
+- Preview a [Blueprint](docs/content/cli-deployment/15-blueprints.md), inspect an existing database and generate migrations, REST and GraphQL APIs. Review the plan and its file changes before applying it.
+- Use `forest discover --json` or the `forest://discover` MCP resource to inspect a project and find the next command. Agents can request smaller, task-specific results and preview generation.
+- Build [client applications](docs/content/21-sdks.md) with the bundled TypeScript SDK preview or generate Swift, Kotlin and Dart clients. The SDK download keeps its own preview version, `0.1.0-dev.0`.
+- Configure shared sessions, authentication and email delivery. See [the shop tutorial](docs/content/learn/03-shop.md) for the generated API and client working together.
+- Includes fixes for concurrent provider resolution, database transaction isolation, streaming and workflow scheduling.
+
+The five CLI downloads cover macOS and Linux on AMD64 and ARM64, plus Windows x64. The Linux image runs the same CLI binaries as a non-root user. Run `docker run --rm ghcr.io/nuulabhq/goforest:v0.7.0 version` or download the multi-platform OCI archive. The image contains the CLI only. Commands that compile Go projects require a Go toolchain.
+
 ## [v0.6.1] — 2026-12-25
 
 - Windows x64 users can now build Forest applications and run the CLI. The disk health check queries the space available to the current Windows user, including disk quotas. The macOS and Linux checks continue to use the existing filesystem API.

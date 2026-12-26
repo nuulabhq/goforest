@@ -1,6 +1,7 @@
 import { getAllDocPages, type DocPage } from './docs'
 
 export interface SearchHit {
+  checkoutOnly?: boolean
   slug: string
   url: string
   title: string
@@ -22,6 +23,7 @@ interface IndexedPassage {
   tf: Map<string, number>
   len: number
   isTitle?: boolean
+  labelTerms?: Set<string>
 }
 
 const SYNONYMS = new Map(Object.entries({
@@ -43,6 +45,10 @@ const SYNONYMS = new Map(Object.entries({
   ai: ['llm', 'agent', 'rag', 'fakemodel', 'budget', 'pricing', 'approval', 'stream'],
 }))
 
+// Keep the full query for exact headings, API names and error messages.
+// Conversational words should not outweigh the subject in a ranked search.
+const questionWords = new Set(['how', 'do', 'does', 'can', 'could', 'should', 'what', 'where', 'to', 'the', 'my', 'in', 'is', 'with', 'for', 'you'])
+const setupVerbs = new Set(['connect', 'configure', 'enable', 'install', 'use', 'setup'])
 const K1 = 1.2
 const B = 0.75
 
@@ -55,6 +61,8 @@ const indexes = new Map<string, SearchIndex>()
 
 function stem(w: string): string {
   if (w.length <= 3) return w
+  if (w === 'postgres' || w === 'postgresql') return 'postgres'
+  if (/^paginat(e[ds]?|ing|ion)$/.test(w)) return 'pagination'
   if (w.endsWith('ies') && w.length > 4) return w.slice(0, -3) + 'y'
   if (w.endsWith('ing') && w.length > 5) return w.slice(0, -3)
   if (w.endsWith('ed') && w.length > 4) return w.slice(0, -2)
@@ -106,7 +114,8 @@ async function getIndex(version: string) {
     for (const tok of tf.keys()) {
       df.set(tok, (df.get(tok) ?? 0) + 1)
     }
-    passages.push({ page, heading, headingId, text: clean, tf, len: tokens.length, isTitle })
+    const labelTerms = isTitle ? new Set(tokenize(heading || page.title)) : undefined
+    passages.push({ page, heading, headingId, text: clean, tf, len: tokens.length, isTitle, labelTerms })
   }
 
   for (const page of pages) {
@@ -178,6 +187,7 @@ export async function searchDocs(rawQuery: string, version: string, limit = 12):
   if (!q) {
     const pages = await getAllDocPages(version)
     return pages.filter(p => !p.parentSlug).slice(0, 8).map((p) => ({
+      checkoutOnly: p.checkoutOnly,
       slug: p.slug,
       url: `/docs/${p.slug}`,
       title: p.shortTitle,
@@ -192,27 +202,33 @@ export async function searchDocs(rawQuery: string, version: string, limit = 12):
 
   const { passages, df, avgLen } = await getIndex(version)
   const N = passages.length
-  const rawTerms = q.toLowerCase().split(/[^a-z0-9]+/).filter((t) => t.length >= 2)
+  const words = q.toLowerCase().split(/[^a-z0-9]+/).filter((t) => t.length >= 2)
+  const subjects = words.filter(term => !questionWords.has(term))
+  const rawTerms = subjects.length ? subjects : words
+  const direct = new Set(rawTerms.map(stem))
   const expanded = new Map<string, number>()
 
   for (const rt of rawTerms) {
     const st = stem(rt)
-    expanded.set(st, 1.0)
+    // In “enable MFA” the feature carries more information than the verb.
+    expanded.set(st, direct.size > 1 && setupVerbs.has(rt) ? 0.35 : 1)
     const syns = SYNONYMS.get(rt) ?? SYNONYMS.get(st)
     if (syns) {
       for (const s of syns) {
         const ss = stem(s)
-        if (!expanded.has(ss)) expanded.set(ss, 0.65)
+        if (!expanded.has(ss)) expanded.set(ss, direct.size > 1 ? 0.25 : 0.65)
       }
     }
   }
 
   const needle = q.toLowerCase()
-  const scored: { p: IndexedPassage; score: number }[] = []
+  const scored: { p: IndexedPassage; score: number; exact: boolean }[] = []
   for (const p of passages) {
     let score = 0
+    let matched = 0
     for (const [term, weight] of expanded) {
       let freq = p.tf.get(term) ?? 0
+      if (freq && direct.has(term)) matched++
       let matchWeight = weight
 
       // Prefix & 1-edit typo fallback
@@ -239,32 +255,46 @@ export async function searchDocs(rawQuery: string, version: string, limit = 12):
       }
     }
     if (score > 0) {
+      let exact = false
+      if (direct.size > 1 && matched === direct.size) score *= 1.5
       if (p.isTitle) score *= 1.45
       if (p.text.toLowerCase().includes(needle)) score *= 1.3
       if (p.isTitle) {
         const label = (p.heading || p.page.title).toLowerCase()
         const slug = p.page.slug.split('/').at(-1)!.replaceAll('-', ' ')
-        if (label === needle || (!p.heading && slug === needle)) score += 500
+        // Plural chapter slugs also serve singular queries such as “soft delete”.
+        exact = label === needle || (!p.heading && (slug === needle || slug === needle + 's'))
+        if (exact) score += 500
         else if (!p.heading && label.includes(needle)) score *= 2
+        else if (p.labelTerms && direct.size) {
+          let coverage = 0
+          for (const term of direct) if (p.labelTerms.has(term)) coverage++
+          score *= 1 + coverage / direct.size
+        }
       }
-      scored.push({ p, score })
+      scored.push({ p, score, exact })
     }
   }
 
-  scored.sort((a, b) => b.score - a.score)
+  scored.sort((a, b) => Number(b.exact) - Number(a.exact) || b.score - a.score)
 
   // A heading and its matching body text both lead to the same destination.
   const seen = new Set<string>()
   const perPage = new Map<string, number>()
   const hits: SearchHit[] = []
-  for (const { p, score } of scored) {
+  const deferred: SearchHit[] = []
+  for (const { p, score, exact } of scored) {
     const count = perPage.get(p.page.slug) ?? 0
     const url = p.headingId ? `/docs/${p.page.slug}#${p.headingId}` : `/docs/${p.page.slug}`
+    // Reserve the first three spots for different chapters unless a user
+    // asked for the exact heading, including repeated heading titles.
     if (count >= 2 || seen.has(url)) continue
+    const results = count && hits.length < 3 && !exact ? deferred : hits
     seen.add(url)
     perPage.set(p.page.slug, count + 1)
     const highlighted = highlightSnippet(p.isTitle && !p.heading ? p.page.description : p.text, rawTerms)
-    hits.push({
+    results.push({
+      checkoutOnly: p.page.checkoutOnly,
       slug: p.page.slug,
       url,
       title: p.page.shortTitle,
@@ -279,5 +309,6 @@ export async function searchDocs(rawQuery: string, version: string, limit = 12):
     })
     if (hits.length >= limit) break
   }
-  return hits
+  hits.splice(3, 0, ...deferred)
+  return hits.slice(0, limit)
 }

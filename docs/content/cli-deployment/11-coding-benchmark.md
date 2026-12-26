@@ -46,11 +46,22 @@ forest benchmark summary "$work/registration" --json
 
 The input count includes cached tokens. The cached subset cannot exceed the input count. Leave unavailable measurements out of the grade. The summary reports median and nearest-rank p95 for input tokens and time through first success. `input_tokens_per_solved` and `cost_usd_per_solved` divide usage through each trial’s first success or final unsuccessful submission by the number solved. These fields require complete observations and at least one solution. This keeps failed attempts in the cost while avoiding repeated counting of cumulative observations.
 
+### Import a complete provider log
+
+The CLI also accepts `forest benchmark grade "$work/registration" --usage-file usage.jsonl --json`. Export one normalized line for each provider request through submission, including retries. The following numbers are illustrative.
+
+```jsonl
+{"input_tokens":4200,"cached_input_tokens":900,"output_tokens":750}
+{"input_tokens":1000,"cached_input_tokens":500,"output_tokens":200}
+```
+
+This records two calls, 5,200 input tokens including 1,400 cached tokens, and 950 output tokens. The grader rejects unknown fields and conflicting token or model call flags. Keep prompts, generated text and credentials out of this file. Repeat all lines from earlier attempts when regrading because measurements are cumulative. If the provider omits caching details on any call, the cached total stays unknown. The summary reports input, output and cached tokens per solved task only for metrics observed across every trial. Leave the file out when you can only measure shell text.
+
 Use the [published agent benchmarks](/docs/observability-benchmarks#agent-benchmarks) to see how to distinguish tool response sizes, end-to-end provider usage and voluntary choice.
 
 ## Compare five Go frameworks
 
-Start with an endpoint and two frameworks if you want a quick rehearsal. The v0.6.1 CLI pins Forest v0.6.1, Gin v1.12.0, Fiber v3.8.0, Echo v5.5.0 and Chi v5.5.0. Each app uses the actual router for its framework.
+Start with an endpoint and two frameworks if you want a quick rehearsal. The v0.7.0 CLI pins Forest v0.7.0, Gin v1.12.0, Fiber v3.8.0, Echo v5.5.0 and Chi v5.5.0. Each app uses the actual router for its framework.
 
 ```bash
 forest benchmark list --framework gin

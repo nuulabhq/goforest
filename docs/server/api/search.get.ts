@@ -2,8 +2,6 @@ import type { Example } from '~~/shared/manual'
 import { releasePath } from '~~/shared/manual'
 import { searchDocs, type SearchHit } from '../utils/search'
 
-const namesByRelease = new Map<string, Record<string, string[]>>()
-
 export default defineEventHandler(async event => {
   const { version, revision } = await releaseFor(event)
   const base = releasePath(version, useRuntimeConfig().public.forestVersion)
@@ -13,21 +11,20 @@ export default defineEventHandler(async event => {
   const needle = q.toLowerCase().replace(/\(\)$/, '')
   const guides = (await searchDocs(q, version)).map(hit => ({ ...hit, url: base + hit.url }))
   const matches: SearchHit[] = []
-  function add(url: string, title: string, trail: string, snippet: string, score: number) {
-    matches.push({ slug: url, url, title, trail, section: trail, score, snippet, landmark: 'Trailhead Cabin', landmarkId: 'cabin' })
+  function add(url: string, title: string, trail: string, snippet: string, score: number, checkoutOnly?: boolean) {
+    matches.push({ checkoutOnly, slug: url, url, title, trail, section: trail, score, snippet, landmark: 'Trailhead Cabin', landmarkId: 'cabin' })
   }
   if (needle.length > 1) {
-    const names = namesByRelease.get(version) ?? await manual<Record<string, string[]>>(version + '/lookup')
-    namesByRelease.set(version, names)
+    const [names, preview] = await Promise.all([apiNames(version), apiAvailability(version)])
     for (const [key, ids] of Object.entries(names)) {
       const url = base + '/reference/' + key
-      if (key.includes(needle)) add(url, key, 'Go package', ids.length + ' exported declarations', key === needle ? 5 : 2)
+      if (key.includes(needle)) add(url, key, 'Go package', ids.length + ' exported declarations', key === needle ? 5 : 2, preview(key))
       for (const id of ids) {
         const full = key + '.' + id
         const term = full.toLowerCase()
         if (!term.includes(needle)) continue
         const score = term === needle ? 7 : term.endsWith('.' + needle) ? 6 : term.startsWith(needle) ? 3 : 1
-        add(url + '#' + id, full, 'Go API', 'Declaration and source in ' + key, score)
+        add(url + '#' + id, full, 'Go API', 'Declaration and source in ' + key, score, preview(key, id))
       }
     }
     if (!base) {
@@ -44,6 +41,6 @@ export default defineEventHandler(async event => {
   const hits = guides.slice(0, limit)
   return {
     query: q, version, revision,
-    hits: query.compact === '1' ? hits.map(({ title, heading, url }) => ({ title, heading, url })) : hits,
+    hits: query.compact === '1' ? hits.map(({ title, heading, url, checkoutOnly }) => ({ title, heading, url, checkoutOnly })) : hits,
   }
 })

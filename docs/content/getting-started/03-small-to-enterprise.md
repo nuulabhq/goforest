@@ -4,7 +4,7 @@ Start with a tested HTTP service, move its data into SQLite and exercise a backg
 
 ## Start with a working vertical slice
 
-Install the [v0.6.1 CLI](/docs/getting-started#scaffold-a-new-application). Choose SQLite up front to keep the example self-contained. Use a new directory and leave `DATABASE_URL` unset so the starter uses its local database.
+Install the [v0.7.0 CLI](/docs/getting-started#scaffold-a-new-application). Choose SQLite up front to keep the example self-contained. Use a new directory and leave `DATABASE_URL` unset so the starter uses its local database.
 
 ```bash
 forest new ranger --module example.com/ranger --database sqlite --verify

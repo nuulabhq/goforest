@@ -64,7 +64,7 @@ For direct browser uploads to S3/R2/MinIO, call `s3Disk.PresignedPutURL("uploads
 
 ## 2. Transactional Mail (`mail/`)
 
-[Send mail and verify notifications](/docs/batteries-ecosystem/mail-notifications).
+[Send mail and verify notifications](/docs/batteries-ecosystem/mail-notifications). In Forest v0.7.0, [connect Resend, Mailgun, SES, Gmail, Microsoft 365 or another provider](/docs/sdks/email-providers) with `mail.FromEnv()`.
 
 Package `github.com/nuulabhq/goforest/mail` provides `Mailer`, pure-Go MIME email construction (`BuildMIME`), template rendering, queue integration, and test assertions.
 
@@ -72,6 +72,7 @@ Package `github.com/nuulabhq/goforest/mail` provides `Mailer`, pure-Go MIME emai
 
 | Driver | Constructor | Use Case |
 | --- | --- | --- |
+| `HTTPDriver` | `mail.NewHTTPDriver(mail.HTTPConfig{...})` | Provider APIs, regional endpoints and rotating AWS or OAuth credentials in v0.7.0 |
 | `SMTPDriver` | `mail.NewSMTPDriver(mail.SMTPConfig{...})` | Pure-Go `net/smtp` with implicit TLS (465) or STARTTLS (587) & base64 attachments |
 | `ResendDriver` | `mail.NewResendDriver(apiKey, endpoint...)` | Resend HTTP API (or compatible endpoint) |
 | `FakeDriver` | `mail.NewFakeDriver()` | Captures emails in memory (`Sent()`, `HasSentTo(email, subjectSubstr...)`, `Reset()`) |

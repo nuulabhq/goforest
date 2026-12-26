@@ -9,7 +9,18 @@ const [current, stable] = JSON.parse(readFileSync(docs + '.cache/manual/versions
 const packageVersion = JSON.parse(readFileSync(docs + 'package.json', 'utf8')).version
 
 export default defineNuxtConfig({
-  runtimeConfig: { public: { forestVersion: current.version as string, forestStable: (stable?.version ?? 'v' + packageVersion) as string } },
+  runtimeConfig: {
+    public: {
+      forestVersion: current.version as string,
+      forestStable: (stable?.version ?? 'v' + packageVersion) as string,
+      sdkPreview: !stable?.guides.includes('21-sdks.md'),
+    },
+  },
+  // A visible directory contains dozens of guides. Wait for intent before
+  // fetching the next guide's full, syntax-highlighted payload.
+  experimental: {
+    defaults: { nuxtLink: { prefetchOn: { visibility: false, interaction: true } } },
+  },
   hooks: {
     'pages:extend'(pages) {
       for (const page of [...pages]) {
@@ -19,6 +30,8 @@ export default defineNuxtConfig({
     },
   },
   routeRules: {
+    // A crawled static response would ignore the release and revision query.
+    '/api/quickstart': { prerender: false },
     '/llms.txt': { prerender: false },
     '/llms-full.txt': { prerender: false },
     '/learn': { redirect: '/docs/learn' },

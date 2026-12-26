@@ -61,6 +61,52 @@ type TxExecutor interface {
 type ormTxKey struct{}
 type ormTxDepthKey struct{}
 
+type transaction struct {
+	owner *Engine
+	tx    TxExecutor
+}
+
+// ErrTransactionMismatch indicates use of another engine's transaction
+// or replacement of the active transaction by query middleware.
+var ErrTransactionMismatch = errors.New("orm: transaction context mismatch")
+
+func transactionFrom(ctx context.Context) *transaction {
+	tx, _ := ctx.Value(ormTxKey{}).(*transaction)
+	return tx
+}
+
+// Bind raw db.WithTx contexts to the matching PGX engine before middleware
+// runs. The same identity then protects reads, writes and nested savepoints.
+func (e *Engine) transactionContext(ctx context.Context) (context.Context, *transaction, error) {
+	if tx := transactionFrom(ctx); tx != nil {
+		if tx.owner != e {
+			return ctx, nil, fmt.Errorf("%w: transaction belongs to another engine", ErrTransactionMismatch)
+		}
+		return ctx, tx, nil
+	}
+	if _, active := db.TxFromContext(ctx); !active {
+		return ctx, nil, nil
+	}
+	pg, ok := e.exec.(*pgxDBExecutor)
+	if !ok {
+		return ctx, nil, fmt.Errorf("%w: active db.WithTx requires its own PGX pool", ErrTransactionMismatch)
+	}
+	tx, ok := pg.db.Q(ctx).(pgx.Tx)
+	if !ok {
+		return ctx, nil, fmt.Errorf("%w: %w", ErrTransactionMismatch, db.ErrTransactionMismatch)
+	}
+	bound := &transaction{owner: e, tx: &pgxTxAdapter{tx: tx}}
+	return context.WithValue(ctx, ormTxKey{}, bound), bound, nil
+}
+
+func inTransaction(ctx context.Context) bool {
+	if transactionFrom(ctx) != nil {
+		return true
+	}
+	_, active := db.TxFromContext(ctx)
+	return active
+}
+
 // QueryEvent carries metadata about an ORM operation passed to QueryMiddleware
 // (Prisma $use / $extends style).
 type QueryEvent struct {
@@ -186,21 +232,18 @@ func (e *Engine) Close() error {
 	return e.exec.Close()
 }
 
-// activeExecutor returns the active transaction from ctx if inside Transaction(),
-// otherwise the engine's base executor.
-func (e *Engine) activeExecutor(ctx context.Context) Executor {
-	if tx, ok := ctx.Value(ormTxKey{}).(TxExecutor); ok && tx != nil {
-		return tx
-	}
-	return e.exec
-}
-
 // Transaction executes fn inside a database transaction. The transaction is
 // propagated through ctx so every Repository and QueryBuilder automatically
 // participates. Nested Transaction calls use SQL SAVEPOINTs so an inner
-// rollback does not abort the outer transaction.
+// rollback does not abort the outer transaction. Passing the transaction's
+// context to another engine returns ErrTransactionMismatch.
 func (e *Engine) Transaction(ctx context.Context, fn func(ctx context.Context) error) error {
-	if outerTx, nested := ctx.Value(ormTxKey{}).(TxExecutor); nested && outerTx != nil {
+	ctx, outer, err := e.transactionContext(ctx)
+	if err != nil {
+		return err
+	}
+	if outer != nil {
+		outerTx := outer.tx
 		depth, _ := ctx.Value(ormTxDepthKey{}).(int)
 		depth++
 		spName := fmt.Sprintf("forest_sp_%d", depth)
@@ -224,12 +267,19 @@ func (e *Engine) Transaction(ctx context.Context, fn func(ctx context.Context) e
 		return nil
 	}
 
+	// Make raw PGX operations on this pool part of the ORM transaction too.
+	if pg, ok := e.exec.(*pgxDBExecutor); ok {
+		return pg.db.WithTx(ctx, func(c context.Context) error {
+			tx, _ := db.TxFromContext(c)
+			return fn(context.WithValue(c, ormTxKey{}, &transaction{owner: e, tx: &pgxTxAdapter{tx: tx}}))
+		})
+	}
+
 	tx, err := e.exec.Begin(ctx)
 	if err != nil {
 		return fmt.Errorf("orm: begin transaction: %w", err)
 	}
-	txCtx := context.WithValue(ctx, ormTxKey{}, tx)
-	txCtx = context.WithValue(txCtx, ormTxDepthKey{}, 0)
+	txCtx := context.WithValue(ctx, ormTxKey{}, &transaction{owner: e, tx: tx})
 	defer func() {
 		if r := recover(); r != nil {
 			_ = tx.Rollback(ctx)
@@ -246,71 +296,86 @@ func (e *Engine) Transaction(ctx context.Context, fn func(ctx context.Context) e
 	return nil
 }
 
-func (e *Engine) execSQL(ctx context.Context, table, op, query string, args ...any) (ExecResult, error) {
-	ctx, sp := trace.Start(ctx, trace.KindInternal, fmt.Sprintf("orm.%s %s", op, table),
+// runSQL keeps routing, middleware, and observation consistent for writes,
+// result sets and single-row scans.
+func (e *Engine) runSQL(ctx context.Context, evt QueryEvent, allowReplica bool, run func(context.Context, Executor) error) error {
+	ctx, outer, err := e.transactionContext(ctx)
+	if err != nil {
+		return err
+	}
+	ctx, sp := trace.Start(ctx, trace.KindInternal, fmt.Sprintf("orm.%s %s", evt.Operation, evt.Table),
 		trace.WithAttrs(map[string]any{
 			"db.system":    e.dialect.Name(),
-			"db.table":     table,
-			"db.operation": op,
-			"db.statement": query,
+			"db.table":     evt.Table,
+			"db.operation": evt.Operation,
+			"db.statement": evt.SQL,
 		}),
 	)
-	var res ExecResult
 	start := time.Now()
-	err := e.runMiddleware(ctx, QueryEvent{Table: table, Operation: op, SQL: query, Args: args}, func(c context.Context) error {
-		var execErr error
-		res, execErr = e.activeExecutor(c).Exec(c, query, args...)
-		return execErr
+	err = e.runMiddleware(ctx, evt, func(c context.Context) error {
+		tx := transactionFrom(c)
+		if outer != nil && tx != outer {
+			return fmt.Errorf("%w: middleware replaced transaction context", ErrTransactionMismatch)
+		}
+		if tx != nil {
+			if tx.owner != e {
+				return ErrTransactionMismatch
+			}
+			return run(c, tx.tx)
+		}
+		if allowReplica && len(e.replicas) != 0 && !inTransaction(c) {
+			idx := (e.replicaSeq.Add(1) - 1) % uint64(len(e.replicas))
+			return run(c, e.replicas[idx])
+		}
+		return run(c, e.exec)
 	})
-	e.observeQuery(table, op, query, time.Since(start), err)
+	e.observeQuery(evt.Table, evt.Operation, evt.SQL, time.Since(start), err)
 	sp.End(err)
+	return err
+}
+
+func (e *Engine) execSQL(ctx context.Context, table, op, query string, args ...any) (ExecResult, error) {
+	var res ExecResult
+	err := e.runSQL(ctx, QueryEvent{Table: table, Operation: op, SQL: query, Args: args}, false, func(c context.Context, target Executor) error {
+		var err error
+		res, err = target.Exec(c, query, args...)
+		return err
+	})
 	return res, err
 }
 
 func (e *Engine) querySQL(ctx context.Context, table, op, query string, args ...any) (Rows, error) {
-	ctx, sp := trace.Start(ctx, trace.KindInternal, fmt.Sprintf("orm.%s %s", op, table),
-		trace.WithAttrs(map[string]any{
-			"db.system":    e.dialect.Name(),
-			"db.table":     table,
-			"db.operation": op,
-			"db.statement": query,
-		}),
-	)
+	return e.queryRows(ctx, op != "migrate_status", table, op, query, args...)
+}
+
+func (e *Engine) queryRows(ctx context.Context, allowReplica bool, table, op, query string, args ...any) (Rows, error) {
 	var rows Rows
-	start := time.Now()
-	err := e.runMiddleware(ctx, QueryEvent{Table: table, Operation: op, SQL: query, Args: args}, func(c context.Context) error {
-		var qErr error
-		target := e.activeExecutor(c)
-		if op != "migrate_status" {
-			target = e.readExecutor(c)
-		}
-		rows, qErr = target.Query(c, query, args...)
-		return qErr
+	err := e.runSQL(ctx, QueryEvent{Table: table, Operation: op, SQL: query, Args: args}, allowReplica, func(c context.Context, target Executor) error {
+		var err error
+		rows, err = target.Query(c, query, args...)
+		return err
 	})
-	e.observeQuery(table, op, query, time.Since(start), err)
-	sp.End(err)
+	if err != nil && rows != nil {
+		// Middleware can reject a successful query after the driver returns.
+		_ = rows.Close()
+		return nil, err
+	}
 	return rows, err
 }
 
+type rowScanner func(...any) error
+
+func (scan rowScanner) Scan(dest ...any) error { return scan(dest...) }
+
 func (e *Engine) queryRowSQL(ctx context.Context, table, op, query string, args ...any) Row {
-	ctx, sp := trace.Start(ctx, trace.KindInternal, fmt.Sprintf("orm.%s %s", op, table),
-		trace.WithAttrs(map[string]any{
-			"db.system":    e.dialect.Name(),
-			"db.table":     table,
-			"db.operation": op,
-			"db.statement": query,
-		}),
-	)
-	start := time.Now()
-	// INSERT/UPSERT RETURNING must always hit the primary executor; pure SELECT/COUNT/PING can use replicas.
-	execTarget := e.activeExecutor(ctx)
-	if op == "count" || op == "ping" || op == "select" {
-		execTarget = e.readExecutor(ctx)
-	}
-	row := execTarget.QueryRow(ctx, query, args...)
-	e.observeQuery(table, op, query, time.Since(start), nil)
-	sp.End(nil)
-	return row
+	// QueryRow defers driver errors to Scan. Run both inside the same
+	// middleware call, including any deadline it installs.
+	return rowScanner(func(dest ...any) error {
+		allowReplica := op == "count" || op == "ping" || op == "select"
+		return e.runSQL(ctx, QueryEvent{Table: table, Operation: op, SQL: query, Args: args}, allowReplica, func(c context.Context, target Executor) error {
+			return target.QueryRow(c, query, args...).Scan(dest...)
+		})
+	})
 }
 
 func (e *Engine) observeQuery(table, op, query string, dur time.Duration, err error) {

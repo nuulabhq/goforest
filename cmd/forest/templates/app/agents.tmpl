@@ -1,12 +1,13 @@
 # Working on {{.Name}}
 
-This Forest HTTP application uses Go 1.26+ and module `{{.Module}}`. Run commands from the directory containing `go.mod`. Use `forest context --json` to inspect the current layout without executing the app. After changing the module layout, run `forest context --agents` to refresh the generated project summary.
+This Forest HTTP application uses Go 1.26+ and module `{{.Module}}`. Run commands from the directory containing `go.mod`. Use `forest context --json` for the full layout only when needed. After changing the module layout, run `forest context --agents` to refresh the generated project summary.
 
 ## Change an endpoint
 
-- Locate relevant handlers and tests with `forest context --task "<change>"` or `forest_context`. Ask `forest recipe "<pattern>"` for a versioned approach. For diagnostics use `forest doctor --budget 300`. For signatures use `forest api forest.New --budget 250`. Verify replacements and workspace overrides before selecting a version.
+- Edit known Go files directly. Otherwise pick one lookup, `forest context --task "<change>" --brief` or `forest_context` with `brief=true`. Read the returned line ranges. Verify overrides before selecting an API version.
+- For new CRUD, preview `forest g resource Order --tenant --pagination --validation --tests --dry-run`. Resolve the tenant from a verified identity. The default denies access.
 - Start in `main.go` for module registration, middleware and the `/api` prefix. See `modules/greeting/greeting.go` for typed input, a service and a controller.
-- Preview a feature with `forest g module permits --dry-run`, then omit the flag to generate it. Check the generated files and the module registration in `main.go`. Use `forest routes` for source locations and `/openapi.json` for the running API contract.
+- Preview a non-CRUD feature with `forest g module permits --dry-run`, then omit the flag to generate it. Check the generated files and the module registration in `main.go`. Use `forest routes` for source locations and `/openapi.json` for the running API contract.
 - Put request tests alongside the affected Go code. Follow `api_test.go` for an in-process test with `httptest`.
 - For background work, check `jobs.go` and `scheduler.go`. Register application commands in the console with `forest g command report`.
 {{if ne .Database "none"}}
@@ -26,7 +27,7 @@ Keep the generated `.env` private. Use test credentials in `auth_test.go` and ke
 
 - Run `go mod tidy` on initial setup or after changing dependencies. Review changes to `go.mod` and `go.sum`.
 {{if .HasBundle}}- Run `(cd web && pnpm install && pnpm build)` to generate `web/assets/app.js`.
-{{end}}- Format changed Go files with `gofmt`, then run `go test ./...` or `forest test --agent` for compact results with race detection.
+{{end}}- Format changed Go files with `gofmt`, then run `go test ./...` or `forest test --agent` for compact results with race detection. In a trusted MCP session, `forest_test` can perform the same check. Run one of these.
 - Use `go run .` for a local smoke test. With the default port, check `http://localhost:{{.Port}}/ready` and `/api/greetings/Cedar`. The process variable `PORT` overrides {{.Port}}.
 {{if .Docker}}
 For container changes, check `Dockerfile`, `.dockerignore` and `compose.yaml` with `docker compose config --quiet` and `docker compose build`. Keep secrets out of the image.

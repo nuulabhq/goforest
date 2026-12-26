@@ -7,12 +7,15 @@ import (
 	"errors"
 	"fmt"
 	"reflect"
+	"regexp"
+	"slices"
 	"sort"
+	"strings"
 	"time"
 )
 
-// ErrMigrationDrift is returned when an already-applied migration's Up SQL has
-// been altered since it was recorded (non-destructive drift detection).
+// ErrMigrationDrift indicates that recorded migrations differ from the
+// supplied history. Strict migrators check the rollback statements as well.
 var ErrMigrationDrift = errors.New("orm: migration checksum drift detected")
 
 // Migration defines a reversible versioned schema migration.
@@ -54,6 +57,7 @@ type Migrator struct {
 	engine     *Engine
 	table      string
 	migrations []Migration
+	strict     bool
 }
 
 // NewMigrator creates a Migrator backed by engine.
@@ -65,6 +69,71 @@ func NewMigrator(engine *Engine, migrations ...Migration) *Migrator {
 		table:      "forest_orm_migrations",
 		migrations: sorted,
 	}
+}
+
+var historyTableName = regexp.MustCompile(`^[a-z][a-z0-9_]{0,62}$`)
+
+// NewStrictMigrator reserves a separate history table and verifies both Up
+// and Down statements. Applied versions must be an exact prefix of the
+// supplied history. Use a new table, since NewMigrator records Up alone.
+func NewStrictMigrator(engine *Engine, table string, migrations ...Migration) (*Migrator, error) {
+	if engine == nil || !historyTableName.MatchString(table) || table == "forest_orm_migrations" {
+		return nil, errors.New("orm: strict migrations require an engine and a distinct lowercase history table")
+	}
+	m := NewMigrator(engine, migrations...)
+	m.table, m.strict = table, true
+	for i, step := range m.migrations {
+		if step.Version == "" || len(step.Version) > 64 || (i > 0 && step.Version == m.migrations[i-1].Version) || len(step.Up) == 0 || len(step.Down) == 0 {
+			return nil, fmt.Errorf("orm: invalid, duplicate or irreversible migration %q", step.Version)
+		}
+		for _, statements := range [][]string{step.Up, step.Down} {
+			for _, stmt := range statements {
+				if strings.TrimSpace(stmt) == "" || strings.ContainsRune(stmt, 0) {
+					return nil, fmt.Errorf("orm: invalid statement in migration %q", step.Version)
+				}
+			}
+		}
+		// The caller may reuse its slices after construction. Keep the
+		// validated SQL stable for the entire lifetime of the runner.
+		m.migrations[i].Up = slices.Clone(step.Up)
+		m.migrations[i].Down = slices.Clone(step.Down)
+	}
+	return m, nil
+}
+
+func (m *Migrator) checksum(mig Migration) string {
+	if !m.strict {
+		return mig.Checksum()
+	}
+	h := sha256.New()
+	h.Write([]byte(mig.Checksum()))
+	for _, stmt := range mig.Down {
+		h.Write([]byte(stmt))
+		h.Write([]byte{0})
+	}
+	return hex.EncodeToString(h.Sum(nil))
+}
+
+func (m *Migrator) drifted(rec AppliedMigration, mig Migration) bool {
+	return (m.strict || rec.Checksum != "") && rec.Checksum != m.checksum(mig)
+}
+
+// Verify the whole prefix before any write, while holding the migration lock.
+// A stale executable must not roll back or append to a newer database.
+func (m *Migrator) verifyPrefix(applied map[string]AppliedMigration, checkSQL bool) error {
+	if !m.strict {
+		return nil
+	}
+	if len(applied) > len(m.migrations) {
+		return fmt.Errorf("%w: database contains unknown versions", ErrMigrationDrift)
+	}
+	for _, step := range m.migrations[:len(applied)] {
+		rec, ok := applied[step.Version]
+		if !ok || (checkSQL && m.drifted(rec, step)) {
+			return fmt.Errorf("%w: missing or changed migration %s", ErrMigrationDrift, step.Version)
+		}
+	}
+	return nil
 }
 
 func (m *Migrator) ensureHistoryTable(ctx context.Context) error {
@@ -136,7 +205,10 @@ func (m *Migrator) preview(ctx context.Context) (map[string]AppliedMigration, er
 		}
 	}
 	applied, _, err := m.loadApplied(ctx)
-	return applied, err
+	if err != nil {
+		return nil, err
+	}
+	return applied, m.verifyPrefix(applied, false)
 }
 
 // Status reports each migration's state (applied, pending, or drifted) without mutating the DB.
@@ -149,7 +221,7 @@ func (m *Migrator) Status(ctx context.Context) ([]MigrationStatus, error) {
 	for _, mig := range m.migrations {
 		state := "pending"
 		if rec, ok := applied[mig.Version]; ok {
-			if rec.Checksum != "" && rec.Checksum != mig.Checksum() {
+			if m.drifted(rec, mig) {
 				state = "drifted"
 			} else {
 				state = "applied"
@@ -169,7 +241,7 @@ func (m *Migrator) DryRun(ctx context.Context) ([]string, error) {
 	var pending []string
 	for _, mig := range m.migrations {
 		if rec, ok := applied[mig.Version]; ok {
-			if rec.Checksum != "" && rec.Checksum != mig.Checksum() {
+			if m.drifted(rec, mig) {
 				return nil, fmt.Errorf("%w: migration %s (%s) modified after apply", ErrMigrationDrift, mig.Version, mig.Name)
 			}
 			continue
@@ -191,12 +263,15 @@ func (m *Migrator) up(ctx context.Context) ([]string, error) {
 	if err != nil {
 		return nil, err
 	}
+	if err := m.verifyPrefix(applied, true); err != nil {
+		return nil, err
+	}
 	d := m.engine.dialect
 	var ran []string
 
 	for _, mig := range m.migrations {
 		if rec, ok := applied[mig.Version]; ok {
-			if rec.Checksum != "" && rec.Checksum != mig.Checksum() {
+			if m.drifted(rec, mig) {
 				return ran, fmt.Errorf("%w: migration %s (%s) modified after apply", ErrMigrationDrift, mig.Version, mig.Name)
 			}
 			continue
@@ -212,7 +287,7 @@ func (m *Migrator) up(ctx context.Context) ([]string, error) {
 				d.QuoteIdent("version"), d.QuoteIdent("name"), d.QuoteIdent("checksum"), d.QuoteIdent("applied_at"),
 				d.Placeholder(1), d.Placeholder(2), d.Placeholder(3), d.Placeholder(4),
 			)
-			_, err := m.engine.execSQL(txCtx, m.table, "migrate_record", ins, mig.Version, mig.Name, mig.Checksum(), time.Now().UTC())
+			_, err := m.engine.execSQL(txCtx, m.table, "migrate_record", ins, mig.Version, mig.Name, m.checksum(mig), time.Now().UTC())
 			return err
 		})
 		if err != nil {
@@ -235,8 +310,11 @@ func (m *Migrator) rollback(ctx context.Context, steps int) ([]string, error) {
 	if steps <= 0 {
 		steps = 1
 	}
-	_, ordered, err := m.loadApplied(ctx)
+	applied, ordered, err := m.loadApplied(ctx)
 	if err != nil {
+		return nil, err
+	}
+	if err := m.verifyPrefix(applied, true); err != nil {
 		return nil, err
 	}
 	byVer := make(map[string]Migration, len(m.migrations))

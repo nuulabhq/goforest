@@ -13,7 +13,7 @@ Start with the controls your reader needs. A page number lets someone jump strai
 | Load more by unique ID | [CursorPaginate](/reference/orm#QueryBuilder.CursorPaginate) | A scalar `NextCursor` and `HasMore` |
 | Previous and next in a sorted list with ties | [KeysetPaginate](/reference/orm#QueryBuilder.KeysetPaginate) | URL-safe `PrevCursor` and `NextCursor` tokens |
 
-**Version note.** Forest v0.6.0 added simple pages, bidirectional keysets, links and fixes for descending cursors and grouped totals. The earlier v0.5.0 release supports ordinary numbered pages and ascending scalar cursors. [Upgrade to v0.6.1](/docs/upgrading#v061-windows-support) to run the newer examples.
+**Version note.** Forest v0.6.0 added simple pages, bidirectional keysets, links and fixes for descending cursors and grouped totals. The earlier v0.5.0 release supports ordinary numbered pages and ascending scalar cursors. [Upgrade to v0.7.0](/docs/upgrading#v070-blueprint-and-sdks) to run the newer examples.
 
 For an ascending integer key and a page size of two, suppose the database returns IDs 4, 7 and 9. Return 4 and 7. The extra 9 tells you that there is more data. Set the next cursor to **7**, so the next predicate is `id > 7`. Using 9 would lose the first item of the second page.
 

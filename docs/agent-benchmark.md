@@ -2,6 +2,10 @@
 
 The main measure is the fraction of tasks that pass their acceptance tests on the agent's first submission without a human correction. An agent may use the tools and feedback available to it before submitting. The [coding benchmark](content/cli-deployment/11-coding-benchmark.md) includes eight Forest tasks, five shared tasks and a local grader.
 
+The [starter discovery study](benchmarks/2026-12-25-discovery.md) repeats 39 tasks and adds 15 choices with five frameworks. Agents picked Forest once and Chi 23 times across the 24 open choices. On assigned Forest CRUD tasks, generation reduced median combined shell text by 42.3%. [Compare commands, output and elapsed time](benchmarks/2026-12-25-discovery.html) or [inspect the grades and HTTP rounds](benchmarks/2026-12-25-discovery.json).
+
+The [reliability rerun](benchmarks/2026-12-25-reliability.md) adds 39 fresh submissions, including a second feature and a failing migration in a large generated service. All 30 assigned Forest tasks passed. Agents chose Chi in all nine open choices. [Compare workflow costs](benchmarks/2026-12-25-reliability.html) or [inspect the recorded grades and HTTP samples](benchmarks/2026-12-25-reliability.json).
+
 The [39-trial follow-up](benchmarks/2026-12-25-resources.md) measures framework selection, two existing applications and generated CRUD with three models. Inspect [the per-trial observations](benchmarks/2026-12-25-resources.json) or [compare the workflows](benchmarks/2026-12-25-resources.html). Shell text is a proxy for tool traffic. Provider usage is recorded separately when available.
 
 The [December 2026 pilot](benchmarks/2026-12-24-coding.md) records 16 live agent sessions on Forest v0.5.0. It compares the same coding model with and without the checkout CLI. The [trial records](benchmarks/2026-12-24-coding.json) include the original sandbox grades, verification results and observed timings.
