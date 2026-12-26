@@ -163,6 +163,8 @@ jobs:
           cache-dependency-path: |
             go.sum
             examples/go.sum
+      - name: Cache transitive modules for the offline generated app test
+        run: go mod download all
       - name: Test migration contention, retry, rollback and lease recovery
         working-directory: examples
         run: go test -race -count=1 -v ./integration
