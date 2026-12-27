@@ -97,6 +97,8 @@ A version match does not establish whether your program calls the affected code.
 
 Publishing, installing, upgrading and running plugin tests automatically enforce source blocks. For a plugin that needs review, confirm its exact `--sha256` before testing or publishing. Test only after inspecting dependencies and selecting a trusted compiler and module cache. The build uses a temporary copy of the release, cached Go modules and disabled cgo. It ignores the author's workspace and accepts a local SDK only through an explicit `--forest-dir`.
 
+When testing against a local Forest checkout, run `go list -mod=readonly -m all` in that trusted checkout once while online. Go needs the module metadata for the full workspace, including dependencies that the plugin does not import directly. If a build reports `module lookup disabled by GOPROXY=off`, check that the checkout and plugin use the same module cache.
+
 Native tests have the OS privileges of the current user. For additional isolation, provide a trusted local Linux image by its full `sha256:` image ID. Use a minimal image without secrets or declared volumes. Inspect and pin that image independently.
 
 ```bash

@@ -19,6 +19,10 @@ jobs:
             go.sum
             examples/go.sum
       - run: go build ./...
+      # The plugin test workspace reads the root module graph with GOPROXY=off.
+      # The examples module alone does not cache CLI-only dependency metadata.
+      - name: Prepare the offline plugin test workspace
+        run: go list -mod=readonly -m all > /dev/null
       - name: Cache SQLite for the offline pagination benchmark
         working-directory: examples
         run: go mod download all
@@ -73,6 +77,11 @@ jobs:
       - uses: pnpm/action-setup@v4
         with:
           package_json_file: sdks/package.json
+      - name: Build shared Go dependencies before timed SDK tests
+        working-directory: .
+        run: |
+          go build -o "$RUNNER_TEMP/forest" ./cmd/forest
+          (cd examples && go build modernc.org/sqlite)
       - run: pnpm install --frozen-lockfile
       - run: pnpm build
       - run: pnpm types

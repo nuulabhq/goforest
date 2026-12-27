@@ -8,6 +8,7 @@ build:
 	go build ./...
 
 test:
+	go list -mod=readonly -m all > /dev/null
 	go test -race ./...
 
 test-examples:

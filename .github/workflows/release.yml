@@ -21,6 +21,10 @@ jobs:
             examples/go.sum
       # Benchmark grading runs offline. Use the examples module's local
       # Forest replacement so this tag need not be on the Go proxy yet.
+      # The plugin test workspace reads the root module graph with GOPROXY=off.
+      # The examples module alone does not cache CLI-only dependency metadata.
+      - name: Prepare the offline plugin test workspace
+        run: go list -mod=readonly -m all > /dev/null
       - name: Cache SQLite for the offline grading tests
         working-directory: examples
         run: |
@@ -106,6 +110,11 @@ jobs:
       - uses: pnpm/action-setup@v4
         with:
           package_json_file: sdks/package.json
+      - name: Build shared Go dependencies before timed SDK tests
+        working-directory: .
+        run: |
+          go build -o "$RUNNER_TEMP/forest" ./cmd/forest
+          (cd examples && go build modernc.org/sqlite)
       - run: pnpm install --frozen-lockfile
       - run: pnpm build && pnpm types && pnpm test
       - run: node ../docs/tests/shop.mjs
