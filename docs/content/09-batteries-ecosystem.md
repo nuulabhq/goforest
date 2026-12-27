@@ -423,3 +423,9 @@ if err := bus.Emit(ctx, "user.created", UserCreated{ID: "u_1", Email: "ada@examp
 	return err
 }
 ```
+
+---
+
+## 11. Plugins
+
+When several park services need the same integration, [build a plugin](/docs/batteries-ecosystem/plugins) with typed actions, optional SQL migrations and a client SDK. The [registry guide](/docs/batteries-ecosystem/plugin-registry) walks through publishing a local release, reviewing its permissions, installing an exact version and checking for drift. Use Forest v0.8.0 or later. [Scan plugins and packages](/docs/batteries-ecosystem/plugin-security) before adding external code.

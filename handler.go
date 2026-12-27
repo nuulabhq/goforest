@@ -1,7 +1,6 @@
 package forest
 
 import (
-	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
@@ -9,6 +8,7 @@ import (
 	"reflect"
 	"strconv"
 	"strings"
+	"sync"
 )
 
 type typedRouteHandler struct {
@@ -67,7 +67,7 @@ func handle[Req any, Res any](
 			}
 			// Run registered pipes
 			var val any = req
-			for _, p := range ctx.pipes {
+			for _, p := range ctx.pipes() {
 				var err error
 				val, err = p.Transform(ctx, val)
 				if err != nil {
@@ -127,7 +127,7 @@ func HandleVoid[Req any](fn func(ctx *Ctx, req Req) error) RouteHandler {
 				return err
 			}
 			var val any = req
-			for _, p := range ctx.pipes {
+			for _, p := range ctx.pipes() {
 				var err error
 				val, err = p.Transform(ctx, val)
 				if err != nil {
@@ -182,10 +182,9 @@ func bindRequest(ctx *Ctx, dst any) error {
 	}
 
 	// Decode JSON body if the request has a body and the struct has JSON-bindable fields.
-	if hasJSONFields(elem.Type()) && ctx.req.Body != nil && ctx.Method() != http.MethodGet && ctx.Method() != http.MethodHead {
-		if ctx.req.ContentLength != 0 || strings.Contains(ctx.Header("Content-Type"), "application/json") {
-			dec := json.NewDecoder(ctx.req.Body)
-			if err := dec.Decode(dst); err != nil && !errors.Is(err, io.EOF) {
+	if bindPlanFor(elem.Type()).json && ctx.hasBody() && ctx.Method() != http.MethodGet && ctx.Method() != http.MethodHead {
+		if ctx.contentLength() != 0 || strings.Contains(ctx.Header("Content-Type"), "application/json") {
+			if err := ctx.decodeBody(dst); err != nil && !errors.Is(err, io.EOF) {
 				return BadRequest("invalid JSON body: %v", err)
 			}
 		}
@@ -212,50 +211,104 @@ func hasJSONFields(rt reflect.Type) bool {
 	return false
 }
 
-func bindStructTags(ctx *Ctx, elem reflect.Value) error {
-	rt := elem.Type()
-	queryVals := ctx.req.URL.Query()
-	for i := 0; i < rt.NumField(); i++ {
+// bindPlan lists the tagged fields of a request type. Struct tags never
+// change, so they are read once per type instead of once per request.
+type bindPlan struct {
+	json   bool // has fields that come from the body
+	fields []bindField
+}
+
+type bindField struct {
+	index        int
+	embedded     *bindPlan
+	kind         bindKind
+	name, preset string // preset is a query parameter's default
+}
+
+type bindKind uint8
+
+const (
+	bindPath bindKind = iota
+	bindQuery
+	bindHeader
+)
+
+var bindPlans sync.Map // reflect.Type -> *bindPlan
+
+func bindPlanFor(rt reflect.Type) *bindPlan {
+	if p, ok := bindPlans.Load(rt); ok {
+		return p.(*bindPlan)
+	}
+	plan := &bindPlan{json: hasJSONFields(rt)}
+	for i := range rt.NumField() {
 		sf := rt.Field(i)
 		if !sf.IsExported() {
 			continue
 		}
-		fv := elem.Field(i)
-		if sf.Anonymous && fv.Kind() == reflect.Struct {
-			if err := bindStructTags(ctx, fv); err != nil {
+		if sf.Anonymous && sf.Type.Kind() == reflect.Struct {
+			if sub := bindPlanFor(sf.Type); len(sub.fields) > 0 {
+				plan.fields = append(plan.fields, bindField{index: i, embedded: sub})
+			}
+			continue
+		}
+		f := bindField{index: i}
+		tagged := func(tag string) bool {
+			f.name = sf.Tag.Get(tag)
+			return f.name != "" && f.name != "-"
+		}
+		switch {
+		case tagged("path"):
+			f.kind = bindPath
+		case tagged("query"):
+			f.kind, f.preset = bindQuery, sf.Tag.Get("default")
+		case tagged("header"):
+			f.kind = bindHeader
+		default:
+			continue
+		}
+		plan.fields = append(plan.fields, f)
+	}
+	p, _ := bindPlans.LoadOrStore(rt, plan)
+	return p.(*bindPlan)
+}
+
+func bindStructTags(ctx *Ctx, elem reflect.Value) error {
+	return bindPlanFor(elem.Type()).bind(ctx, elem)
+}
+
+func (p *bindPlan) bind(ctx *Ctx, elem reflect.Value) error {
+	for i := range p.fields {
+		f := &p.fields[i]
+		if f.embedded != nil {
+			if err := f.embedded.bind(ctx, elem.Field(f.index)); err != nil {
 				return err
 			}
 			continue
 		}
-
-		var raw string
-		var found bool
-		var source string
-
-		if name := sf.Tag.Get("path"); name != "" && name != "-" {
-			raw = ctx.Param(name)
-			found = raw != ""
-			source = "path parameter " + name
-		} else if name := sf.Tag.Get("query"); name != "" && name != "-" {
-			if vals, ok := queryVals[name]; ok && len(vals) > 0 {
-				raw = vals[0]
-				found = true
-			} else if def := sf.Tag.Get("default"); def != "" {
-				raw = def
-				found = true
+		var raw, source string
+		found := false
+		switch f.kind {
+		case bindPath:
+			raw = ctx.Param(f.name)
+			found, source = raw != "", "path"
+		case bindQuery:
+			raw, found = lookupQuery(ctx.rawQuery(), f.name)
+			if !found && f.preset != "" {
+				raw, found = f.preset, true
 			}
-			source = "query parameter " + name
-		} else if name := sf.Tag.Get("header"); name != "" && name != "-" {
-			raw = ctx.Header(name)
-			found = raw != ""
-			source = "header " + name
+			source = "query"
+		case bindHeader:
+			raw = ctx.Header(f.name)
+			found, source = raw != "", "header"
 		}
-
 		if !found {
 			continue
 		}
-		if err := setFieldFromString(fv, raw); err != nil {
-			return BadRequest("invalid %s: %v", source, err)
+		if err := setFieldFromString(elem.Field(f.index), raw); err != nil {
+			if f.kind != bindHeader {
+				source += " parameter"
+			}
+			return BadRequest("invalid %s %s: %v", source, f.name, err)
 		}
 	}
 	return nil

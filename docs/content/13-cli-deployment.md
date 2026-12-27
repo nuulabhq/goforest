@@ -4,11 +4,11 @@ Use [the project wizard](#start-with-the-project-wizard) or [script the same set
 
 [Connect Codex, Claude Code or Cursor](/docs/cli-deployment/editor-mcp) and [choose the CLI permissions for your coding assistant](/docs/cli-deployment/agent-cli). For releases, [deploy to Railway, Render or Better Stack Cloud](/docs/cli-deployment/cloud-deployments) from the terminal or after a push to GitHub.
 
-With the v0.7.0 CLI, [find the code for one change](/docs/cli-deployment/task-context), [diagnose an app before starting it](/docs/cli-deployment/doctor), [look up a signature and working example for the installed version](/docs/cli-deployment/api-lookup) or [measure an agent on eight Forest tasks and five cross-framework tasks](/docs/cli-deployment/coding-benchmark).
+With the v0.8.0 CLI, [find the code for one change](/docs/cli-deployment/task-context), [diagnose an app before starting it](/docs/cli-deployment/doctor), [look up a signature and working example for the installed version](/docs/cli-deployment/api-lookup) or [measure an agent on eight Forest tasks and five cross-framework tasks](/docs/cli-deployment/coding-benchmark).
 
 ## Build an application from a schema
 
-Forest v0.7.0 adds Blueprint. [Draft a plan](/docs/cli-deployment/blueprints) or [inspect an existing database](/docs/cli-deployment/schema-inspection). Choose which fields and roles can use [REST and GraphQL](/docs/cli-deployment/generated-apis), then [run the generated app and customize its hooks](/docs/cli-deployment/generated-apps). To let an editor agent reuse the same plan and verify changes, [connect the Blueprint MCP tools](/docs/cli-deployment/blueprint-agents).
+Forest v0.7.0 introduced Blueprint. [Draft a plan](/docs/cli-deployment/blueprints) or [inspect an existing database](/docs/cli-deployment/schema-inspection). Choose which fields and roles can use [REST and GraphQL](/docs/cli-deployment/generated-apis), then [run the generated app and customize its hooks](/docs/cli-deployment/generated-apps). To let an editor agent reuse the same plan and verify changes, [connect the Blueprint MCP tools](/docs/cli-deployment/blueprint-agents).
 
 Continue to [Client SDKs](/docs/sdks) to generate a web or native client, sign in a user and load related records. For a deployment with multiple servers, [share sessions through Redis or SQL](/docs/sdks/shared-sessions).
 
@@ -16,17 +16,17 @@ Continue to [Client SDKs](/docs/sdks) to generate a web or native client, sign i
 
 ## 1. Installing the `forest` CLI
 
-Install the release that matches your target application. Forest v0.7.0 includes the wizard, automatic module registration and the application console.
+Install the release that matches your target application. Forest v0.8.0 includes the wizard, automatic module registration and the application console.
 
 ```bash
-go install github.com/nuulabhq/goforest/cmd/forest@v0.7.0
+go install github.com/nuulabhq/goforest/cmd/forest@v0.8.0
 command -v forest
 forest new --help
 ```
 
 Look for `new [name]` and the `--database` flag. Run `forest version` to confirm the installed release. If the binary is missing from your `PATH`, check [the installation steps](/docs/getting-started#installation).
 
-The v0.7.0 CLI pins Forest v0.7.0 in new projects. Installing the CLI leaves existing applications unchanged. If your project came from the v0.5.0 generator, check for its old v0.1.0 dependency and [review the upgrade steps](/docs/upgrading) before changing it.
+The v0.8.0 CLI pins Forest v0.8.0 in new projects. Installing the CLI leaves existing applications unchanged. If your project came from the v0.5.0 generator, check for its old v0.1.0 dependency and [review the upgrade steps](/docs/upgrading) before changing it.
 
 ### Start with the project wizard
 
@@ -50,7 +50,7 @@ Press **Enter** to accept a default in brackets. These answers create a local SQ
 | Database? | `sqlite`. Other choices are `none` (default), `postgres` or `mysql`. | `--database sqlite` |
 | Query layer? | `forest` (default) or `sql` for `database/sql`. Appears only with a database. | `--orm forest` |
 | Authentication? | `none` (default). Choose `jwt` or `api-key` to protect `/api/me`. | `--auth none` |
-| Frontend? | `none` (default). Also available are `html`, `vue` and `react`. | `--frontend none` |
+| Frontend? | `none` (default), `html`, `vue`, `react` or [`noxid`](/docs/cli-deployment/starter-options#build-a-noxid-app). | `--frontend none` |
 | Include Docker and Compose? | `n` (default) | Add `--docker` for yes. |
 | Create this project? | Review the summary and press **Enter** for yes or answer `n` to cancel. | A positional name skips all prompts. |
 
@@ -89,13 +89,13 @@ With the default choices the HTTP application starts without a database. It incl
 | Add a terminal command | Run `forest g command report`, then `forest commands report --name Cedar`. [Customize the command](/docs/cli-deployment/application-commands) in `command_report_cmd.go`. |
 | Return a page of records | Start with a database and compare [numbered pages and cursors](/docs/orm-data/pagination). |
 | Protect a route | Choose authentication during setup. The greeting remains public. Use the private `.env` credentials to [test the protected endpoint](/docs/cli-deployment/starter-options). |
-| Add a web interface | Choose `html` for an embedded page or build the Vue or React bundle with `(cd web && pnpm install && pnpm build)` before starting Go. |
+| Add a web interface | Choose `html` for an embedded page or use `--verify` to build a [Vue, React or Noxid frontend](/docs/cli-deployment/starter-options#select-the-frontend) before starting Go. |
 
 ---
 
 ## 2. CLI Command Reference
 
-These commands describe Forest v0.7.0. Use `forest help` to see which commands your installed binary supports.
+These commands describe Forest v0.8.0. Use `forest help` to see which commands your installed binary supports.
 
 | Command | What it does | Key options |
 | --- | --- | --- |
@@ -109,6 +109,8 @@ These commands describe Forest v0.7.0. Use `forest help` to see which commands y
 | [`forest build`](/docs/cli-deployment/generated-apps) | Generate a Go application and SQL migrations from a reviewed blueprint. | `--dry-run`, `--include`, `--verify` |
 | [`forest generate sdk`](/docs/sdks) | Generate TypeScript, Swift, Kotlin or Dart clients. | `--target`, `--all`, `--dry-run` |
 | [`forest sdk`](/docs/sdks/universal-sdk#inspect-and-synchronize-clients) | Inspect the public contract and check generated clients for drift. | `inspect`, `diff`, `validate`, `sync` |
+| [`forest plugin`](/docs/batteries-ecosystem/plugins) | Create, scan, test, publish and manage versioned Forest plugins. | `new`, `scan`, `test`, `publish`, `add`, `update`, `remove`, `doctor` |
+| [`forest package scan [dir]`](/docs/batteries-ecosystem/plugin-security) | Inspect local Go or JavaScript package source without running it. | `--strict`, `--sha256`, `--advisories`, `--json` |
 | `forest dev` | Rebuild and restart a Go application on file changes. | `--target .`, `--watch .`, `--interval 400ms`, `--ext .go,.html,.yaml,.yml,.json,.env` |
 | `forest routes` | Scan literal Go route declarations and display method, path and source line. | `-d, --dir .` |
 | `forest test [pkgs...]` | Run `go test` with race detection by default. | `--race=false`, `-v`, `--e2e` for `-run E2E` |
@@ -223,29 +225,29 @@ When embedding Forest inside a custom server or test harness, call `app.Bootstra
 
 The repository image runs the Forest CLI. For an application image, choose [`--docker` during setup](/docs/cli-deployment/starter-options) to generate a dedicated Dockerfile and Compose file or [build and deploy your service binary](/docs/cli-deployment/deploy-a-service).
 
-The v0.7.0 CLI image supports Linux on AMD64 and ARM64. Run a version check without installing Go on the host.
+The v0.8.0 CLI image supports Linux on AMD64 and ARM64. Run a version check without installing Go on the host.
 
 ```bash
-docker run --rm ghcr.io/nuulabhq/goforest:v0.7.0 version
+docker run --rm ghcr.io/nuulabhq/goforest:v0.8.0 version
 ```
 
-Expect `Forest v0.7.0` in the output. If the registry requires authentication, sign in with a GitHub account that has package access or download the [multi-platform OCI archive](https://github.com/nuulabhq/goforest/releases/download/v0.7.0/goforest_v0.7.0_linux.oci.tar) from the [release](https://github.com/nuulabhq/goforest/releases/tag/v0.7.0). Use an OCI-compatible importer for the archive. The image contains the CLI and its runtime files. For commands that run Go builds or tests, install the CLI in an environment with Go.
+Expect `Forest v0.8.0` in the output. If the registry requires authentication, sign in with a GitHub account that has package access or download the [multi-platform OCI archive](https://github.com/nuulabhq/goforest/releases/download/v0.8.0/goforest_v0.8.0_linux.oci.tar) from the [release](https://github.com/nuulabhq/goforest/releases/tag/v0.8.0). Use an OCI-compatible importer for the archive. The image contains the CLI and its runtime files. For commands that run Go builds or tests, install the CLI in an environment with Go.
 
 ### Root `Dockerfile`
 
-To build the CLI yourself, start at the root of the [v0.7.0 source](https://github.com/nuulabhq/goforest/tree/v0.7.0). The [Dockerfile](https://github.com/nuulabhq/goforest/blob/v0.7.0/Dockerfile) compiles a static binary and copies it into a non-root runtime image.
+To build the CLI yourself, start at the root of the [v0.8.0 source](https://github.com/nuulabhq/goforest/tree/v0.8.0). The [Dockerfile](https://github.com/nuulabhq/goforest/blob/v0.8.0/Dockerfile) compiles a static binary and copies it into a non-root runtime image.
 
 ```bash
 docker build \
-  --build-arg VERSION=v0.7.0 \
+  --build-arg VERSION=v0.8.0 \
   --build-arg COMMIT=$(git rev-parse --short HEAD) \
-  -t forest-cli:v0.7.0 .
-docker run --rm forest-cli:v0.7.0 version
+  -t forest-cli:v0.8.0 .
+docker run --rm forest-cli:v0.8.0 version
 ```
 
 ### `.dockerignore`
 
-The [repository exclusions](https://github.com/nuulabhq/goforest/blob/v0.7.0/.dockerignore) keep documentation, example projects and local build output out of the CLI build context. Review the exclusions for your own project before sending a build context to a remote builder. Keep credentials, local databases and environment files out of the image.
+The [repository exclusions](https://github.com/nuulabhq/goforest/blob/v0.8.0/.dockerignore) keep documentation, example projects and local build output out of the CLI build context. Review the exclusions for your own project before sending a build context to a remote builder. Keep credentials, local databases and environment files out of the image.
 
 ---
 
@@ -267,7 +269,7 @@ The repository `Makefile` standardizes common build, test, benchmark, CLI, and d
 
 ### Release Versioning (`version/`)
 
-The `version` package declares the source version in `version.Release` (currently `"0.7.0"`). Use `version.String()` for display or `version.Get()` for build metadata, including the version and commit injected by the Makefile.
+The `version` package declares the source version in `version.Release` (currently `"0.8.0"`). Use `version.String()` for display or `version.Get()` for build metadata, including the version and commit injected by the Makefile.
 
 Check which release your service uses before upgrading.
 

@@ -1,0 +1,17 @@
+package plugin
+
+import (
+    "context"
+    "errors"
+    "fmt"
+    "io"
+)
+
+// Command has the same signature as a Forest application command.
+func Command(ctx context.Context,args []string,out io.Writer) error {
+    if len(args)!=1 {return errors.New("expected one visitor name")}
+    result,err:=call(ctx, Input{Name:args[0]})
+    if err!=nil{return err}
+    _,err=fmt.Fprintln(out,result.Message)
+    return err
+}

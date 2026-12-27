@@ -4,6 +4,9 @@ import (
     "bytes"
     "embed"
     "html/template"
+    {{- if eq .Frontend "noxid"}}
+    "io/fs"
+    {{- end}}
 
     "github.com/nuulabhq/goforest"
 )
@@ -12,6 +15,20 @@ import (
 var site embed.FS
 
 func websiteModule() *forest.Module {
+    {{- if eq .Frontend "noxid"}}
+    // Serve the compiled entry and its Vite assets. Keep the HTML
+    // form available to Go developers who have not built the frontend yet.
+    if index,err:=site.ReadFile("web/assets/dist/index.html"); err==nil {
+        assets,err:=fs.Sub(site,"web/assets/dist/assets")
+        if err!=nil { panic(err) }
+        return forest.NewModule("website").SkipGlobalPrefix().Controllers(forest.ControllerFunc(func(r *forest.Router){
+            r.GET("/",func(c *forest.Ctx)error{
+                return c.Bytes(200,"text/html; charset=utf-8",index)
+            })
+            r.GET("/assets/*filepath",forest.Static("/assets",assets))
+        }))
+    }
+    {{- end}}
     page:=template.Must(template.ParseFS(site,"web/index.html"))
     stylesheet,err:=site.ReadFile("web/assets/site.css")
     if err!=nil {panic(err)}

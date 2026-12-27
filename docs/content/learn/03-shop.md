@@ -2,7 +2,7 @@
 
 Give an order desk a Go API and a typed TypeScript client. Create a customer over REST, fetch their order over GraphQL and prove a second shop cannot see it. Finish with a readiness check and an offline rollout preview.
 
-Use a fresh local directory, Bash, Go 1.26 or newer, Node 24, pnpm and curl. This tutorial builds both the CLI and the TypeScript package from the [Forest v0.7.0 source](https://github.com/nuulabhq/goforest/tree/v0.7.0). For a first project using the published Go module alone, follow the [trail log](/docs/learn).
+Use a fresh local directory, Bash, Go 1.26 or newer, Node 24, pnpm and curl. This tutorial builds both the CLI and the TypeScript package from the [Forest v0.8.0 source](https://github.com/nuulabhq/goforest/tree/v0.8.0). For a first project using the published Go module alone, follow the [trail log](/docs/learn).
 
 ## Build the checkout tools
 
@@ -87,7 +87,7 @@ In terminal B adjust the checkout path if its directory has another name. Put th
 export FOREST_DIR="$(cd ../goforest && pwd)"
 export PATH="$FOREST_DIR/bin:$PATH"
 printf '%s\n' '{"private":true,"type":"module"}' > package.json
-pnpm add "$FOREST_DIR/sdks/forest-sdk-0.1.0-dev.0.tgz"
+pnpm add "$FOREST_DIR/sdks/forest-sdk-0.1.0-dev.1.tgz"
 pnpm add -D typescript@5 @types/node@24
 ```
 

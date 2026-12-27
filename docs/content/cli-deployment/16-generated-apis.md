@@ -6,7 +6,7 @@ To continue through sign-in, the TypeScript client and deployment, follow [the c
 
 ## Define the shop
 
-Install the [v0.7.0 CLI](/docs/cli-deployment#1-installing-the-forest-cli). Start in an empty application directory outside the framework checkout. Save this as `forest.yaml`.
+Install the [v0.8.0 CLI](/docs/cli-deployment#1-installing-the-forest-cli). Start in an empty application directory outside the framework checkout. Save this as `forest.yaml`.
 
 ```yaml
 version: 1

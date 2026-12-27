@@ -50,14 +50,49 @@ func TestMCPPermissions(t *testing.T) {
 		for _, tool := range tools {
 			names = append(names, tool.Name)
 		}
-		if slices.Contains(names, "forest_new") == readonly || !slices.Contains(names, "forest_deploy_plan") || slices.Contains(names, "forest_deploy_apply") || slices.Contains(names, "forest_test") || slices.Contains(names, "forest_commands") || slices.Contains(names, "forest_deploy_status") {
+		if slices.Contains(names, "forest_new") == readonly || !slices.Contains(names, "forest_deploy_plan") {
 			t.Fatal(names)
+		}
+		for _, blocked := range []string{"forest_deploy_apply", "forest_test", "forest_commands", "forest_frontend", "forest_deploy_status"} {
+			if slices.Contains(names, blocked) {
+				t.Fatalf("unexpected tool %s", blocked)
+			}
 		}
 		var plan deploy.Plan
 		if err := tc.CallToolJSON(t.Context(), "forest_deploy_plan", map[string]any{"target": deploy.Target{Provider: "render", Service: "srv-fake"}, "revision": strings.Repeat("a", 40)}, &plan); err != nil || plan.Target.Service != "srv-fake" {
 			t.Fatal(plan, err)
 		}
 	}
+}
+
+func TestMCPNoxidCompilerEnvironment(t *testing.T) {
+	web := t.TempDir()
+	if err := writeNewFiles(web, map[string]string{"src/App.nox": "component App {}"}); err != nil {
+		t.Fatal(err)
+	}
+	compiler := filepath.Join(t.TempDir(), "compiler directory")
+	t.Setenv("NOXID_BIN", filepath.Join(compiler, "noxid"))
+	t.Setenv("NOXID_DIR", compiler)
+	t.Setenv("NOXID_TOKEN", "private-value")
+	check := func(dir, exe, action string, want bool) {
+		t.Helper()
+		env := localCommand(t.Context(), dir, "", exe, action).Env
+		for _, key := range []string{"NOXID_BIN", "NOXID_DIR"} {
+			if slices.Contains(env, key+"="+os.Getenv(key)) != want {
+				t.Errorf("unexpected %s forwarding for %s %s", key, exe, action)
+			}
+		}
+		if slices.Contains(env, "NOXID_TOKEN=private-value") {
+			t.Fatal("forwarded a secret to a project")
+		}
+	}
+	check(web, "pnpm", "build", true)
+	check(web, "pnpm", "install", false)
+	check(web, "go", "build", false)
+	check(t.TempDir(), "pnpm", "build", false)
+	t.Setenv("NOXID_BIN", "./noxid")
+	t.Setenv("NOXID_DIR", "../noxid")
+	check(web, "pnpm", "build", false)
 }
 
 func TestMCPDeployBoundTarget(t *testing.T) {
@@ -193,6 +228,9 @@ func TestForestCLIStdio(t *testing.T) {
 	reject("new", args{"name": "../escape"})
 	reject("info", args{"project": "../escape"})
 	reject("new", args{"name": "--help"})
+	reject("new", args{"name": "wrong", "frontend": "noxid --verify"})
+	call("new", args{"name": "timber", "frontend": "noxid"}, "Created Forest")
+	call("context", args{"project": "timber"}, "web/src/App.nox")
 	call("new", args{"name": "camp", "module": "example.org/camp", "docker": true, "auth": "api-key", "database": "sqlite", "frontend": "html"}, "Created Forest")
 	reject("new", args{"name": "camp"})
 	project := args{"project": "camp"}

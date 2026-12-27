@@ -6,7 +6,7 @@ For a generated API, [install the universal TypeScript SDK](/docs/sdks/universal
 
 ## Start the API
 
-Use the [v0.7.0 CLI](/docs/cli-deployment#start-with-the-project-wizard) in a directory where you can create a project. Leave this terminal running.
+Use the [v0.8.0 CLI](/docs/cli-deployment#start-with-the-project-wizard) in a directory where you can create a project. Leave this terminal running.
 
 ```bash
 forest new trail-api
@@ -31,7 +31,7 @@ The route comes from `modules/greeting/greeting.go`. The app adds `/api`, the co
 
 | Where your UI runs | Which URL to use |
 | --- | --- |
-| Inside the same Go application | Use `/api/greetings/Cedar`. [Generate HTML, React or Vue](/docs/cli-deployment/starter-options#select-the-frontend) with `forest new trail-site --frontend react` or the equivalent flag. |
+| Inside the same Go application | Use `/api/greetings/Cedar`. [Generate HTML, React, Vue or Noxid](/docs/cli-deployment/starter-options#select-the-frontend) with `forest new trail-site --frontend react` or the equivalent flag. |
 | Separate browser app | Use the HTTP origin of your local API during development. In production, use an HTTPS origin or proxy `/api` through the frontend host. [Configure CORS](#configure-browser-access) when the origins differ. |
 | Frontend server or build process | Use an absolute URL reachable from that process. Inside separate containers, use service DNS. Keep credentials on the server. |
 | Mobile or desktop app | Use an API address the device can reach. See [React Native, Flutter, SwiftUI, Kotlin and desktop clients](/docs/http-controllers/mobile-desktop). |
@@ -158,6 +158,50 @@ onUnmounted(() => request.abort())
 ```
 
 For the embedded Vue version, run `forest new trail-ui --frontend vue` and edit `web/src/vue.js`. Run `pnpm install` and `pnpm build` in `web/` before compiling the Go application.
+
+## Noxid
+
+Use the [v0.8.0 CLI and a Noxid compiler](/docs/cli-deployment/starter-options#build-a-noxid-app). The starter creates its own API, so stop the earlier server or choose another port. Run these commands from the parent directory for the new project.
+
+```bash
+forest new camp --frontend noxid --verify
+cd camp
+go run .
+```
+
+Open [the app](http://localhost:8080/), enter **Cedar** and choose **Say hello**. Expect `Timber, Cedar! Welcome to Forest.` without a page reload. The entire form lives in `web/src/App.nox`. Typing updates `draft`. The `greet` action copies it into `submitted` on form submission, so the SDK makes one request for the submitted name.
+
+To isolate the request, try this smaller `App.nox` in the generated project. It reads a greeting for Cedar as soon as the component mounts.
+
+```noxid
+type Greeting { message: String }
+
+resource GreetingByName(name: String): Greeting {
+    get { FOREST "Greeting.get" }
+    cache 30s
+}
+
+component App {
+    resources { greeting = GreetingByName(name: "Cedar") }
+    view {
+        <main>
+            #match greeting {
+                Idle { <p>Waiting for a name.</p> }
+                Loading { <p>Loading greeting…</p> }
+                Ready(data) { <p>{data.message}</p> }
+                Refreshing(data) { <p>{data.message}</p> }
+                Failed(error) { <p role="alert">{error.message}</p> }
+            }
+        </main>
+    }
+}
+```
+
+The string `Greeting.get` selects a model and an SDK method. In `web/src/forest.schema.json`, the starter maps `Greeting` to the `greetings` path. The SDK requests `GET /api/greetings/Cedar`, then Noxid validates the response against `type Greeting` before the `Ready` branch reads `data.message`. The `cache 30s` clause lets Noxid reuse a fresh result for the same name.
+
+For live edits, leave Go running and run `pnpm --dir web dev` in another terminal. Open the Vite URL. If the Go home page still shows the original form, rebuild with `pnpm --dir web build` and restart Go so it embeds the new page.
+
+To use the same resource in an existing Noxid app, [install the SDK package](/docs/sdks/universal-sdk#generate-and-install-the-client) and copy the starter's `forest.schema.json` beside your entry file in `src/`. Build with `noxid vite` and Vite. Serve the API on the same origin or proxy `/api` to Forest. For a database-backed view, [load a list of public parks](/docs/sdks/universal-sdk#noxid) from a generated schema.
 
 ## Next.js
 

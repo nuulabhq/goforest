@@ -57,6 +57,7 @@ async function checkServer(dir, starter) {
       return
     }
     assert.deepEqual(await response.json(), { message: greeting })
+    if (starter?.id === 'noxid') await checkNoxid(base)
     for (const path of ['/openapi.json', '/docs', '/health']) {
       const res = await fetch(base + path, { signal: AbortSignal.timeout(2000) })
       assert.equal(res.status, 200, path)
@@ -65,6 +66,50 @@ async function checkServer(dir, starter) {
   } finally {
     server.kill('SIGTERM')
     await exited
+  }
+}
+
+async function checkNoxid(base) {
+  const { chromium, webkit } = await import('playwright')
+  for (const engine of [chromium, webkit]) {
+    const browser = await engine.launch()
+    try {
+      const page = await browser.newPage()
+      page.setDefaultTimeout(8000)
+      const errors = []
+      const requests = []
+      page.on('pageerror', error => errors.push(error.message))
+      page.on('request', request => {
+        if (request.url().startsWith(base + '/api/')) requests.push(request.url())
+      })
+      await page.goto(base)
+      // The HTML fallback also has a form. Require the actual mounted Noxid component.
+      const input = page.locator('#app input[name="name"]')
+      assert.equal(await page.locator('[data-noxid-vue]').count(), 0)
+      assert.deepEqual(requests, [], 'no request before the form is submitted')
+      await input.fill('Cedar Grove')
+      await page.getByRole('button', { name: 'Say hello' }).click()
+      const result = page.locator('output')
+      await result.filter({ hasText: 'Timber, Cedar Grove! Welcome to Forest.' }).waitFor()
+      await input.fill('River')
+      await page.getByRole('button', { name: 'Say hello' }).click()
+      await result.filter({ hasText: 'Timber, River! Welcome to Forest.' }).waitFor()
+      await input.fill('Cedar Grove')
+      await page.getByRole('button', { name: 'Say hello' }).click()
+      await result.filter({ hasText: 'Timber, Cedar Grove! Welcome to Forest.' }).waitFor()
+      assert.deepEqual(requests, [base + '/api/greetings/Cedar%20Grove', base + '/api/greetings/River'], 'Noxid should reuse the validated SDK response')
+      await page.route('**/api/greetings/Broken', route => route.fulfill({ json: { message: 42 } }))
+      await input.fill('Broken')
+      await input.press('Enter')
+      await result.filter({ hasText: 'Could not send this greeting' }).waitFor()
+      await input.fill('Aspen')
+      await input.press('Enter')
+      await result.filter({ hasText: 'Timber, Aspen! Welcome to Forest.' }).waitFor()
+      assert.deepEqual(errors, [])
+      console.log('Verified Noxid SDK and embedded UI in', engine.name())
+    } finally {
+      await browser.close()
+    }
   }
 }
 
@@ -103,6 +148,19 @@ async function checkCLI() {
   assert.match(cliSetup(custom), /DATABASE_URL[\s\S]*pnpm build[\s\S]*go run \. migrate/)
   assert.match(cliSetup(custom, true), /docker compose run --rm app migrate\ndocker compose up$/)
   assert.doesNotMatch(cliSetup({ frontend: 'html' }), /DATABASE_URL|migrate|pnpm/)
+  const noxid = { frontend: 'noxid' }
+  const scaffoldNoxid = cliCommand('grove', '', noxid)
+  assert.equal(scaffoldNoxid, 'forest new grove --frontend noxid')
+  assert.match(cliSetup(noxid), /pnpm check && pnpm build[\s\S]*go run \./)
+  assert.match(cliSetup(noxid, true), /pnpm build[\s\S]*docker compose build/)
+  if (process.argv.includes('--noxid')) {
+    execFileSync(forest, [...scaffoldNoxid.split(' ').slice(1), '--verify', '--forest-dir', root], { cwd: work, env, stdio: 'inherit' })
+    const web = join(work, 'grove/web')
+    assert.deepEqual(readdirSync(join(web, 'src')).sort(), ['App.nox', 'forest.schema.json'])
+    assert.ok(!readdirSync(join(web, 'node_modules')).includes('vue'))
+    assert.match(read(join(web, '.noxid/noxid-runtime.js')), /from "@forest\/sdk\/client"/)
+    await checkServer(join(work, 'grove'), { id: 'noxid', check: 'http://127.0.0.1:8080' + greetingPath })
+  }
   // Test the copyable command without reading credentials or saving custom files as fixtures.
   execFileSync(forest, command.split(' ').slice(1), { cwd: work, env })
   const paths = readdirSync(join(work, 'trails'))

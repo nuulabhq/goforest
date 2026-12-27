@@ -2,7 +2,7 @@
 
 A shopper should be able to register, verify an email address, recover a password and sign out a lost phone. An employee might use a company identity provider and switch between two shops. Both need the same answer to a fundamental question. Which orders can this person read **right now**?
 
-This guide uses the [generated shop](/docs/cli-deployment/generated-apis) and the [universal SDK](/docs/sdks/universal-sdk) from Forest v0.7.0. Start with the [development account](/docs/sdks/sdk-services) for a working sign-in. For a hand-written Forest handler, see [guards and Passport](/docs/security-auth).
+This guide uses the [generated shop](/docs/cli-deployment/generated-apis) and the [universal SDK](/docs/sdks/universal-sdk) from Forest v0.8.0. Start with the [development account](/docs/sdks/sdk-services) for a working sign-in. For a hand-written Forest handler, see [guards and Passport](/docs/security-auth).
 
 ## Sign in and read a protected order
 

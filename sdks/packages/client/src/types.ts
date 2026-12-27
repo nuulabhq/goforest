@@ -292,7 +292,12 @@ export type Collection<D extends Schema, N extends Name<D>> = ReadCollection<
 export type Forest<D extends Schema> = SessionClient<D> & {
   [
     N in Name<D> as M<D, N>["table"] extends
-      keyof SessionClient<D> | "then" | "auth" | "storage" | "realtime"
+      | keyof SessionClient<D>
+      | "then"
+      | "auth"
+      | "storage"
+      | "realtime"
+      | "plugin"
       ? never
       : M<D, N>["table"]
   ]: Collection<D, N>;

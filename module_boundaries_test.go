@@ -119,10 +119,17 @@ func TestStrictModuleImportsAndScopedRequests(t *testing.T) {
 	).Exports(forest.TypeOf[requestView]())
 	reports := forest.NewModule("reports").Imports(catalog).Controllers(forest.ControllerFunc(func(r *forest.Router) {
 		r.GET("/report", func(c *forest.Ctx) error {
+			clone := c.CloneWith(httptest.NewRecorder(), nil)
+			if _, err := forest.Inject[secret](clone); !errors.Is(err, forest.ErrStrictModuleScope) {
+				t.Errorf("clone leaked private value: %v", err)
+			}
 			if _, err := forest.Inject[secret](c); !errors.Is(err, forest.ErrStrictModuleScope) {
 				t.Errorf("global leaked private value: %v", err)
 			}
 			id := forest.MustInject[*requestID](c)
+			if forest.MustInject[*requestID](clone) != id {
+				t.Error("clone lost module request scope")
+			}
 			if got := forest.MustInject[requestView](c); got.ID != id {
 				t.Error("request cache split across modules")
 			}

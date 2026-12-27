@@ -25,10 +25,10 @@ func StrictJSON[Req any, Res any](fn func(*Ctx, Req) (Res, error)) RouteHandler 
 type strictJSONRoute struct{ RouteHandler }
 
 func bindStrictJSON(c *Ctx, dst any) error {
-	if c.req.Body == nil {
+	if c.Request().Body == nil {
 		return BadRequest("request body is empty")
 	}
-	body, err := io.ReadAll(http.MaxBytesReader(c.Response(), c.req.Body, 1<<20))
+	body, err := io.ReadAll(http.MaxBytesReader(c.Response(), c.Request().Body, 1<<20))
 	if err != nil {
 		var limit *http.MaxBytesError
 		if errors.As(err, &limit) {
@@ -48,7 +48,7 @@ func bindStrictJSON(c *Ctx, dst any) error {
 	if _, err := dec.Token(); err != io.EOF {
 		return BadRequest("expected exactly one JSON value")
 	}
-	if err := json.Unmarshal(body, dst); err != nil {
+	if err := unmarshalJSON(body, dst); err != nil {
 		return BadRequest("invalid JSON body").WithCause(err)
 	}
 	return bindJSONParams(c, dst)

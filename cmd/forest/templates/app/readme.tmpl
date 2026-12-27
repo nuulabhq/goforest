@@ -1,10 +1,13 @@
 # {{.Title}}
 
-Run the commands below from the application directory with Go 1.26 or newer.
+Run the commands below from the application directory with Go 1.26 or newer.{{if eq .Frontend "noxid"}}
+
+The Noxid frontend needs Node 24+, pnpm 12 and a compiler that supports `FOREST` resources and `noxid vite`. Use `noxid` on PATH, set `NOXID_BIN` to an absolute executable path, or export `NOXID_DIR` pointing to an absolute, trusted Noxid checkout with Rust and Cargo installed. An explicit binary takes priority.{{end}}
 
 ~~~sh
 go mod tidy
-{{if .HasBundle}}(cd web && pnpm install && pnpm build)
+{{if eq .Frontend "noxid"}}(cd web && pnpm install && pnpm check && pnpm build)
+{{else if .HasBundle}}(cd web && pnpm install && pnpm build)
 {{end}}go test ./...
 {{if ne .Database "none"}}{{if ne .Database "sqlite"}}# Export DATABASE_URL before running database commands or starting the server.
 {{end}}go run . migrate
@@ -14,7 +17,16 @@ go run . seed
 
 Try [the greeting](http://localhost:{{.Port}}/api/greetings/Ranger), [the API explorer](http://localhost:{{.Port}}/docs) and [readiness](http://localhost:{{.Port}}/ready). Set PORT to override {{.Port}}.
 {{if ne .Frontend "none"}}
-Open the [home page](http://localhost:{{.Port}}/). The server embeds web assets at build time.{{if .HasBundle}} Rebuild the {{.Frontend}} bundle with `cd web && pnpm build`, then restart Go. Without a bundle the server renders the HTML form.{{end}}
+Open the [home page](http://localhost:{{.Port}}/). The server embeds web assets at build time.{{if .HasBundle}} Rebuild the {{if eq .Frontend "noxid"}}Noxid{{else}}{{.Frontend}}{{end}} bundle with `cd web && pnpm build`, then restart Go. Without a bundle the server renders the HTML form.{{end}}{{if eq .Frontend "noxid"}}
+
+## Noxid and the Forest SDK
+
+`web/src/App.nox` declares a typed resource with `get { FOREST "Greeting.get" }`. Noxid calls `@forest/sdk/client` directly using `web/src/forest.schema.json`. Enter Cedar to request `GET /api/greetings/Cedar` and display the response on the page.
+
+For a blueprint API, copy its public `sdk/forest.schema.json` to `web/src/forest.schema.json` and update the resource and result type in `App.nox`. Use `Model.get` for one record or `Model.findMany` for an array. Keep credentials in Go. Run `pnpm --dir web check` to check the Noxid source.
+
+For live edits, keep Go running and run `pnpm --dir web dev` in a second terminal. Vite proxies API requests to port {{.Port}}. If you override `PORT`, set it in both terminals. Commit `web/pnpm-lock.yaml` after installing dependencies. Build the web assets in the same workspace before compiling the server or building its container. The compiled output in `web/assets/dist` is disposable.
+{{end}}
 {{end}}
 {{if ne .Auth "none"}}
 ## Authentication
@@ -40,5 +52,5 @@ Try `go run . queue work --once` with no Redis address for a local example. Set 
 {{if .Docker}}
 ## Run in Compose
 
-After `go mod tidy`, run `docker compose build`. {{if ne .Database "none"}}Run `docker compose run --rm app migrate` first. {{if eq .Database "sqlite"}}The SQLite database uses the trails volume.{{else}}Set DATABASE_URL to a database reachable from inside the container.{{end}} {{end}}Start with `docker compose up`. Compose binds the app to localhost on port {{.Port}}.
+After `go mod tidy`{{if eq .Frontend "noxid"}} and the Noxid build above{{end}}, run `docker compose build`. {{if ne .Database "none"}}Run `docker compose run --rm app migrate` first. {{if eq .Database "sqlite"}}The SQLite database uses the trails volume.{{else}}Set DATABASE_URL to a database reachable from inside the container.{{end}} {{end}}Start with `docker compose up`. Compose binds the app to localhost on port {{.Port}}.
 {{end}}

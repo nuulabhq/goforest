@@ -1,6 +1,6 @@
 {
   "name": "@forest/sdk",
-  "version": "0.1.0-dev.0",
+  "version": "0.1.0-dev.1",
   "license": "MIT",
   "type": "module",
   "sideEffects": false,
@@ -15,6 +15,10 @@
     "./passkeys": {
       "types": "./dist/passkeys.d.ts",
       "import": "./dist/passkeys.js"
+    },
+    "./plugins": {
+      "types": "./dist/plugins.d.ts",
+      "import": "./dist/plugins.js"
     }
   },
   "types": "./dist/index.d.ts",

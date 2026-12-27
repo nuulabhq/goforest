@@ -152,7 +152,8 @@ type App struct {
 	container     *Container
 	tree          *routeTree
 	pipeline      pipelineConfig
-	server        *http.Server
+	httpEngine    HTTPEngine
+	httpRun       *httpRun
 	startedAt     time.Time
 
 	mu             sync.Mutex
@@ -406,7 +407,7 @@ func (a *App) initialize(ctx context.Context) error {
 				if ref, err := a.Select(entry.info.Module); err == nil {
 					next := entry.compiled
 					entry.compiled = func(ctx *Ctx) error {
-						ctx.container = ctx.container.forModule(ref)
+						ctx.setParent(ref.container)
 						return next(ctx)
 					}
 				}
@@ -482,7 +483,7 @@ func (a *App) CloseWithSignal(ctx context.Context, sig string) error {
 	}
 	a.closed = true
 	a.shuttingDown.Store(true)
-	srv := a.server
+	run := a.httpRun
 	ordered := append([]*Module(nil), a.orderedMods...)
 	a.mu.Unlock()
 
@@ -493,6 +494,9 @@ func (a *App) CloseWithSignal(ctx context.Context, sig string) error {
 	}
 
 	var firstErr error
+	if run != nil {
+		defer func() { run.done <- firstErr }()
+	}
 	recordErr := func(err error) {
 		if err != nil && firstErr == nil {
 			firstErr = err
@@ -513,8 +517,8 @@ func (a *App) CloseWithSignal(ctx context.Context, sig string) error {
 	}
 
 	// 2. Gracefully drain HTTP server
-	if srv != nil {
-		if err := srv.Shutdown(ctx); err != nil && !errors.Is(err, http.ErrServerClosed) {
+	if run != nil && run.server != nil {
+		if err := run.server.Shutdown(ctx); err != nil && !errors.Is(err, http.ErrServerClosed) {
 			recordErr(err)
 		}
 	}
@@ -554,25 +558,73 @@ func (a *App) Listen(addr string) error {
 	return a.ListenContext(ctx, addr)
 }
 
-// ListenContext serves HTTP on addr until ctx is cancelled, then performs graceful shutdown.
+// ListenContext bootstraps the app and serves HTTP on addr until ctx is
+// canceled, Close is called, or the server exits. A bind failure leaves the
+// app available for another address. After binding, ListenContext waits for
+// shutdown hooks even when the engine fails to start.
 func (a *App) ListenContext(ctx context.Context, addr string) error {
+	if ctx == nil {
+		ctx = context.Background()
+	}
+	if a.IsShuttingDown() {
+		return http.ErrServerClosed
+	}
 	if err := a.Bootstrap(ctx); err != nil {
 		return err
 	}
 	if addr == "" {
 		addr = ":8080"
 	}
-	ln, err := net.Listen("tcp", addr)
+	var lc net.ListenConfig
+	ln, err := lc.Listen(ctx, "tcp", addr)
 	if err != nil {
 		return fmt.Errorf("forest: failed to listen on %s: %w", addr, err)
 	}
+	defer ln.Close()
+	return a.serveListener(ctx, ln)
+}
 
-	srv := &http.Server{
-		Handler:           a,
-		ReadHeaderTimeout: a.readTimeout,
+func (a *App) serveListener(ctx context.Context, ln net.Listener) (err error) {
+	a.mu.Lock()
+	if a.closed {
+		a.mu.Unlock()
+		return http.ErrServerClosed
+	}
+	if a.httpRun != nil {
+		a.mu.Unlock()
+		return errors.New("forest: HTTP listener already started")
+	}
+	run := &httpRun{done: make(chan error, 1)}
+	a.httpRun = run
+	a.mu.Unlock()
+	defer func() {
+		_ = a.Close(nil)
+		// Close returns immediately if another caller is already draining.
+		if shutdownErr := <-run.done; shutdownErr != nil {
+			if err == nil {
+				err = shutdownErr
+			} else {
+				err = errors.Join(err, shutdownErr)
+			}
+		}
+	}()
+
+	if ctx.Err() != nil {
+		return nil
+	}
+	srv, err := a.newHTTPServer()
+	if err != nil {
+		return err
 	}
 	a.mu.Lock()
-	a.server = srv
+	if a.closed {
+		// External Close finished or started while the engine was being created.
+		a.mu.Unlock()
+		cleanup, cancel := context.WithTimeout(context.Background(), a.shutdownTimeout)
+		defer cancel()
+		return srv.Shutdown(cleanup)
+	}
+	run.server = srv
 	a.mu.Unlock()
 
 	a.logger.Info("forest server started",
@@ -581,29 +633,24 @@ func (a *App) ListenContext(ctx context.Context, addr string) error {
 		"addr", ln.Addr().String(),
 		"routes", len(a.tree.routes),
 	)
-
-	errCh := make(chan error, 1)
-	go func() {
-		if err := srv.Serve(ln); err != nil && !errors.Is(err, http.ErrServerClosed) {
-			errCh <- err
-		}
-		close(errCh)
-	}()
-
-	select {
-	case err := <-errCh:
-		_ = a.Close(context.Background())
-		return err
-	case <-ctx.Done():
+	stop := context.AfterFunc(ctx, func() {
 		a.logger.Info("forest shutting down gracefully")
-		shutdownCtx, cancel := context.WithTimeout(context.Background(), a.shutdownTimeout)
-		defer cancel()
-		return a.Close(shutdownCtx)
+		_ = a.Close(nil)
+	})
+	defer stop()
+	err = srv.Serve(ln)
+	if errors.Is(err, http.ErrServerClosed) {
+		return nil
 	}
+	return err
 }
 
 // ServeHTTP implements http.Handler.
 func (a *App) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+	a.serve(w, newCtx(w, r, a.container))
+}
+
+func (a *App) serve(w http.ResponseWriter, ctx *Ctx) {
 	// Initialization belongs to the app. A disconnected first client must
 	// not cancel startup for every subsequent request.
 	if err := a.Init(context.Background()); err != nil {
@@ -615,16 +662,15 @@ func (a *App) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	ctx := newCtx(w, r, a.container)
-	reqVersion := extractRequestVersion(r, a.versioning)
-	entry, params, allowed := a.tree.match(r.Method, r.URL.Path, reqVersion)
+	reqVersion := extractRequestVersion(ctx, a.versioning)
+	method, requestPath := ctx.Method(), ctx.Path()
+	path := strings.Trim(requestPath, "/")
+	entry, allowed := a.tree.match(method, path, reqVersion)
 	if entry != nil {
-		ctx.params = params
-		for name, value := range params {
-			r.SetPathValue(name, value)
+		ctx.route = entry
+		if len(entry.captures) > 0 {
+			entry.bindPathValues(ctx, path)
 		}
-		ctx.pipes = entry.pipes
-		ctx.routePath = entry.info.Path
 		_ = entry.compiled(ctx)
 		return
 	}
@@ -633,9 +679,9 @@ func (a *App) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	notFoundHandler := func(c *Ctx) error {
 		if len(allowed) > 0 {
 			c.SetHeader("Allow", strings.Join(allowed, ", "))
-			return MethodNotAllowed("method %s not allowed on %s", r.Method, r.URL.Path)
+			return MethodNotAllowed("method %s not allowed on %s", method, requestPath)
 		}
-		return NotFound("route %s %s not found", r.Method, r.URL.Path)
+		return NotFound("route %s %s not found", method, requestPath)
 	}
 	basePipeline := a.pipeline.clone()
 	basePipeline.filters = append([]ExceptionFilter{DefaultExceptionFilter{IncludeInternal: a.debugErrors}}, basePipeline.filters...)

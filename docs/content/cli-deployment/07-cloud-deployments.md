@@ -4,7 +4,7 @@ Preview an exact release, send it to an existing service and follow the rollout.
 
 ## Preview a release offline
 
-Use the [v0.7.0 CLI](/docs/cli-deployment#1-installing-the-forest-cli). The v0.5.0 CLI predates these commands. Try a plan with a sample service ID and commit. This works without a project, credentials or a network connection.
+Use the [v0.8.0 CLI](/docs/cli-deployment#1-installing-the-forest-cli). The v0.5.0 CLI predates these commands. Try a plan with a sample service ID and commit. This works without a project, credentials or a network connection.
 
 ```bash
 forest deploy render --service srv-trails \
@@ -39,7 +39,9 @@ go mod tidy
 go test -race ./...
 ```
 
-Commit the application including `go.mod`, `go.sum`, `Dockerfile` and `.dockerignore`. For Vue or React, run `(cd web && pnpm install && pnpm build)` and commit `web/pnpm-lock.yaml` too. Keep `.env` local. Set runtime variables such as `DATABASE_URL` on your service.
+Commit the application including `go.mod`, `go.sum`, `Dockerfile` and `.dockerignore`. For Vue, React or Noxid, run `(cd web && pnpm install && pnpm build)` and commit `web/pnpm-lock.yaml` too. Keep `.env` local. Set runtime variables such as `DATABASE_URL` on your service.
+
+For [Noxid](/docs/cli-deployment/starter-options#edit-and-deploy), the generated Dockerfile expects `web/assets/dist/` in its build context. A Git deployment starts with a fresh checkout and this directory is ignored. Build the bundle on the remote builder before Docker runs, or build and ship the image from CI. A successful build on your laptop alone leaves the assets out of a Git deployment.
 
 Push the commit to the connected repository. Forest sends the revision to Railway or Render, so changes that exist only on your machine stay local. Configure the service to build the application Dockerfile. The HTTP starter listens on `PORT` and defaults to 8080. Set its health check path to `/ready`.
 
@@ -156,7 +158,7 @@ forest deploy init betterstack --service trails --namespace staging --container 
 | Render | `RENDER_API_KEY` | API key for the target service |
 | Better Stack | `BETTERSTACK_KUBECONFIG` | The trusted, self-contained kubeconfig YAML. The runner writes it to a temporary file and removes it on exit. |
 
-Each workflow builds any bundled frontend and runs `go test -race ./...`. A separate runner installs the pinned Forest CLI and calls `forest deploy` with `--apply --wait`. Only the deployment step receives the provider secret.
+Each workflow builds any bundled frontend and runs `go test -race ./...`. For Noxid, install a [trusted compiler](/docs/cli-deployment/starter-options#choose-a-compiler) on the build runner before the frontend step. A separate runner installs the pinned Forest CLI and calls `forest deploy` with `--apply --wait`. Only the deployment step receives the provider secret.
 
 For Better Stack, an intermediate job [publishes to GitHub Container Registry](https://docs.github.com/en/actions/tutorials/publish-packages/publish-docker-images) with `GITHUB_TOKEN` and passes the digest to the deployment job. The default image is `ghcr.io/<owner>/<repository>` in lowercase. Use `--image` for a different GHCR repository without a tag. Verify that the workflow has package write access and that the deployment runner can reach the Kubernetes API.
 

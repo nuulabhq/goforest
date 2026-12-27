@@ -1,6 +1,6 @@
 {
   "name": "@forest/storage",
-  "version": "0.1.0-dev.0",
+  "version": "0.1.0-dev.1",
   "license": "MIT",
   "type": "module",
   "sideEffects": false,

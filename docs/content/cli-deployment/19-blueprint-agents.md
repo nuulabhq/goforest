@@ -2,7 +2,7 @@
 
 Ask the agent to decide which records the app needs, who can access them and which questions are unresolved. Let the local Forest builder expand that decision into Go files, SQL, tests and API contracts. Keep the plan ID between tool calls so the agent can request only the details it needs.
 
-Use the v0.7.0 CLI from [Build an application from a blueprint](/docs/cli-deployment/blueprints).
+Use the v0.8.0 CLI from [Build an application from a blueprint](/docs/cli-deployment/blueprints).
 
 ## Pick who proposes the model
 
@@ -38,7 +38,7 @@ The digest ties the proposed schema to the plan path and its original contents. 
 
 ## Start a dedicated MCP server
 
-Create an empty directory for the new app or use a trusted, existing module. Point the editor's stdio connection at the installed v0.7.0 binary. Pin `--root` to that one application. For a connection that can only plan and inspect files, omit both permission flags.
+Create an empty directory for the new app or use a trusted, existing module. Point the editor's stdio connection at the installed v0.8.0 binary. Pin `--root` to that one application. For a connection that can only plan and inspect files, omit both permission flags.
 
 ```bash
 forest mcp serve --profile blueprint --root /absolute/path/to/shop \

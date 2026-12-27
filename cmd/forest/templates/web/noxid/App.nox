@@ -1,0 +1,56 @@
+type Greeting {
+    message: String
+}
+
+resource GreetingByName(name: String): Greeting {
+    get { FOREST "Greeting.get" }
+    cache 30s
+}
+
+component GreetingResult {
+    props { name: Reactive<String> }
+    resources { greeting = GreetingByName(name: name) }
+
+    view {
+        <output aria-live="polite">
+            #match greeting {
+                Idle { <span>Waiting for a name.</span> }
+                Loading { <span>Sending…</span> }
+                Ready(data) { <span>{data.message}</span> }
+                Refreshing(data) { <span>{data.message}</span> }
+                Failed(error) { <span>Could not send this greeting. Check your name and connection.</span> }
+            }
+        </output>
+    }
+}
+
+component App {
+    state {
+        draft: String = ""
+        submitted: String = ""
+    }
+    actions {
+        greet() { submitted = draft }
+    }
+    view {
+        <main>
+            <header><b>Forest<span>ϟ</span></b><span>PROJECT_NAME</span></header>
+            <section>
+                <p class="kicker">Noxid + Forest</p>
+                <h1>Meet Timber.</h1>
+                <p>Send a greeting to your new Forest application.</p>
+                <form +submit={greet}>
+                    <label for="name">Your name</label>
+                    <div>
+                        <input id="name" name="name" value:bind={draft} required="required" minlength="2" maxlength="60" placeholder="Ranger" />
+                        <button type="submit">Say hello</button>
+                    </div>
+                </form>
+                #if submitted != "" {
+                    <GreetingResult name={submitted} />
+                }
+            </section>
+            <footer><a href="/docs">Explore the API ↗</a><a href="/health">Service health ↗</a></footer>
+        </main>
+    }
+}

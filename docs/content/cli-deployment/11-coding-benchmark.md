@@ -61,7 +61,7 @@ Use the [published agent benchmarks](/docs/observability-benchmarks#agent-benchm
 
 ## Compare five Go frameworks
 
-Start with an endpoint and two frameworks if you want a quick rehearsal. The v0.7.0 CLI pins Forest v0.7.0, Gin v1.12.0, Fiber v3.8.0, Echo v5.5.0 and Chi v5.5.0. Each app uses the actual router for its framework.
+Start with an endpoint and two frameworks if you want a quick rehearsal. The v0.8.0 CLI pins Forest v0.8.0, Gin v1.12.0, Fiber v3.8.0, Echo v5.5.0 and Chi v5.5.0. Each app uses the actual router for its framework.
 
 ```bash
 forest benchmark list --framework gin

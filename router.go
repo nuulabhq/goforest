@@ -139,23 +139,47 @@ type routeEntry struct {
 // Parameter names belong to the selected route, not the first registration.
 type pathCapture struct {
 	name     string
-	index    int
+	skip     int // bytes of static path preceding this capture
 	wildcard bool
 }
 
-func (e *routeEntry) pathValues(segments []string) map[string]string {
-	if len(e.captures) == 0 {
-		return nil
+// Bind only the captures of the winning method and version. Read the
+// wildcard directly from the path so a long suffix needs no split or join.
+func (e *routeEntry) bindPathValues(c *Ctx, path string) {
+	if n := len(e.captures); n > 1 {
+		more := &extraParams{}
+		if more.values = more.inline[:]; n-1 > len(more.inline) {
+			more.values = make([]string, n-1)
+		}
+		c.moreParams = more
 	}
-	values := make(map[string]string, len(e.captures))
-	for _, p := range e.captures {
-		if p.wildcard {
-			values[p.name] = strings.Join(segments[p.index:], "/")
+	for i, p := range e.captures {
+		// A wildcard can also match the prefix with no trailing slash.
+		path = path[min(p.skip, len(path)):]
+		value := path
+		if !p.wildcard {
+			value, path, _ = strings.Cut(path, "/")
+		}
+		if i == 0 {
+			c.firstParam = value
 		} else {
-			values[p.name] = segments[p.index]
+			c.moreParams.values[i-1] = value
 		}
 	}
-	return values
+	// A direct request receives its values in Ctx.Request.
+	if r := c.req.Load(); r != nil {
+		e.eachPathValue(c, r.SetPathValue)
+	}
+}
+
+func (e *routeEntry) eachPathValue(c *Ctx, set func(name, value string)) {
+	for i, p := range e.captures {
+		if i == 0 {
+			set(p.name, c.firstParam)
+		} else {
+			set(p.name, c.moreParams.values[i-1])
+		}
+	}
 }
 
 // routeNode is a segment trie node for fast HTTP path dispatch.
@@ -196,8 +220,11 @@ func (t *routeTree) rebuild() {
 func (t *routeTree) indexEntry(entry *routeEntry) {
 	segs := splitPath(entry.info.Path)
 	cur := t.root
-	entry.captures = entry.captures[:0]
-	for i, seg := range segs {
+	// Versioned entries may be shallow copies with different prefixes.
+	// Each must own its offsets when the tree is rebuilt.
+	entry.captures = nil
+	skip := 0
+	for _, seg := range segs {
 		if strings.HasPrefix(seg, "*") {
 			name := strings.TrimPrefix(seg, "*")
 			if name == "" {
@@ -206,7 +233,7 @@ func (t *routeTree) indexEntry(entry *routeEntry) {
 			if cur.wildcardChild == nil {
 				cur.wildcardChild = newRouteNode()
 			}
-			entry.captures = append(entry.captures, pathCapture{name: name, index: i, wildcard: true})
+			entry.captures = append(entry.captures, pathCapture{name: name, skip: skip, wildcard: true})
 			cur = cur.wildcardChild
 			break
 		}
@@ -214,10 +241,12 @@ func (t *routeTree) indexEntry(entry *routeEntry) {
 			if cur.paramChild == nil {
 				cur.paramChild = newRouteNode()
 			}
-			entry.captures = append(entry.captures, pathCapture{name: name, index: i})
+			entry.captures = append(entry.captures, pathCapture{name: name, skip: skip})
 			cur = cur.paramChild
+			skip = 0
 			continue
 		}
+		skip += len(seg) + 1
 		next, ok := cur.staticChildren[seg]
 		if !ok {
 			next = newRouteNode()
@@ -252,22 +281,21 @@ func versionSignature(info RouteInfo) string {
 	return info.Version
 }
 
-func (t *routeTree) match(method, rawPath, reqVersion string) (*routeEntry, map[string]string, []string) {
-	segs := splitPath(rawPath)
-	node := t.matchNode(t.root, segs, 0)
+func (t *routeTree) match(method, path, reqVersion string) (*routeEntry, []string) {
+	node := t.root.matchNode(path)
 	if node == nil || len(node.handlers) == 0 {
-		return nil, nil, nil
+		return nil, nil
 	}
 	if list, ok := node.handlers[method]; ok {
 		if entry := selectVersionEntry(list, reqVersion); entry != nil {
-			return entry, entry.pathValues(segs), nil
+			return entry, nil
 		}
 	}
 	// HEAD falls back to GET if registered
 	if method == http.MethodHead {
 		if list, ok := node.handlers[http.MethodGet]; ok {
 			if entry := selectVersionEntry(list, reqVersion); entry != nil {
-				return entry, entry.pathValues(segs), nil
+				return entry, nil
 			}
 		}
 	}
@@ -276,10 +304,13 @@ func (t *routeTree) match(method, rawPath, reqVersion string) (*routeEntry, map[
 		allowed = append(allowed, m)
 	}
 	sort.Strings(allowed)
-	return nil, nil, allowed
+	return nil, allowed
 }
 
 func selectVersionEntry(list []*routeEntry, reqVersion string) *routeEntry {
+	if reqVersion == "" && len(list) == 1 {
+		return list[0]
+	}
 	var unversioned *routeEntry
 	var neutral *routeEntry
 	for _, e := range list {
@@ -300,13 +331,7 @@ func selectVersionEntry(list []*routeEntry, reqVersion string) *routeEntry {
 	if neutral != nil {
 		return neutral
 	}
-	if unversioned != nil {
-		return unversioned
-	}
-	if reqVersion == "" && len(list) == 1 {
-		return list[0]
-	}
-	return nil
+	return unversioned
 }
 
 func effectiveVersions(info RouteInfo) []string {
@@ -319,8 +344,8 @@ func effectiveVersions(info RouteInfo) []string {
 	return nil
 }
 
-func (t *routeTree) matchNode(cur *routeNode, segs []string, idx int) *routeNode {
-	if idx == len(segs) {
+func (cur *routeNode) matchNode(path string) *routeNode {
+	if path == "" {
 		if len(cur.handlers) > 0 {
 			return cur
 		}
@@ -329,17 +354,17 @@ func (t *routeTree) matchNode(cur *routeNode, segs []string, idx int) *routeNode
 		}
 		return nil
 	}
-	seg := segs[idx]
+	seg, rest, _ := strings.Cut(path, "/")
 
 	// 1. Static match (highest precedence)
 	if next, ok := cur.staticChildren[seg]; ok {
-		if matched := t.matchNode(next, segs, idx+1); matched != nil {
+		if matched := next.matchNode(rest); matched != nil {
 			return matched
 		}
 	}
 	// 2. Parameter match (:id or {id})
 	if cur.paramChild != nil {
-		if matched := t.matchNode(cur.paramChild, segs, idx+1); matched != nil {
+		if matched := cur.paramChild.matchNode(rest); matched != nil {
 			return matched
 		}
 	}

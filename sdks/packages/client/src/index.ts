@@ -565,7 +565,7 @@ export function createForest<const D extends Schema>(
     const table = schema.models[name].table;
     if (
       !Object.hasOwn(client, table) &&
-      !["auth", "storage", "realtime", "then"].includes(table)
+      !["auth", "storage", "realtime", "plugin", "then"].includes(table)
     )
       Object.defineProperty(client, table, {
         enumerable: true,

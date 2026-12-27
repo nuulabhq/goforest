@@ -118,6 +118,37 @@ func main(){tree.New(nil)}`,
 	}
 }
 
+func TestNoxidStarterInspection(t *testing.T) {
+	t.Chdir(t.TempDir())
+	t.Setenv("GOWORK", "off")
+	t.Setenv("PATH", "")
+	if out, err := testCLI(t, "new", "timber", "--frontend", "noxid"); err != nil {
+		t.Fatal(out, err)
+	}
+	t.Chdir("timber")
+	p, err := inspectProject(".")
+	if err != nil || !slices.Contains(p.Features, "noxid") || slices.Contains(p.Features, "html") || slices.Contains(p.Features, "vue") {
+		t.Fatalf("unexpected frontend features %v: %v", p.Features, err)
+	}
+	for _, file := range []string{"web/src/App.nox", "web/src/forest.schema.json", "web/vite.config.js"} {
+		if !slices.Contains(p.Files, file) {
+			t.Errorf("missing %s in project summary", file)
+		}
+	}
+	doctorWrite(t, "go.sum", "")
+	report := doctorCLI(t)
+	doctorCodes(t, report, "frontend.bundle")
+	issue := report.Diagnostics[0]
+	const entry = "web/assets/dist/index.html"
+	if !strings.Contains(issue.Evidence, entry) || !strings.Contains(issue.Fix, "NOXID_BIN") || !strings.Contains(issue.Check, "pnpm build") || !slices.Contains(p.Commands, issue.Check) {
+		t.Fatalf("inconsistent build instructions: %+v, %v", issue, p.Commands)
+	}
+	if err := writeNewFiles(".", map[string]string{entry: "<html></html>"}); err != nil {
+		t.Fatal(err)
+	}
+	doctorCodes(t, doctorCLI(t, "--strict"))
+}
+
 func TestAgentContextGuards(t *testing.T) {
 	dir := t.TempDir()
 	if err := writeNewFiles(dir, map[string]string{"go.mod": "module project\n", "main.go": strings.Repeat("X", contextSourceLimit+1), "modules/safe/module.go": "package safe"}); err != nil {

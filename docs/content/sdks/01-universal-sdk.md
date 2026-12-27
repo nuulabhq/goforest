@@ -1,12 +1,12 @@
 # One TypeScript SDK for browser, server and mobile
 
-Use one typed client for React, Vue, Svelte, Angular, Solid, a server-rendered page or a plain JavaScript worker. Start by loading orders and their customers in one request. Then keep the list fresh when another user ships an order.
+Use one typed client for React, Vue, Noxid, Svelte, Angular, Solid, a server-rendered page or a plain JavaScript worker. Start by loading orders and their customers in one request. Then keep the list fresh when another user ships an order.
 
 Forest generates the contract from a [reviewed blueprint](/docs/cli-deployment/blueprints). The runtime uses TanStack Query Core v5 for caching, observers, retries and mutations. There is no UI framework dependency in the data client. For Swift, Kotlin Multiplatform and Dart, see [native SDKs](/docs/sdks/native-sdks).
 
 ## Generate and install the client
 
-Install the [v0.7.0 CLI](/docs/cli-deployment#1-installing-the-forest-cli) and create and migrate the [shop example](/docs/cli-deployment/generated-apis). From the shop directory, generate the public contract.
+Install the [v0.8.0 CLI](/docs/cli-deployment#1-installing-the-forest-cli) and create and migrate the [shop example](/docs/cli-deployment/generated-apis). From the shop directory, generate the public contract.
 
 ```bash
 forest generate sdk --dry-run
@@ -23,10 +23,10 @@ forest sdk inspect --model Order --json
 | `@forest/sdk/client` | Data client only. Bring a trusted token or use public endpoints. |
 | `@forest/sdk/auth`, `@forest/sdk/realtime`, `@forest/sdk/storage` | Load an individual service without the query client. |
 
-Install the TypeScript preview archive from the Forest v0.7.0 release in your frontend project. Its package version is `0.1.0-dev.0`. To build it from source, use the [shop tutorial](/docs/learn/shop#build-the-checkout-tools). The snippet assumes an adjacent `shop` directory. If your application uses a monorepo, import the generated file directly from the shared package. Copy only the generated public file into a separate frontend.
+Install the TypeScript preview archive from the Forest v0.8.0 release in your frontend project. Its package version is `0.1.0-dev.1`. To build it from source, use the [shop tutorial](/docs/learn/shop#build-the-checkout-tools). The snippet assumes an adjacent `shop` directory. If your application uses a monorepo, import the generated file directly from the shared package. Copy only the generated public file into a separate frontend.
 
 ```bash
-pnpm add https://github.com/nuulabhq/goforest/releases/download/v0.7.0/forest-sdk-0.1.0-dev.0.tgz
+pnpm add https://github.com/nuulabhq/goforest/releases/download/v0.8.0/forest-sdk-0.1.0-dev.1.tgz
 mkdir -p src/sdk
 cp ../shop/sdk/forest.generated.ts src/sdk/
 ```
@@ -132,6 +132,92 @@ export function Orders() {
   )}</ul>
 }
 ```
+
+### Noxid
+
+A native `FOREST` resource lets a `.nox` component read a record or a collection directly. The compiler imports `createForest` from `@forest/sdk/client`, and Vite bundles it with the public JSON schema. The [greeting starter](/docs/http-controllers/frontends#noxid) demonstrates a single read. Noxid manages the request lifecycle, validates each response and caches the result according to the resource's `cache` clause.
+
+| Resource target | Parameters | Result in `Ready` |
+| --- | --- | --- |
+| `FOREST "Greeting.get"` | One `String` or `Int` ID. Use a string for a large integer ID. | A named record matching the response |
+| `FOREST "Park.findMany"` | Optional `limit: Int` from 1 to 100 and either `offset: Int` or `cursor: String` | An array of named records from `page.items` |
+
+These two operations read public data. The shop above requires sign-in and a tenant. Keep its policies intact. Use the [TypeScript client](#sign-in-and-fetch-related-records) for sign-in, mutations and queries that need the full page metadata. Keep tokens and service credentials out of the browser bundle.
+
+**Build a public catalog.** Use the [v0.8.0 CLI and a compiler with Forest support](/docs/cli-deployment/starter-options#build-a-noxid-app). In a new `parks` directory, save this as `forest.yaml`. Only the two public fields appear in the SDK contract.
+
+```yaml
+version: 1
+name: parks
+database: sqlite
+rest: true
+models:
+  Park:
+    fields:
+      slug: string
+      name: string
+    policy:
+      read: [public]
+      fields: [slug, name]
+```
+
+Preview the files, build the service and seed a fresh development database. Leave this terminal running.
+
+```bash
+forest build --include sdk,tests,seed --dry-run
+forest build --include sdk,tests,seed --verify
+export DATABASE_URL="$PWD/parks.sqlite"
+go run ./cmd/forestmigrate up --confirm
+go run ./cmd/forestseed --confirm
+FOREST_ADDR=127.0.0.1:8080 go run ./cmd/forestapp
+```
+
+**Render the rows.** From the parent of `parks` in a second terminal, create a separate Noxid interface. Copy the generated public schema over the sample greeting schema.
+
+```bash
+forest new park-ui --frontend noxid --verify
+cd park-ui
+cp ../parks/sdk/forest.schema.json web/src/forest.schema.json
+```
+
+Replace `web/src/App.nox` with the following component. Each row uses the park's unique slug as its key.
+
+```noxid
+type Park {
+    slug: String
+    name: String
+}
+
+resource PublicParks(limit: Int): Array<Park> {
+    get { FOREST "Park.findMany" }
+    cache 30s
+}
+
+component App {
+    resources { parks = PublicParks(limit: 10) }
+    view {
+        <main>
+            #match parks {
+                Idle { <p>Waiting for parks.</p> }
+                Loading { <p>Loading parks…</p> }
+                Ready(rows) {
+                    <ul>
+                        #for park in rows key park.slug {
+                            <li>{park.name}</li>
+                        }
+                    </ul>
+                }
+                Refreshing(rows) { <p>Updating parks…</p> }
+                Failed(error) { <p>{error.message}</p> }
+            }
+        </main>
+    }
+}
+```
+
+Run `pnpm --dir web check` and `pnpm --dir web dev`. Open the Vite URL. The page should show `name-1` from the seed. Vite forwards `GET /api/parks?limit=10` to the parks service. Leave the greeting server stopped so it does not compete for port 8080.
+
+If the list fails, check that the API returns an `items` array and that `Park` appears in `web/src/forest.schema.json`. When the blueprint changes, regenerate the SDK, copy the updated schema and check that the field types in `App.nox` still match.
 
 ### Other UI frameworks
 

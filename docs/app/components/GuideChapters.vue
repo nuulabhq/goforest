@@ -15,7 +15,7 @@ const tasks: Record<string, Record<string, string>> = {
   sdks: { 'universal-sdk': 'Connect a web app', 'native-sdks': 'Connect a mobile app', 'identity-providers': 'Sign in a user', 'shared-sessions': 'Share sessions' },
   'ai-workflows-mcp': { 'generate-text': 'Generate text', agents: 'Build an agent', workflows: 'Run a workflow', 'mcp-server': 'Build an MCP server' },
   'orm-data': { crud: 'Read and write rows', joins: 'Join two tables', migrations: 'Change a schema' },
-  'batteries-ecosystem': { configuration: 'Load settings', cache: 'Refresh a cached view', 'mail-notifications': 'Send a notice' },
+  'batteries-ecosystem': { configuration: 'Load settings', cache: 'Refresh a cached view', 'mail-notifications': 'Send a notice', plugins: 'Build a plugin', 'plugin-registry': 'Browse plugins' },
   'http-controllers': { routing: 'Add a route', validation: 'Validate a request', openapi: 'Document an endpoint' },
   'reliability-standalone': { 'standalone-jobs': 'Run a job', retries: 'Limit retries', 'outbox-inbox': 'Deliver an event' },
 }

@@ -1,0 +1,22 @@
+package plugin
+
+import (
+    "context"
+    "errors"
+
+    "github.com/nuulabhq/goforest/queue"
+)
+
+const JobType="{{.ID}}.lookup"
+
+func NewJob(in Input)(*queue.Job,error){
+    return queue.NewJob(JobType,in)
+}
+
+func HandleJob(ctx context.Context,job *queue.Job)error{
+    if job==nil || job.Type!=JobType{return errors.New("unexpected job type")}
+    var in Input
+    if err:=job.UnmarshalPayload(&in);err!=nil{return err}
+    _,err:=call(ctx,in)
+    return err
+}

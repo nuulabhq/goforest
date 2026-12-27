@@ -4,7 +4,7 @@ Import a customer database, review its relationships and add one nullable column
 
 ## Inspect a working shop
 
-Install the [v0.7.0 CLI](/docs/cli-deployment#1-installing-the-forest-cli). This walkthrough uses the SQLite shell and a new project directory. The shop already has two tables and one order before Forest sees it.
+Install the [v0.8.0 CLI](/docs/cli-deployment#1-installing-the-forest-cli). This walkthrough uses the SQLite shell and a new project directory. The shop already has two tables and one order before Forest sees it.
 
 ```bash
 mkdir shop-import

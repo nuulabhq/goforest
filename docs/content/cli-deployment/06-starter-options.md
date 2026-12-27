@@ -4,7 +4,7 @@ Build a small trail directory with SQLite and a Vue greeting form. Sign in as it
 
 ## Start with net/http
 
-With the v0.7.0 CLI, use the third wizard option or create the smallest starter directly.
+With the v0.8.0 CLI, use the third wizard option or create the smallest starter directly.
 
 ```bash
 forest new cedar --starter minimal --module example.org/cedar --verify
@@ -20,7 +20,7 @@ Run `forest new ../cedar-next --starter minimal --forest-dir "$PWD" --verify` fr
 
 ## Create a working service
 
-Use the [v0.7.0 CLI](/docs/cli-deployment#1-installing-the-forest-cli). A v0.5.0 CLI only accepts the project name and Go module path.
+Use the [v0.8.0 CLI](/docs/cli-deployment#1-installing-the-forest-cli). A v0.5.0 CLI only accepts the project name and Go module path.
 
 ```bash
 forest new trail-guide --module example.org/team/trail-guide \
@@ -48,10 +48,60 @@ Already have a frontend? Use the default HTTP API and [connect your own client](
 | `--frontend html` | `web/index.html` and `web/assets/site.css` | A Go template receives the name on a GET and escapes it in the response. |
 | `--frontend vue` | `web/src/vue.js` and `web/src/request.js` | Vue handles the form and renders the greeting from the API. |
 | `--frontend react` | `web/src/react.jsx` and `web/src/request.js` | React mounts on the greeting form and displays the JSON result. |
+| `--frontend noxid` | `web/src/App.nox` and `web/src/forest.schema.json` | A native [Noxid resource](#build-a-noxid-app) calls the Forest SDK. The view renders the result with `#match`. |
 
-Each web option adds `website.go`. The website module skips the global prefix so the form lives at `/` while JSON routes stay under `/api`. Vue and React use esbuild to bundle their application code into `web/assets/app.js`. Go embeds the page, stylesheet and optional bundle into the executable.
+Each web option adds `website.go`. The website module skips the global prefix so the form lives at `/` while JSON routes stay under `/api`. Vue and React use esbuild to bundle their application code into `web/assets/app.js`. Noxid uses Vite to write `web/assets/dist/index.html` and hashed scripts and styles under `web/assets/dist/assets/`. Go embeds the page, stylesheet and optional bundle into the executable.
 
-After changing a component, run `(cd web && pnpm build)` and restart the Go application. Without the bundle, the page uses the server-rendered form. Check the browser network panel for `/app.js` if you expected a client-side update and saw a page reload. The HTML choice needs only Go.
+After changing a component, run `(cd web && pnpm build)` and restart the Go application. Without the bundle, the page uses the server-rendered form. If submitting the form reloads the page, check the browser network panel for a missing script and rebuild. The HTML choice needs only Go.
+
+## Build a Noxid app
+
+Install the [Forest v0.8.0 CLI](/docs/cli-deployment#1-installing-the-forest-cli), Go 1.26+, Node.js 24+ and pnpm 12. Use a Noxid compiler that supports `FOREST` resources. This example builds it from source with stable Rust and Cargo. Start in the parent directory of your trusted `noxid` checkout.
+
+```bash
+export NOXID_DIR="$PWD/noxid"
+forest new camp --frontend noxid --dry-run
+forest new camp --frontend noxid --verify
+cd camp
+go run .
+```
+
+Open [the app](http://localhost:8080/) and submit **Cedar**. Expect `Timber, Cedar! Welcome to Forest.` Check the network panel for a request to `/api/greetings/Cedar`. See [how Noxid receives the SDK result](/docs/http-controllers/frontends#noxid).
+
+You can also select `noxid` in the HTTP API wizard. The `--dry-run` step lists the files without creating them. The `--verify` step installs dependencies, checks the Noxid source, builds the Vite bundle and runs the Go tests. The form, request and result all live in `App.nox`. You can run the app without installing Vue or writing TypeScript. To finish a project created without verification, run these commands from the project root.
+
+```bash
+go mod tidy
+pnpm --dir web install
+pnpm --dir web check
+pnpm --dir web build
+go test ./...
+go run .
+```
+
+### Choose a compiler
+
+Use one of these setups for local builds or CI. The build checks `NOXID_BIN` first, then `NOXID_DIR`, then the command on `PATH`.
+
+| Setup | How to configure it |
+| --- | --- |
+| Source checkout | Set `NOXID_DIR` to the absolute path of the Noxid workspace. Cargo builds the compiler from that checkout. |
+| Existing executable | Set `NOXID_BIN` to its absolute path. |
+| Installed command | Run `cargo install --locked --path /path/to/noxid/crates/cli` and put `noxid` on your `PATH`. |
+
+If `forest new --help` omits `noxid`, check `command -v forest` and `forest version`. Use v0.8.0 or later. If the compiler rejects `FOREST` as an unsupported method, check which compiler the build selected. An older `NOXID_BIN` takes precedence over a newer checkout in `NOXID_DIR`. Fix the path and rerun `pnpm --dir web check` and `pnpm --dir web build` in the existing project.
+
+The starter uses `noxid vite` so Vite can bundle `@forest/sdk/client`. A standalone `noxid build` reports `VITE_REQUIRED` for this resource.
+
+### Update an earlier Noxid starter
+
+Generate a fresh starter in a separate directory to compare it with your project. Bring over the public `web/src/forest.schema.json` and the [native greeting resource](/docs/http-controllers/frontends#noxid). Update the scripts and dependencies in `web/package.json` and the compiler setup in `web/vite.config.js`. Run `pnpm --dir web install` to refresh the lockfile. Keep the Vue plugin and dependencies if other components still use them.
+
+### Edit and deploy
+
+Leave Go running. In another terminal in the project root, use the same compiler setup and run `pnpm --dir web dev`. Open the URL printed by Vite. It proxies `/api` to Go. If you override `PORT`, set it in both terminals.
+
+Before compiling or deploying the Go service, run `pnpm --dir web build` again. For `--docker`, build the Noxid bundle **before** `docker compose build` so the Docker build context contains the browser assets. The generated `.gitignore` excludes `web/assets/dist/`. A fresh CI checkout must build these assets on the runner before building the image. The runtime container needs only the compiled Go service.
 
 ## Verify a JWT login
 

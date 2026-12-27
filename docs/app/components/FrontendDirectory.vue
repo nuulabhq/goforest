@@ -2,13 +2,15 @@
 import { ArrowRight } from 'lucide-vue-next'
 
 const { sdkPreview } = useRuntimeConfig().public
-const { prefix } = useRelease()
+const { prefix, version } = useRelease()
+const hasNoxid = computed(() => !prefix.value || version.value.localeCompare('v0.8.0', 'en', { numeric: true }) >= 0)
 const guide = computed(() => prefix.value + '/docs/http-controllers/')
 const categories = ['All', 'CLI starters', 'Web', 'Mobile & desktop'] as const
 const selected = ref<typeof categories[number]>('All')
-const clients = [
+const clients = computed(() => [
   ['React', 'react', 'frontends#react', 'CLI starters'],
   ['Vue', 'vuejs', 'frontends#vue', 'CLI starters'],
+  ...(hasNoxid.value ? [['Noxid', 'noxid', 'frontends#noxid', 'CLI starters'] as const] : []),
   ['HTML', 'html5', 'frontends#html-and-javascript', 'CLI starters'],
   ['Next.js', 'nextjs', 'frontends#nextjs', 'Web'],
   ['Nuxt', 'nuxt', 'frontends#nuxt', 'Web'],
@@ -37,8 +39,8 @@ const clients = [
   ['Kotlin', 'kotlin', 'mobile-desktop#kotlin', 'Mobile & desktop'],
   ['Electron', 'electron', 'mobile-desktop#electron', 'Mobile & desktop'],
   ['Blazor', 'blazor', 'mobile-desktop#blazor', 'Mobile & desktop'],
-] as const
-const visible = computed(() => clients.filter(([, , , group]) =>
+] as const)
+const visible = computed(() => clients.value.filter(([, , , group]) =>
   selected.value === 'All' || selected.value === group || (selected.value === 'Web' && group === 'CLI starters')))
 </script>
 
@@ -56,7 +58,7 @@ const visible = computed(() => clients.filter(([, , , group]) =>
       </div>
     </div>
     <p class="mt-2 max-w-3xl text-sm leading-relaxed text-[var(--text-muted)]">
-      Any client that speaks HTTP can call Forest. Choose a logo for an example, or generate an app with HTML, Vue or React from the CLI.
+      Any client that speaks HTTP can call Forest. Choose a logo for an example or select CLI starters to see which frontends Forest can generate.
     </p>
     <div role="group" aria-label="Filter frontends" class="my-4 flex flex-wrap gap-2">
       <button v-for="category in categories" :key="category" type="button"

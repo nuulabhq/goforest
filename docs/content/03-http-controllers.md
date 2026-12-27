@@ -4,6 +4,8 @@ Register an endpoint on an existing Forest router, bind inputs from the URL and 
 
 [Build a small resource with strict JSON and pagination](/docs/http-controllers/resource-handlers) or [generate tenant-scoped CRUD](/docs/cli-deployment/resource-generation) with Forest v0.6.0 or later.
 
+[Choose an HTTP engine](/docs/http-controllers/http-engines) to compare the default Go server with the optional buffered HTTP/1.1 listener for small APIs.
+
 To use an API from a user interface, [start with a frontend example](/docs/http-controllers/frontends), [explore more web frameworks](/docs/http-controllers/web-clients) or [make a mobile or desktop request](/docs/http-controllers/mobile-desktop).
 
 For example, a trail editor accepts a replacement title and returns the stored record. Define the writable fields independently from the response. The path identifies the trail and the JSON contains only the title.

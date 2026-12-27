@@ -23,20 +23,21 @@ import (
 )
 
 type cliServer struct {
-	root, binary                           string
-	readOnly, allowRun, allowDeploy        bool
-	allowDatabase                          bool
-	allowWrite, compact, submitted         bool
-	profile, approvedRevision, docsVersion string
-	schemaDialect, forestDir               string
-	snapshots                              map[string]sourceSnapshot
-	docsDir                                string
-	apiDir                                 string
-	withTrajectDB                          bool
-	target                                 deploy.Target
-	image                                  string
-	client                                 deploy.Client
-	mu                                     sync.Mutex
+	pluginRegistry, pluginTrust, pluginSDKDir string
+	root, binary                              string
+	readOnly, allowRun, allowDeploy           bool
+	allowDatabase                             bool
+	allowWrite, compact, submitted            bool
+	profile, approvedRevision, docsVersion    string
+	schemaDialect, forestDir                  string
+	snapshots                                 map[string]sourceSnapshot
+	docsDir                                   string
+	apiDir                                    string
+	withTrajectDB                             bool
+	target                                    deploy.Target
+	image                                     string
+	client                                    deploy.Client
+	mu                                        sync.Mutex
 }
 
 func newMCPServeCmd() *cobra.Command {
@@ -60,6 +61,9 @@ func newMCPServeCmd() *cobra.Command {
 		},
 	}
 	f := cmd.Flags()
+	f.StringVar(&c.pluginSDKDir, "plugin-sdk-dir", "", "Trusted checkout for new plugins and plugin installation in the full profile")
+	f.StringVar(&c.pluginRegistry, "plugin-registry", "", "Pin the full profile to a static plugin registry directory or HTTPS URL")
+	f.StringVar(&c.pluginTrust, "plugin-trust", "", "Operator-reviewed publisher/name@version to SHA-256 pins for plugin installs")
 	f.StringVar(&c.root, "root", ".", "Workspace directory containing the app or named project directories")
 	f.BoolVar(&c.allowWrite, "allow-write", false, "Enable application scaffolding and code generation")
 	f.BoolVar(&c.compact, "compact", false, "Omit route tables and fetch implementation examples only on request")
@@ -82,6 +86,9 @@ func newMCPServeCmd() *cobra.Command {
 }
 
 func (c *cliServer) server() (*mcp.Server, error) {
+	if (c.pluginRegistry != "" || c.pluginTrust != "" || c.pluginSDKDir != "") && c.profile != "" && c.profile != "full" {
+		return nil, errors.New("plugin registry requires the full profile")
+	}
 	if c.profile != "blueprint" && (c.schemaDialect != "" || c.forestDir != "") {
 		return nil, errors.New("--schema-dialect and --forest-dir require --profile blueprint")
 	}
@@ -185,6 +192,9 @@ func (c *cliServer) server() (*mcp.Server, error) {
 		c.registerDoctor(srv)
 	}
 	if c.profile != "lookup" && c.profile != "code" {
+		if err := c.pluginTools(srv); err != nil {
+			return nil, err
+		}
 		c.deployTools(srv)
 	}
 	return srv, nil
@@ -247,7 +257,7 @@ type newInput struct {
 	Database string `json:"database,omitempty" jsonschema:"none, sqlite, postgres or mysql"`
 	ORM      string `json:"orm,omitempty" jsonschema:"forest or sql, only with a database"`
 	Auth     string `json:"auth,omitempty" jsonschema:"none, jwt or api-key"`
-	Frontend string `json:"frontend,omitempty" jsonschema:"none, html, vue or react"`
+	Frontend string `json:"frontend,omitempty" jsonschema:"none, html, vue, react or noxid"`
 	Port     int    `json:"port,omitempty"`
 	Docker   bool   `json:"docker,omitempty"`
 }
@@ -414,7 +424,7 @@ func (c *cliServer) executionTools(srv *mcp.Server) {
 	mcp.AddTool(srv, "forest_build", "Compile the main Go package as a build check, discarding the binary.", func(ctx context.Context, in projectInput) (cliOutput, error) {
 		return c.command(ctx, in.Project, "build")
 	})
-	mcp.AddTool(srv, "forest_frontend", "Install web dependencies and build a generated Vue or React bundle with pnpm. Runs project scripts.", func(ctx context.Context, in projectInput) (cliOutput, error) {
+	mcp.AddTool(srv, "forest_frontend", "Install web dependencies and build a generated Vue, React or Noxid bundle with pnpm. Runs project scripts. Noxid requires a compiler with FOREST support on PATH or an absolute NOXID_BIN or NOXID_DIR on the server.", func(ctx context.Context, in projectInput) (cliOutput, error) {
 		return c.command(ctx, in.Project, "frontend")
 	})
 	c.testTool(srv)
@@ -508,6 +518,9 @@ func (c *cliServer) command(ctx context.Context, project string, args ...string)
 		if !c.allowRun {
 			return cliOutput{}, errors.New("project execution is disabled")
 		}
+		if err := checkManagedPlugins(dir); err != nil {
+			return cliOutput{}, err
+		}
 		switch args[0] {
 		case "test":
 			if pkg := args[len(args)-1]; strings.HasPrefix(pkg, "./") {
@@ -528,7 +541,7 @@ func (c *cliServer) command(ctx context.Context, project string, args ...string)
 			dir = filepath.Join(dir, "web")
 			info, err := os.Lstat(dir)
 			if err != nil || !info.IsDir() {
-				return cliOutput{}, errors.New("expected a web directory for a Vue or React project")
+				return cliOutput{}, errors.New("expected a web directory for a Vue, React or Noxid project")
 			}
 			pkg, err := os.Lstat(filepath.Join(dir, "package.json"))
 			if err != nil || !pkg.Mode().IsRegular() {
@@ -625,5 +638,22 @@ func localCommand(ctx context.Context, dir, dsn, exe string, args ...string) *ex
 			cmd.Env = append(cmd.Env, key+"="+v)
 		}
 	}
+	// Resolve the compiler only from server configuration, never tool arguments.
+	if exe == "pnpm" && len(args) == 1 && args[0] == "build" && noxidWebDir(dir) {
+		for _, key := range []string{"NOXID_BIN", "NOXID_DIR"} {
+			if value := os.Getenv(key); filepath.IsAbs(value) {
+				cmd.Env = append(cmd.Env, key+"="+value)
+			}
+		}
+	}
 	return cmd
+}
+
+func noxidWebDir(dir string) bool {
+	web, err := os.OpenRoot(dir)
+	if err != nil {
+		return false
+	}
+	defer web.Close()
+	return regularPath(web, "src/App.nox")
 }

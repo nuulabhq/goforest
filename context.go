@@ -15,34 +15,94 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
+
+	"github.com/nuulabhq/goforest/internal/fastjson"
 )
 
 // Ctx carries request state, path parameters, request-scoped DI container,
 // response helpers, and locals through the Forest request pipeline.
+//
+// Every request allocates one, so its size sets how often the garbage
+// collector runs under load. Fields are ordered to avoid padding.
 type Ctx struct {
-	req       *http.Request
-	res       *responseWriter
-	params    map[string]string
-	container *Container
-	localsMu  sync.RWMutex
-	locals    map[string]any
-	pipes     []Pipe
-	routePath string
+	// Direct requests build req on demand. See Ctx.Request.
+	req    atomic.Pointer[http.Request]
+	direct *BufferedRequest
+
+	res   responseWriter
+	route *routeEntry
+	// Captures are fixed before middleware runs. Keep the common single
+	// parameter inline and independent of later Request.SetPathValue calls.
+	firstParam string
+	moreParams *extraParams
+
+	container *Container // its parent, if scoped and not yet resolved
+	locals    []local
+
+	directMu  sync.Mutex
+	localsMu  sync.Mutex // held while GetOrSet runs a caller's function
+	scopeOnce sync.Once
+	scoped    bool
+	resolved  bool
+	bodyUsed  bool
+}
+
+// extraParams holds the values after the first in one allocation.
+type extraParams struct {
+	values []string
+	inline [3]string
+}
+
+// A request holds few locals, so scanning a slice beats allocating a map.
+type local struct {
+	key   string
+	value any
+}
+
+func (c *Ctx) local(key string) *local { // with localsMu held
+	for i := range c.locals {
+		if c.locals[i].key == key {
+			return &c.locals[i]
+		}
+	}
+	return nil
+}
+
+func (c *Ctx) setLocal(key string, val any) { // with localsMu held
+	if l := c.local(key); l != nil {
+		l.value = val
+		return
+	}
+	if c.locals == nil {
+		c.locals = make([]local, 0, 2)
+	}
+	c.locals = append(c.locals, local{key, val})
 }
 
 type responseWriter struct {
 	http.ResponseWriter
-	status  int
-	written bool
-	size    int64
+	size     int64
+	status   int32
+	written  bool
+	buffered bool
+	direct   bool // the engine's directWriter is unwrapped
+}
+
+// engine returns the writer an engine supplied, or nil.
+func (rw *responseWriter) engine() directWriter {
+	if !rw.direct {
+		return nil
+	}
+	return rw.ResponseWriter.(directWriter)
 }
 
 func (rw *responseWriter) WriteHeader(code int) {
 	if rw.written {
 		return
 	}
-	rw.status = code
+	rw.status = int32(code)
 	rw.written = true
 	rw.ResponseWriter.WriteHeader(code)
 }
@@ -67,14 +127,24 @@ func (rw *responseWriter) Unwrap() http.ResponseWriter {
 }
 
 func newCtx(w http.ResponseWriter, r *http.Request, rootContainer *Container) *Ctx {
-	var child *Container
-	if rootContainer != nil {
-		child = rootContainer.Child()
+	c := &Ctx{}
+	c.init(w, rootContainer)
+	if r != nil {
+		c.req.Store(r)
 	}
-	return &Ctx{
-		req:       r,
-		res:       &responseWriter{ResponseWriter: w, status: http.StatusOK},
-		container: child,
+	return c
+}
+
+func (c *Ctx) init(w http.ResponseWriter, rootContainer *Container) {
+	// Preserve the engine's capability through middleware which adds its
+	// own Flush method, even if it cannot flush the underlying connection.
+	_, buffered := w.(interface{ ForestBufferedResponse() })
+	c.res = responseWriter{ResponseWriter: w, status: http.StatusOK, buffered: buffered}
+	if rootContainer != nil {
+		c.setParent(rootContainer)
+	}
+	if buffered {
+		_, c.res.direct = w.(directWriter)
 	}
 }
 
@@ -93,77 +163,124 @@ func NewCtx(w http.ResponseWriter, r *http.Request, container ...*Container) *Ct
 // as timeouts, retries, or hedging can execute without racing on c's ResponseWriter.
 func (c *Ctx) CloneWith(w http.ResponseWriter, r *http.Request) *Ctx {
 	if r == nil {
-		r = c.req
+		r = c.Request()
 	}
 	clone := &Ctx{
-		req:       r,
-		res:       &responseWriter{ResponseWriter: w, status: http.StatusOK},
-		container: c.container,
-		pipes:     c.pipes,
-		routePath: c.routePath,
+		res:        responseWriter{ResponseWriter: w, status: http.StatusOK, buffered: c.res.buffered},
+		container:  c.Container(),
+		route:      c.route,
+		firstParam: c.firstParam,
+		moreParams: c.moreParams, // immutable, shared with the original request
 	}
-	if len(c.params) > 0 {
-		clone.params = make(map[string]string, len(c.params))
-		for k, v := range c.params {
-			clone.params[k] = v
-		}
-	}
-	c.localsMu.RLock()
-	if len(c.locals) > 0 {
-		clone.locals = make(map[string]any, len(c.locals))
-		for k, v := range c.locals {
-			clone.locals[k] = v
-		}
-	}
-	c.localsMu.RUnlock()
+	clone.req.Store(r)
+	c.localsMu.Lock()
+	clone.locals = append(clone.locals, c.locals...)
+	c.localsMu.Unlock()
 	return clone
 }
 
-// Request returns the underlying *http.Request. On a matched route,
-// Request().PathValue(name) exposes the same captures as [Ctx.Param].
-func (c *Ctx) Request() *http.Request { return c.req }
-
 // Response returns the underlying http.ResponseWriter.
-func (c *Ctx) Response() http.ResponseWriter { return c.res }
+func (c *Ctx) Response() http.ResponseWriter {
+	if c.res.buffered {
+		// Do not advertise http.Flusher to a standard handler on a
+		// buffered-only engine.
+		return struct{ http.ResponseWriter }{&c.res}
+	}
+	return &c.res
+}
+
+func streamingUnsupported() error {
+	return NewHTTPError(http.StatusNotImplemented, "streaming_unsupported", "streaming requires a streaming HTTP server")
+}
 
 // WrapResponseWriter wraps the underlying http.ResponseWriter (useful for
 // caching, compression, or response-transform interceptors).
 func (c *Ctx) WrapResponseWriter(wrap func(http.ResponseWriter) http.ResponseWriter) {
 	c.res.ResponseWriter = wrap(c.res.ResponseWriter)
+	c.res.direct = false
 }
 
 // Context returns the request's context.Context.
-func (c *Ctx) Context() context.Context { return c.req.Context() }
+func (c *Ctx) Context() context.Context {
+	if b := c.unbuilt(); b != nil {
+		return b.Context
+	}
+	return c.Request().Context()
+}
 
 // WithContext replaces the request's context.Context.
 func (c *Ctx) WithContext(ctx context.Context) {
-	c.req = c.req.WithContext(ctx)
+	if b := c.unbuilt(); b != nil {
+		if ctx == nil {
+			panic("nil context") // like http.Request.WithContext
+		}
+		b.Context = ctx
+		return
+	}
+	c.req.Store(c.Request().WithContext(ctx))
 }
 
 // Container returns the request-scoped DI container.
-func (c *Ctx) Container() *Container { return c.container }
+func (c *Ctx) Container() *Container {
+	// Most handlers never resolve a provider. Clones share the child
+	// selected here, including when multiple attempts resolve concurrently.
+	if c.scoped {
+		c.scopeOnce.Do(func() { c.container, c.resolved = c.container.Child(), true })
+	}
+	return c.container
+}
+
+// setParent selects the container this request's scope comes from. A scope that
+// middleware already resolved stays in use.
+func (c *Ctx) setParent(parent *Container) {
+	if !c.resolved {
+		c.container, c.scoped = parent, true
+	}
+}
 
 // Inject resolves a dependency of type T from the request's DI container.
 func Inject[T any](c *Ctx) (T, error) {
-	return Resolve[T](c.container)
+	return Resolve[T](c.Container())
 }
 
 // MustInject resolves T from the request's DI container or panics.
 func MustInject[T any](c *Ctx) T {
-	return MustResolve[T](c.container)
+	return MustResolve[T](c.Container())
 }
 
 // Method returns the HTTP method.
-func (c *Ctx) Method() string { return c.req.Method }
+func (c *Ctx) Method() string {
+	if b := c.unbuilt(); b != nil {
+		return b.Method
+	}
+	return c.Request().Method
+}
 
 // Path returns the URL path.
-func (c *Ctx) Path() string { return c.req.URL.Path }
+func (c *Ctx) Path() string {
+	if b := c.unbuilt(); b != nil {
+		return b.path()
+	}
+	return c.Request().URL.Path
+}
 
 // RoutePath returns the matched route pattern (e.g. "/users/:id").
-func (c *Ctx) RoutePath() string { return c.routePath }
+func (c *Ctx) RoutePath() string {
+	if c.route == nil {
+		return ""
+	}
+	return c.route.info.Path
+}
+
+func (c *Ctx) pipes() []Pipe {
+	if c.route == nil {
+		return nil
+	}
+	return c.route.pipes
+}
 
 // StatusCode returns the HTTP status code written (defaults to 200).
-func (c *Ctx) StatusCode() int { return c.res.status }
+func (c *Ctx) StatusCode() int { return int(c.res.status) }
 
 // BytesWritten returns the number of response body bytes written.
 func (c *Ctx) BytesWritten() int64 { return c.res.size }
@@ -174,23 +291,18 @@ func (c *Ctx) Written() bool { return c.res.written }
 // Set stores a request-scoped key/value in Ctx locals (concurrency-safe).
 func (c *Ctx) Set(key string, val any) {
 	c.localsMu.Lock()
-	if c.locals == nil {
-		c.locals = make(map[string]any, 4)
-	}
-	c.locals[key] = val
+	c.setLocal(key, val)
 	c.localsMu.Unlock()
 }
 
 // Get retrieves a request-scoped value from Ctx locals (concurrency-safe).
 func (c *Ctx) Get(key string) (any, bool) {
-	c.localsMu.RLock()
-	if c.locals == nil {
-		c.localsMu.RUnlock()
-		return nil, false
+	c.localsMu.Lock()
+	defer c.localsMu.Unlock()
+	if l := c.local(key); l != nil {
+		return l.value, true
 	}
-	v, ok := c.locals[key]
-	c.localsMu.RUnlock()
-	return v, ok
+	return nil, false
 }
 
 // GetOrSet atomically returns an existing typed local value for key or invokes create()
@@ -198,16 +310,13 @@ func (c *Ctx) Get(key string) (any, bool) {
 func GetOrSet[T any](c *Ctx, key string, create func() T) T {
 	c.localsMu.Lock()
 	defer c.localsMu.Unlock()
-	if c.locals == nil {
-		c.locals = make(map[string]any, 4)
-	}
-	if v, ok := c.locals[key]; ok {
-		if typed, ok := v.(T); ok {
+	if l := c.local(key); l != nil {
+		if typed, ok := l.value.(T); ok {
 			return typed
 		}
 	}
 	val := create()
-	c.locals[key] = val
+	c.setLocal(key, val)
 	return val
 }
 
@@ -227,15 +336,23 @@ func (c *Ctx) RequestID() string {
 	if id, ok := GetAs[string](c, "request_id"); ok {
 		return id
 	}
-	return c.req.Header.Get("X-Request-ID")
+	return c.Header("X-Request-ID")
 }
 
 // Param returns a URL path parameter by name.
 func (c *Ctx) Param(name string) string {
-	if c.params == nil {
-		return ""
+	if c.route != nil {
+		// A repeated name refers to its last occurrence, like SetPathValue.
+		for i := len(c.route.captures) - 1; i >= 0; i-- {
+			if c.route.captures[i].name == name {
+				if i == 0 {
+					return c.firstParam
+				}
+				return c.moreParams.values[i-1]
+			}
+		}
 	}
-	return c.params[name]
+	return ""
 }
 
 // ParamInt parses a URL path parameter as an int.
@@ -253,12 +370,12 @@ func (c *Ctx) ParamInt(name string) (int, error) {
 
 // Query returns a query parameter value.
 func (c *Ctx) Query(name string) string {
-	return c.req.URL.Query().Get(name)
+	return queryValue(c.rawQuery(), name)
 }
 
 // QueryDefault returns a query parameter or fallback if empty.
 func (c *Ctx) QueryDefault(name, fallback string) string {
-	if v := c.req.URL.Query().Get(name); v != "" {
+	if v := queryValue(c.rawQuery(), name); v != "" {
 		return v
 	}
 	return fallback
@@ -266,7 +383,7 @@ func (c *Ctx) QueryDefault(name, fallback string) string {
 
 // QueryInt parses a query parameter as int, returning fallback if missing.
 func (c *Ctx) QueryInt(name string, fallback int) (int, error) {
-	raw := c.req.URL.Query().Get(name)
+	raw := queryValue(c.rawQuery(), name)
 	if raw == "" {
 		return fallback, nil
 	}
@@ -279,7 +396,7 @@ func (c *Ctx) QueryInt(name string, fallback int) (int, error) {
 
 // QueryBool parses a query parameter as bool, returning fallback if missing.
 func (c *Ctx) QueryBool(name string, fallback bool) (bool, error) {
-	raw := c.req.URL.Query().Get(name)
+	raw := queryValue(c.rawQuery(), name)
 	if raw == "" {
 		return fallback, nil
 	}
@@ -292,22 +409,29 @@ func (c *Ctx) QueryBool(name string, fallback bool) (bool, error) {
 
 // Header returns a request header value.
 func (c *Ctx) Header(name string) string {
-	return c.req.Header.Get(name)
+	if b := c.unbuilt(); b != nil {
+		return b.header(name)
+	}
+	return c.Request().Header.Get(name)
 }
 
 // SetHeader sets a response header value.
 func (c *Ctx) SetHeader(name, value string) {
-	c.res.Header().Set(name, value)
+	if w := c.res.engine(); w == nil || !w.ForestHeader(name, value, false) {
+		c.res.Header().Set(name, value)
+	}
 }
 
 // AddHeader appends a response header value.
 func (c *Ctx) AddHeader(name, value string) {
-	c.res.Header().Add(name, value)
+	if w := c.res.engine(); w == nil || !w.ForestHeader(name, value, true) {
+		c.res.Header().Add(name, value)
+	}
 }
 
 // BearerToken extracts the token from "Authorization: Bearer <token>".
 func (c *Ctx) BearerToken() string {
-	h := c.req.Header.Get("Authorization")
+	h := c.Header("Authorization")
 	if len(h) > 7 && strings.EqualFold(h[:7], "Bearer ") {
 		return strings.TrimSpace(h[7:])
 	}
@@ -316,30 +440,36 @@ func (c *Ctx) BearerToken() string {
 
 // ClientIP returns the best-effort client IP address.
 func (c *Ctx) ClientIP() string {
-	if xff := c.req.Header.Get("X-Forwarded-For"); xff != "" {
+	if xff := c.Header("X-Forwarded-For"); xff != "" {
 		if first, _, ok := strings.Cut(xff, ","); ok {
 			return strings.TrimSpace(first)
 		}
 		return strings.TrimSpace(xff)
 	}
-	if xri := c.req.Header.Get("X-Real-IP"); xri != "" {
+	if xri := c.Header("X-Real-IP"); xri != "" {
 		return strings.TrimSpace(xri)
 	}
-	host, _, err := net.SplitHostPort(c.req.RemoteAddr)
+	remote := ""
+	if b := c.unbuilt(); b == nil {
+		remote = c.Request().RemoteAddr
+	} else if b.RemoteAddr != nil {
+		remote = b.RemoteAddr.String()
+	}
+	host, _, err := net.SplitHostPort(remote)
 	if err != nil {
-		return c.req.RemoteAddr
+		return remote
 	}
 	return host
 }
 
 // Cookie reads a named cookie from the request.
 func (c *Ctx) Cookie(name string) (*http.Cookie, error) {
-	return c.req.Cookie(name)
+	return c.Request().Cookie(name)
 }
 
 // Cookies returns all request cookies as a name -> value map.
 func (c *Ctx) Cookies() map[string]string {
-	list := c.req.Cookies()
+	list := c.Request().Cookies()
 	out := make(map[string]string, len(list))
 	for _, ck := range list {
 		out[ck.Name] = ck.Value
@@ -349,7 +479,7 @@ func (c *Ctx) Cookies() map[string]string {
 
 // SetCookie writes a Set-Cookie header on the response.
 func (c *Ctx) SetCookie(cookie *http.Cookie) {
-	http.SetCookie(c.res, cookie)
+	http.SetCookie(&c.res, cookie)
 }
 
 // ClearCookie expires a cookie on the client (defaults to Path "/").
@@ -358,7 +488,7 @@ func (c *Ctx) ClearCookie(name string, path ...string) {
 	if len(path) > 0 && path[0] != "" {
 		p = path[0]
 	}
-	http.SetCookie(c.res, &http.Cookie{
+	http.SetCookie(&c.res, &http.Cookie{
 		Name:     name,
 		Value:    "",
 		Path:     p,
@@ -376,13 +506,13 @@ func (c *Ctx) SetSignedCookie(cookie *http.Cookie, secret string) {
 	}
 	cp := *cookie
 	cp.Value = signCookieValue(cp.Name, cp.Value, secret)
-	http.SetCookie(c.res, &cp)
+	http.SetCookie(&c.res, &cp)
 }
 
 // SignedCookie reads and verifies a signed cookie against one or more secrets
 // (supporting zero-downtime key rotation). Returns an error if missing or tampered.
 func (c *Ctx) SignedCookie(name string, secrets ...string) (string, error) {
-	ck, err := c.req.Cookie(name)
+	ck, err := c.Request().Cookie(name)
 	if err != nil {
 		return "", err
 	}
@@ -443,11 +573,10 @@ func (c *Ctx) RawBody() []byte {
 // BindJSON decodes the first JSON value into dst and validates it.
 // Use [Ctx.BindJSONStrict] to reject null and trailing data.
 func (c *Ctx) BindJSON(dst any) error {
-	if c.req.Body == nil {
+	if !c.hasBody() {
 		return BadRequest("request body is empty")
 	}
-	dec := json.NewDecoder(c.req.Body)
-	if err := dec.Decode(dst); err != nil {
+	if err := c.decodeBody(dst); err != nil {
 		if errors.Is(err, io.EOF) {
 			return BadRequest("request body is empty")
 		}
@@ -470,10 +599,10 @@ func (c *Ctx) BindJSONStrict(dst any) error {
 }
 
 func (c *Ctx) decodeJSONStrict(dst any) error {
-	if c.req.Body == nil {
+	if !c.hasBody() {
 		return BadRequest("request body is empty")
 	}
-	body, err := io.ReadAll(c.req.Body)
+	body, err := c.readBody()
 	if err != nil {
 		return BadRequest("cannot read JSON body").WithCause(err)
 	}
@@ -484,7 +613,7 @@ func (c *Ctx) decodeJSONStrict(dst any) error {
 	if bytes.Equal(body, []byte("null")) {
 		return BadRequest("JSON body must not be null")
 	}
-	if err := json.Unmarshal(body, dst); err != nil {
+	if err := unmarshalJSON(body, dst); err != nil {
 		return BadRequest("invalid JSON body: %v", err)
 	}
 	return nil
@@ -510,13 +639,55 @@ func (c *Ctx) JSON(status int, payload any) error {
 }
 
 func (c *Ctx) writeJSONRaw(status int, payload any) error {
-	c.res.Header().Set("Content-Type", "application/json; charset=utf-8")
+	const contentType = "application/json; charset=utf-8"
+	buf := jsonBuffers.Get().(*[]byte)
+	defer func() {
+		// Keep typical responses. Let the collector have unusual ones.
+		if cap(*buf) <= 64<<10 {
+			jsonBuffers.Put(buf)
+		}
+	}()
+	body, ok := (*buf)[:0], true
+	if payload != nil {
+		if body, ok = fastjson.Append(body, payload); ok {
+			body = append(body, '\n')
+		}
+		*buf = body
+	}
+	if ok {
+		if handled, err := c.writeDirect(status, contentType, body); handled {
+			return err
+		}
+	}
+	c.res.Header()["Content-Type"] = []string{contentType}
 	c.res.WriteHeader(status)
 	if payload == nil {
 		return nil
 	}
-	return json.NewEncoder(c.res).Encode(payload)
+	if !ok {
+		return json.NewEncoder(&c.res).Encode(payload)
+	}
+	_, err := c.res.Write(body)
+	return err
 }
+
+// writeDirect sends a complete response in one step if the engine supports it
+// and nothing has prepared headers in a way that needs the regular path.
+func (c *Ctx) writeDirect(status int, contentType string, body []byte) (handled bool, err error) {
+	w := c.res.engine()
+	if w == nil || c.res.written || contentType == "" {
+		return false, nil
+	}
+	if handled, err = w.ForestWrite(status, contentType, body); handled {
+		c.res.status, c.res.written = int32(status), true
+		if err == nil {
+			c.res.size += int64(len(body))
+		}
+	}
+	return handled, err
+}
+
+var jsonBuffers = sync.Pool{New: func() any { b := make([]byte, 0, 1024); return &b }}
 
 // OK writes a 200 OK JSON response.
 func (c *Ctx) OK(payload any) error {
@@ -536,22 +707,19 @@ func (c *Ctx) NoContent() error {
 
 // Text writes a plain-text response.
 func (c *Ctx) Text(status int, text string) error {
-	c.res.Header().Set("Content-Type", "text/plain; charset=utf-8")
-	c.res.WriteHeader(status)
-	_, err := io.WriteString(c.res, text)
-	return err
+	return c.Bytes(status, "text/plain; charset=utf-8", []byte(text))
 }
 
 // HTML writes an HTML response.
 func (c *Ctx) HTML(status int, html string) error {
-	c.res.Header().Set("Content-Type", "text/html; charset=utf-8")
-	c.res.WriteHeader(status)
-	_, err := io.WriteString(c.res, html)
-	return err
+	return c.Bytes(status, "text/html; charset=utf-8", []byte(html))
 }
 
 // Bytes writes raw bytes with a content type.
 func (c *Ctx) Bytes(status int, contentType string, data []byte) error {
+	if handled, err := c.writeDirect(status, contentType, data); handled {
+		return err
+	}
 	if contentType != "" {
 		c.res.Header().Set("Content-Type", contentType)
 	}
@@ -562,9 +730,9 @@ func (c *Ctx) Bytes(status int, contentType string, data []byte) error {
 
 // Redirect issues an HTTP redirect.
 func (c *Ctx) Redirect(status int, url string) error {
-	http.Redirect(c.res, c.req, url, status)
+	http.Redirect(&c.res, c.Request(), url, status)
 	c.res.written = true
-	c.res.status = status
+	c.res.status = int32(status)
 	return nil
 }
 
@@ -580,7 +748,7 @@ func (c *Ctx) Stream(status int, contentType string, r io.Reader) error {
 		c.res.Header().Set("Content-Type", contentType)
 	}
 	c.res.WriteHeader(status)
-	_, err := io.Copy(c.res, r)
+	_, err := io.Copy(&c.res, r)
 	return err
 }
 

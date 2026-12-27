@@ -6,7 +6,7 @@ export const starterChoices = {
   database: { none: 'None', sqlite: 'SQLite', postgres: 'PostgreSQL', mysql: 'MySQL' },
   orm: { forest: 'Forest ORM', sql: 'database/sql' },
   auth: { none: 'None', jwt: 'JWT', 'api-key': 'API key' },
-  frontend: { none: 'API only', html: 'HTML', vue: 'Vue', react: 'React' },
+  frontend: { none: 'API only', html: 'HTML', vue: 'Vue', react: 'React', noxid: 'Noxid' },
 } as const
 
 // Accept only individual, known values from a shared link. Never interpolate a
@@ -63,6 +63,10 @@ export function cliSetup(options: Options, compose = false) {
   const steps = ['go mod tidy']
   if (database === 'postgres' || database === 'mysql') {
     steps.push('# Export DATABASE_URL for a development database first')
+  }
+  if (frontend === 'noxid') {
+    steps.push('# Requires Node 24+, pnpm and noxid on PATH or NOXID_BIN / NOXID_DIR')
+    steps.push('(cd web && pnpm install && pnpm check && pnpm build)')
   }
   if (compose) {
     steps.push('docker compose build')

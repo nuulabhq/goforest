@@ -49,7 +49,9 @@ watch(query, value => {
       <div class="min-w-0 flex-1 basis-64">
         <h2 class="font-extrabold text-[var(--text)]">Preview a Forest project</h2>
         <p class="mt-1 text-sm leading-relaxed text-[var(--text-muted)]">
-          Install the Forest {{ release }} CLI to use these options. Run the command below in a fresh directory,
+          Install the Forest {{ release }} CLI to use these options.
+          <template v-if="options.frontend === 'noxid'">Noxid also requires a compiler with Forest support.</template>
+          Run the command below in a fresh directory,
           or try the <NuxtLink to="/docs/cli-deployment#start-with-the-project-wizard" class="font-semibold underline underline-offset-4">terminal wizard</NuxtLink>
           to choose a port or create an MCP server.
         </p>
@@ -136,6 +138,11 @@ watch(query, value => {
         </p>
         <p v-if="options.frontend !== 'none'">
           Visit <code>http://localhost:8080/</code> for the {{ starterChoices.frontend[options.frontend] }} greeting form.
+        </p>
+        <p v-if="options.frontend === 'noxid'">
+          <NuxtLink to="/docs/http-controllers/frontends#noxid" class="font-semibold underline">Set up the Noxid compiler</NuxtLink>
+          and use <code>--verify</code> to build the frontend and test Go in one step.
+          Edit the native <code>FOREST</code> resource in <code>web/src/App.nox</code>. Its SDK schema lives in <code>web/src/forest.schema.json</code>.
         </p>
         <p v-if="options.docker">The Dockerfile and <code>compose.yaml</code> let you run the app in a container.</p>
         <NuxtLink to="/docs/cli-deployment/starter-options" class="inline-block font-semibold text-[var(--accent-bright)]">

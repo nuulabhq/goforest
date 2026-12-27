@@ -38,7 +38,7 @@ type WSConn struct {
 
 // UpgradeWebSocket performs an RFC 6455 WebSocket handshake on the request.
 func (c *Ctx) UpgradeWebSocket() (*WSConn, error) {
-	r := c.req
+	r := c.Request()
 	if !strings.EqualFold(r.Header.Get("Upgrade"), "websocket") {
 		return nil, BadRequest("missing Upgrade: websocket header")
 	}

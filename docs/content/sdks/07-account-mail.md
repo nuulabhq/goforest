@@ -6,7 +6,7 @@ Use the built-in directory for a single organization and role per account. If pe
 
 ## Configure a generated shop
 
-Start with a generated application from Forest v0.7.0. This example uses Redis for sessions, PostgreSQL for accounts and Resend for delivery. To put sessions in SQL as well, select `FOREST_SESSION_DRIVER=sql` and supply the [session database settings](/docs/sdks/shared-sessions#postgresql-mysql-or-sqlite). You can change to [Mailgun or another provider](/docs/sdks/email-providers) without editing the signup form.
+Start with a generated application from Forest v0.8.0. This example uses Redis for sessions, PostgreSQL for accounts and Resend for delivery. To put sessions in SQL as well, select `FOREST_SESSION_DRIVER=sql` and supply the [session database settings](/docs/sdks/shared-sessions#postgresql-mysql-or-sqlite). You can change to [Mailgun or another provider](/docs/sdks/email-providers) without editing the signup form.
 
 ```bash
 unset FOREST_SDK_EMAIL FOREST_SDK_PASSWORD_HASH FOREST_API_TOKEN

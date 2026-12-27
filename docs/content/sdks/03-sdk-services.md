@@ -4,7 +4,7 @@ Give the [shop API](/docs/cli-deployment/generated-apis) a local user. Watch for
 
 ## Enable the services in a generated app
 
-Start in the migrated shop directory with the v0.7.0 CLI on your path. Stop the previous server first. The password helper prompts for a temporary password of 15 to 1,024 characters. Choose one you'll remember for the next step.
+Start in the migrated shop directory with the v0.8.0 CLI on your path. Stop the previous server first. The password helper prompts for a temporary password of 15 to 1,024 characters. Choose one you'll remember for the next step.
 
 ```bash
 forest generate sdk --dry-run

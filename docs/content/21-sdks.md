@@ -9,6 +9,7 @@ For a first project, [build a shop from schema to deployment](/docs/learn/shop).
 | What you are building | Start here | What you get |
 | --- | --- | --- |
 | A React, Vue, Angular, Solid or Svelte app | [Universal TypeScript SDK](/docs/sdks/universal-sdk) | Typed queries, a shared cache and adapters for each framework |
+| A Noxid app | [Native Noxid resources](/docs/sdks/universal-sdk#noxid) | Call `get` and `findMany` directly from a `.nox` view using the public JSON schema |
 | Server-rendered pages, workers or plain JavaScript | [Server rendering and hydration](/docs/sdks/universal-sdk#render-on-the-server-without-sharing-accounts) | Per-request clients and snapshots for a single identity |
 | A React Native or Expo app | [Offline writes and mobile events](/docs/sdks/universal-sdk#work-offline-and-resume-safely) | The TypeScript client with connectivity, deep-link and app lifecycle callbacks |
 | SwiftUI, Kotlin Multiplatform or Flutter | [Swift, Kotlin and Dart packages](/docs/sdks/native-sdks) | Generated native clients, session storage and resumable transfers |
@@ -18,7 +19,7 @@ For an API you wrote by hand, see [connect any frontend](/docs/http-controllers/
 
 ## Generate a client from the shop
 
-Use the [v0.7.0 CLI](/docs/cli-deployment#1-installing-the-forest-cli). Follow [the shop setup](/docs/cli-deployment/generated-apis) through the migration step. From the application directory containing `forest.yaml`, inspect the order fields and preview the TypeScript client.
+Use the [v0.8.0 CLI](/docs/cli-deployment#1-installing-the-forest-cli). Follow [the shop setup](/docs/cli-deployment/generated-apis) through the migration step. From the application directory containing `forest.yaml`, inspect the order fields and preview the TypeScript client.
 
 ```bash
 forest sdk inspect --model Order --json

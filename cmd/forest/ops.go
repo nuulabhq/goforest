@@ -268,6 +268,10 @@ func newDevCmd() *cobra.Command {
 
 			rebuildAndRun := func() {
 				stopChild()
+				if err := checkManagedPlugins("."); err != nil {
+					fmt.Fprintln(cmd.ErrOrStderr(), err)
+					return
+				}
 				fmt.Fprintf(cmd.OutOrStdout(), "🌲 [forest dev] building %s...\n", target)
 				buildCmd := exec.CommandContext(ctx, "go", "build", "-o", binPath, target)
 				buildCmd.Stdout = os.Stdout
@@ -357,6 +361,9 @@ func newTestCmd() *cobra.Command {
 		Use:   "test [packages...]",
 		Short: "Run Forest unit and E2E tests (wraps go test)",
 		RunE: func(cmd *cobra.Command, args []string) error {
+			if err := checkManagedPlugins("."); err != nil {
+				return err
+			}
 			goArgs := []string{"test"}
 			if agent {
 				cmd.SilenceErrors, cmd.SilenceUsage = true, true

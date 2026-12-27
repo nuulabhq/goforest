@@ -14,6 +14,7 @@ import (
 
 	"github.com/nuulabhq/goforest/config"
 	"github.com/nuulabhq/goforest/mcp"
+	"github.com/nuulabhq/goforest/plugin/security"
 	"github.com/spf13/cobra"
 )
 
@@ -163,6 +164,25 @@ func diagnose(ctx context.Context, dir string, opts doctorOptions) (doctorReport
 	}
 	r.checkModule(root, p, scan.usesForest)
 	r.checkSetup(root, p, opts.checkEnv)
+	for _, file := range []string{"forest.plugin.json", pluginLockFile, pluginBase} {
+		if _, err := root.Lstat(file); err == nil {
+			if report, err := pluginCheckProject(dir); err != nil {
+				r.add("error", "plugin.contract", file, 1, "Plugin inspection failed.", err.Error(), "Review generated files or restore the locked release.", "forest plugin doctor")
+			} else {
+				for id, scan := range report.Security {
+					if scan.Status != security.Review {
+						continue
+					}
+					check := "forest plugin scan --installed"
+					if id == "." {
+						check = "forest plugin scan"
+					}
+					r.add("warning", "plugin.review", file, 1, "Plugin source needs review.", id+": "+scan.Findings[0].Message, "Review the full scan and confirm the permissions and source digest.", check)
+				}
+			}
+			break
+		}
+	}
 	if r.Truncated {
 		r.add("warning", "scan.incomplete", "go.mod", 1, "Source inspection reached a limit.", "Some files or findings were omitted.", "Review large files and generated packages separately.", "go test ./...")
 	}
@@ -215,8 +235,16 @@ func (r *doctorReport) checkModule(root *os.Root, p projectContext, usesForest b
 
 func (r *doctorReport) checkSetup(root *os.Root, p projectContext, checkEnv bool) {
 	has := func(feature string) bool { return slices.Contains(p.Features, feature) }
-	if (has("vue") || has("react")) && regularPath(root, "website.go") && !regularPath(root, "web/assets/app.js") {
-		r.add("warning", "frontend.bundle", "website.go", 1, "The frontend bundle is missing.", "The generated website expects web/assets/app.js.", "Install frontend dependencies and build before compiling Go.", "(cd web && pnpm install && pnpm build)")
+	if (has("vue") || has("react") || has("noxid")) && regularPath(root, "website.go") {
+		entry := "web/assets/app.js"
+		fix := "Install frontend dependencies and build before compiling Go."
+		if has("noxid") {
+			entry = "web/assets/dist/index.html"
+			fix = "Use a Noxid compiler with FOREST support on PATH or set NOXID_BIN or NOXID_DIR to an absolute path. " + fix
+		}
+		if !regularPath(root, entry) {
+			r.add("warning", "frontend.bundle", "website.go", 1, "The frontend bundle is missing.", "The generated website expects "+entry+".", fix, frontendBuildCommand)
+		}
 	}
 	if !checkEnv {
 		return

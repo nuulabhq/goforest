@@ -78,7 +78,7 @@ func (p *projectOptions) choices() []optionQuestion {
 		{"database", "Database", []string{"none", "sqlite", "postgres", "mysql"}, &p.Database},
 		{"orm", "Query layer", []string{"forest", "sql"}, &p.ORM},
 		{"auth", "Authentication", []string{"none", "jwt", "api-key"}, &p.Auth},
-		{"frontend", "Frontend", []string{"none", "html", "vue", "react"}, &p.Frontend},
+		{"frontend", "Frontend", []string{"none", "html", "vue", "react", "noxid"}, &p.Frontend},
 	}
 }
 
@@ -215,6 +215,9 @@ func runNewWizard(cmd *cobra.Command, p projectOptions) error {
 			database += " (" + p.ORM + ")"
 		}
 		fmt.Fprintf(out, "HTTP API   port %d\nDatabase   %s\nAuth       %s\nFrontend   %s\nDocker     %t\n", p.Port, database, p.Auth, p.Frontend, p.Docker)
+	}
+	if preview, _ := cmd.Flags().GetBool("dry-run"); preview {
+		return p.create(cmd, name, true)
 	}
 	confirmed, err := w.confirm("Create this project?", true)
 	if err != nil {

@@ -1,0 +1,27 @@
+package plugin
+
+import (
+    "errors"
+    "strings"
+
+    forest "github.com/nuulabhq/goforest"
+    "github.com/nuulabhq/goforest/webhook"
+)
+
+// WebhookModule accepts signed Standard Webhooks deliveries. Keep the secret
+// on the server and use a shared deduplication store across replicas.
+func WebhookModule(secret string,dedupe webhook.DedupeStore)(*forest.Module,error){
+    if strings.TrimSpace(secret)=="" || dedupe==nil{return nil,errors.New("webhook secret and deduplication store required")}
+    required := forest.GuardFunc(func(c *forest.Ctx)(bool,error){
+        for _,name:=range []string{"webhook-id","webhook-timestamp","webhook-signature"} {
+            if strings.TrimSpace(c.Header(name))==""{return false,forest.Unauthorized("missing Standard Webhooks headers")}
+        }
+        return true,nil
+    })
+    verify:=webhook.VerifyGuard(webhook.VerifyConfig{Secrets:[]string{secret},Dedupe:dedupe,MaxBodyBytes:1<<20})
+    return forest.NewModule("{{.ID}}.webhook").Controllers(forest.ControllerFunc(func(r *forest.Router){
+        r.POST("/plugins/{{.ID}}/webhook",forest.StrictJSON(func(c *forest.Ctx,in Input)(Output,error){
+            return call(c.Context(),in)
+        })).Guards(required,verify)
+    })),nil
+}

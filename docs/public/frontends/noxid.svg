@@ -1,0 +1,47 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" fill="none" role="img" aria-label="Noxid">
+  <defs>
+    <linearGradient id="nx-mark-mint" x1="8" y1="56" x2="24" y2="8" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#17bd95"/>
+      <stop offset="52%" stop-color="#2ee8b8"/>
+      <stop offset="100%" stop-color="#5ffad1"/>
+    </linearGradient>
+    <linearGradient id="nx-mark-mint-fold" x1="16" y1="15" x2="24" y2="38" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#052c38" stop-opacity="0.68"/>
+      <stop offset="100%" stop-color="#094854" stop-opacity="0.06"/>
+    </linearGradient>
+    <linearGradient id="nx-mark-peri" x1="38" y1="56" x2="54" y2="8" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#5768ed"/>
+      <stop offset="52%" stop-color="#7c8dff"/>
+      <stop offset="100%" stop-color="#a2b0ff"/>
+    </linearGradient>
+    <linearGradient id="nx-mark-peri-fold" x1="48" y1="49" x2="40" y2="26" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#14194d" stop-opacity="0.68"/>
+      <stop offset="100%" stop-color="#252e7c" stop-opacity="0.06"/>
+    </linearGradient>
+    <linearGradient id="nx-mark-cyan" x1="18" y1="8" x2="46" y2="56" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#7ef2ff"/>
+      <stop offset="48%" stop-color="#3cd9fb"/>
+      <stop offset="100%" stop-color="#1cb2e6"/>
+    </linearGradient>
+    <linearGradient id="nx-mark-sheen" x1="22" y1="8" x2="42" y2="56" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#d8fcff" stop-opacity="0.28"/>
+      <stop offset="52%" stop-color="#9cf6ff" stop-opacity="0.06"/>
+      <stop offset="100%" stop-color="#ffffff" stop-opacity="0"/>
+    </linearGradient>
+  </defs>
+
+  <!-- Left ascending mint ribbon -->
+  <path d="M6 56L16 8H28L18 56H6Z" fill="url(#nx-mark-mint)"/>
+  <!-- Fold shadow cast under top-left ribbon crease -->
+  <path d="M16 8L24 27.2L21.5 39.2Z" fill="url(#nx-mark-mint-fold)"/>
+
+  <!-- Right ascending periwinkle ribbon -->
+  <path d="M36 56L46 8H58L48 56H36Z" fill="url(#nx-mark-peri)"/>
+  <!-- Fold shadow cast behind bottom-right ribbon crease -->
+  <path d="M48 56L40 36.8L42.5 24.8Z" fill="url(#nx-mark-peri-fold)"/>
+
+  <!-- Center folded ice-cyan bridge ribbon -->
+  <path d="M16 8H28L48 56H36L16 8Z" fill="url(#nx-mark-cyan)"/>
+  <!-- Subtle upper-plane fold sheen -->
+  <path d="M22 8H28L48 56H42L22 8Z" fill="url(#nx-mark-sheen)"/>
+</svg>

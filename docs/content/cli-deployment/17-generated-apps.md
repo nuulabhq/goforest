@@ -4,7 +4,7 @@ Start the customer and order service from a reviewed blueprint. Load related rec
 
 ## Build and verify the application
 
-Start in the project directory from [Blueprints](/docs/cli-deployment/blueprints). For a complete example, copy the [shop blueprint](/docs/cli-deployment/generated-apis#define-the-shop) into a new directory as `forest.yaml`. Use the [v0.7.0 CLI](/docs/cli-deployment#1-installing-the-forest-cli). This walkthrough uses SQLite, both API transports, an `admin` role and a fresh development database.
+Start in the project directory from [Blueprints](/docs/cli-deployment/blueprints). For a complete example, copy the [shop blueprint](/docs/cli-deployment/generated-apis#define-the-shop) into a new directory as `forest.yaml`. Use the [v0.8.0 CLI](/docs/cli-deployment#1-installing-the-forest-cli). This walkthrough uses SQLite, both API transports, an `admin` role and a fresh development database.
 
 ```bash
 forest build --all --verify

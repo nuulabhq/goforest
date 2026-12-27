@@ -2,7 +2,7 @@
 
 Share sessions in Redis or SQL across replicas. A shopper signs in on server A. The load balancer sends their next order request to B. Later they sign out from a phone, and A must reject the revoked credential. Give both servers the same session store and namespace to make this work without sticky routing for login.
 
-Start with a [generated application](/docs/cli-deployment/generated-apps) from Forest v0.7.0. The TypeScript, Swift, Kotlin and Dart clients use the same HTTP contract across all stores.
+Start with a [generated application](/docs/cli-deployment/generated-apps) from Forest v0.8.0. The TypeScript, Swift, Kotlin and Dart clients use the same HTTP contract across all stores.
 
 ## Choose the store
 
@@ -17,7 +17,7 @@ Sessions and accounts have different jobs. Sessions track devices, credentials a
 
 ## Configure every replica
 
-Run these examples from the application directory with the v0.7.0 CLI on your path. Keep the environment identical across instances, apart from addresses. Clear the development account and any unused service token before deployment.
+Run these examples from the application directory with the v0.8.0 CLI on your path. Keep the environment identical across instances, apart from addresses. Clear the development account and any unused service token before deployment.
 
 ```bash
 unset FOREST_SDK_EMAIL FOREST_SDK_PASSWORD_HASH FOREST_API_TOKEN

@@ -12,7 +12,7 @@ Build a greeting endpoint with two inputs. The path supplies a name and an optio
 mkdir greeting
 cd greeting
 go mod init example.com/greeting
-go get github.com/nuulabhq/goforest@v0.7.0
+go get github.com/nuulabhq/goforest@v0.8.0
 ```
 
 Save this as `main.go`. The import path ends in `goforest`, and the package declares its name as `forest`.
@@ -98,7 +98,7 @@ Press **Ctrl+C** to stop the service. You can [build a complete trail log](/docs
 
 ## Prerequisites
 
-Check the active toolchain with `go version`. These examples use **Forest v0.7.0** and require **Go 1.26.0 or later**. The commands use a POSIX shell and `curl`. You can also visit the GET endpoints in your browser.
+Check the active toolchain with `go version`. These examples use **Forest v0.8.0** and require **Go 1.26.0 or later**. The commands use a POSIX shell and `curl`. You can also visit the GET endpoints in your browser.
 
 ## Installation
 
@@ -107,15 +107,15 @@ For a version and environment check, [install Forest and verify the selected mod
 If you have an existing Go project, run this in the folder with your `go.mod`.
 
 ```bash
-go get github.com/nuulabhq/goforest@v0.7.0
+go get github.com/nuulabhq/goforest@v0.8.0
 ```
 
 Already using `net/http`? [Mount Forest on your existing mux](/docs/learn#use-an-existing-go-server) to add just the routes you want. You can continue to run and test the project with the Go toolchain.
 
-Install the v0.7.0 CLI to use the interactive project wizard. It creates a project with the matching Forest dependency.
+Install the v0.8.0 CLI to use the interactive project wizard. It creates a project with the matching Forest dependency.
 
 ```bash
-go install github.com/nuulabhq/goforest/cmd/forest@v0.7.0
+go install github.com/nuulabhq/goforest/cmd/forest@v0.8.0
 command -v forest
 forest new --help
 ```
@@ -128,7 +128,7 @@ If you see a required name in `forest new --help`, run `command -v forest` and `
 
 Start in a directory where `timber-api` doesn't already exist. Choose one way to create your greeting service.
 
-**Create and test with one command.** Run `forest new timber-api --module example.com/timber-api --verify`. This creates the project, resolves its dependencies and runs its tests with workspace overrides disabled. For Vue or React, it also installs and builds the frontend using pnpm. If a check fails, the files remain in place. After success, run `cd timber-api` and `go run .`. Continue with [one service from prototype to production](/docs/getting-started/small-to-enterprise).
+**Create and test with one command.** Run `forest new timber-api --module example.com/timber-api --verify`. This creates the project, resolves its dependencies and runs its tests with workspace overrides disabled. For Vue, React or [Noxid](/docs/cli-deployment/starter-options#build-a-noxid-app), it also installs and builds the frontend using pnpm. If a check fails, the files remain in place. After success, run `cd timber-api` and `go run .`. Continue with [one service from prototype to production](/docs/getting-started/small-to-enterprise).
 
 **Guided setup.** Run [`forest new`](/docs/cli-deployment#start-with-the-project-wizard). Select the HTTP API, enter `timber-api` as the name and `example.com/timber-api` as the module. Accept port `8080`, choose `none` for the database, authentication and frontend, and decline Docker. Review the summary and press **Enter** to create the project. See [starter options](/docs/cli-deployment/starter-options) to customize those choices.
 
@@ -138,7 +138,7 @@ Start in a directory where `timber-api` doesn't already exist. Choose one way to
 forest new timber-api --module example.com/timber-api
 ```
 
-For a one-off run without installing the CLI, use `go run github.com/nuulabhq/goforest/cmd/forest@v0.7.0 new timber-api --module example.com/timber-api` in place of the scripted command.
+For a one-off run without installing the CLI, use `go run github.com/nuulabhq/goforest/cmd/forest@v0.8.0 new timber-api --module example.com/timber-api` in place of the scripted command.
 
 **Run an unverified starter.** The wizard and scripted command without `--verify` leave dependency installation to you.
 
@@ -175,7 +175,7 @@ Change the greeting in `modules/greeting/greeting.go` and repeat the request. Th
 
 Follow [the project layout walkthrough](/docs/getting-started/project-layout) to see how these packages work together.
 
-Here is the default HTTP API from the v0.7.0 CLI after `go mod tidy`. Go adds `go.sum` when it resolves dependencies.
+Here is the default HTTP API from the v0.8.0 CLI after `go mod tidy`. Go adds `go.sum` when it resolves dependencies.
 
 ```text
 timber-api/

@@ -118,6 +118,7 @@ watch([() => doc.value?.slug, isNight], () => nextTick(renderMermaidBlocks))
       <article id="guide-start" tabindex="-1" class="min-w-0">
         <ArchiveNotice :checkout-only="doc.checkoutOnly" />
         <GuideChapters v-if="!tutorial" :key="doc.slug" :page="doc" />
+        <LazyPluginDirectory v-if="doc.slug === 'batteries-ecosystem/plugin-registry' && version === 'checkout'" />
         <div ref="proseRef" class="forest-prose" @click="handleProseClick" v-html="doc.html" />
         <GuideChapters v-if="tutorial" :key="doc.slug" :page="doc" />
 

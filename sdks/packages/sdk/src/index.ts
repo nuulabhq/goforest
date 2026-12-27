@@ -1,3 +1,9 @@
+import {
+  createPlugin,
+  type PluginContract,
+  type PluginClient,
+} from "./plugins.js";
+export * from "./plugins.js";
 import { createForest as createClient, mergeSignal } from "@forest/client";
 import type { ClientOptions, Schema, Forest } from "@forest/client";
 import { createAuth, type AuthOptions, type Session } from "@forest/auth";
@@ -19,6 +25,7 @@ export interface SDKOptions<D extends Schema> extends Omit<
 }
 
 export type SDK<D extends Schema> = Forest<D> & {
+  plugin<const C extends PluginContract>(contract: C): PluginClient<C>;
   auth: ReturnType<typeof createAuth>;
   realtime: ReturnType<typeof createRealtime>;
   storage: ReturnType<typeof createStorage>;
@@ -97,5 +104,13 @@ export function createForest<const D extends Schema>(
     realtime.close();
     auth.close();
   };
-  return Object.assign(client, { auth, realtime, storage });
+  function plugin<const C extends PluginContract>(contract: C) {
+    return createPlugin(contract, {
+      ...common,
+      credentials: opts.credentials,
+      token,
+      signal: client.signal,
+    });
+  }
+  return Object.assign(client, { auth, realtime, storage, plugin });
 }

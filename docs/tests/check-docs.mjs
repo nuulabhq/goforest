@@ -1,6 +1,7 @@
 // Run against a started Nuxt server with the repository's release tags available.
 // DOCS_URL=http://localhost:4500 node docs/tests/check-docs.mjs
 import assert from 'node:assert/strict'
+import { createHash } from 'node:crypto'
 import { execFileSync } from 'node:child_process'
 import { readFileSync, readdirSync } from 'node:fs'
 import { join, resolve } from 'node:path'
@@ -77,6 +78,19 @@ assert.ok(dev.includes('--strictPort'))
 for (const [flag, value] of [['--host', '127.0.0.1'], ['--port', '4500']]) {
   assert.equal(dev.filter(arg => arg === flag).length, 1, flag)
   assert.equal(dev[dev.indexOf(flag) + 1], value, flag)
+}
+const catalog = await get('/plugins/index.json')
+assert.equal(catalog.schema_version, 1)
+paths.set('/plugins/index.json', new Set())
+assert.deepEqual(catalog.entries.map(e => e.id), ['forest/collections', 'forest/dispatch', 'forest/greeting'])
+for (const entry of catalog.entries) {
+  const response = await fetch(new URL('/plugins/' + entry.sha256 + '.json', origin))
+  assert.ok(response.ok && response.headers.get('content-type')?.includes('application/json'), entry.id)
+  const bytes = Buffer.from(await response.arrayBuffer())
+  assert.equal(createHash('sha256').update(bytes).digest('hex'), entry.sha256, entry.id)
+  const bundle = JSON.parse(bytes.toString('utf8'))
+  assert.equal(JSON.parse(bundle.files['forest.plugin.json']).id, entry.id)
+  paths.set('/plugins/' + entry.sha256 + '.json', new Set())
 }
 const current = await get('/api/docs')
 assert.equal(current.version, latest)
@@ -227,7 +241,10 @@ for (const release of releases) {
   const frontendLinks = hrefs(guideIndex).filter(href => href.includes('/docs/http-controllers/frontends#'))
   if (release.guides.includes('http-controllers/frontends')) {
     assert.ok(frontendLinks.length > 0, version + ' frontend directory')
-    for (const href of frontendLinks) assert.ok(href.startsWith(prefix + '/docs/'), version + ' frontend version drift')
+    for (const href of frontendLinks) {
+      assert.ok(href.startsWith(prefix + '/docs/'), version + ' frontend version drift')
+      links.push([prefix + '/docs', href])
+    }
   }
   paths.set(prefix + '/reference', new Set())
   await each(packages, async meta => {
@@ -408,7 +425,7 @@ await each(queries, async ({ term, version, target }) => {
 
 // Also check the server-rendered documents. Navigation, package notes, and
 // example links are added by the UI and absent from the Markdown API.
-const render = new Set([...paths.keys()].filter(p => !p.startsWith('/versions/') && !p.endsWith('.txt') && p !== '/api/quickstart'))
+const render = new Set([...paths.keys()].filter(p => !p.startsWith('/versions/') && !p.endsWith('.txt') && !p.endsWith('.json') && p !== '/api/quickstart'))
 for (const r of releases.slice(1)) {
   for (const path of ['/docs', '/docs/getting-started', '/reference', '/reference/agent/network']) {
     render.add('/versions/' + r.version + path)

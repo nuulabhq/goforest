@@ -323,13 +323,13 @@ func (c *Ctx) File(field string, cfg ...FileUploadConfig) (*UploadedFile, error)
 // Files parses and validates all uploaded files for a multipart/form-data field.
 func (c *Ctx) Files(field string, cfg ...FileUploadConfig) ([]*UploadedFile, error) {
 	opt := normalizeUploadConfig(cfg...)
-	if err := c.req.ParseMultipartForm(opt.MaxSize); err != nil {
+	if err := c.Request().ParseMultipartForm(opt.MaxSize); err != nil {
 		return nil, BadRequest("invalid multipart form: %v", err)
 	}
-	if c.req.MultipartForm == nil || len(c.req.MultipartForm.File[field]) == 0 {
+	if c.Request().MultipartForm == nil || len(c.Request().MultipartForm.File[field]) == 0 {
 		return nil, BadRequest("missing uploaded file field %q", field)
 	}
-	return validateFileHeaders(field, c.req.MultipartForm.File[field], opt)
+	return validateFileHeaders(field, c.Request().MultipartForm.File[field], opt)
 }
 
 // FileFields parses and validates files across multiple named multipart fields
@@ -341,14 +341,14 @@ func (c *Ctx) FileFields(specs ...FileFieldSpec) (map[string][]*UploadedFile, er
 			maxMem = sp.Config.MaxSize
 		}
 	}
-	if err := c.req.ParseMultipartForm(maxMem); err != nil {
+	if err := c.Request().ParseMultipartForm(maxMem); err != nil {
 		return nil, BadRequest("invalid multipart form: %v", err)
 	}
 	res := make(map[string][]*UploadedFile, len(specs))
 	for _, sp := range specs {
 		var fhs []*multipart.FileHeader
-		if c.req.MultipartForm != nil {
-			fhs = c.req.MultipartForm.File[sp.Name]
+		if c.Request().MultipartForm != nil {
+			fhs = c.Request().MultipartForm.File[sp.Name]
 		}
 		if len(fhs) == 0 {
 			if sp.Required {
@@ -373,14 +373,14 @@ func (c *Ctx) FileFields(specs ...FileFieldSpec) (map[string][]*UploadedFile, er
 // (NestJS AnyFilesInterceptor equivalent).
 func (c *Ctx) AnyFiles(cfg ...FileUploadConfig) ([]*UploadedFile, error) {
 	opt := normalizeUploadConfig(cfg...)
-	if err := c.req.ParseMultipartForm(opt.MaxSize); err != nil {
+	if err := c.Request().ParseMultipartForm(opt.MaxSize); err != nil {
 		return nil, BadRequest("invalid multipart form: %v", err)
 	}
-	if c.req.MultipartForm == nil || len(c.req.MultipartForm.File) == 0 {
+	if c.Request().MultipartForm == nil || len(c.Request().MultipartForm.File) == 0 {
 		return nil, nil
 	}
 	var all []*UploadedFile
-	for field, fhs := range c.req.MultipartForm.File {
+	for field, fhs := range c.Request().MultipartForm.File {
 		fieldOpt := opt
 		fieldOpt.MaxCount = 0
 		validated, err := validateFileHeaders(field, fhs, fieldOpt)
@@ -398,7 +398,7 @@ func (c *Ctx) AnyFiles(cfg ...FileUploadConfig) ([]*UploadedFile, error) {
 // StreamFiles iterates multipart file parts directly from the HTTP request stream
 // without buffering full payloads in memory or temporary files.
 func (c *Ctx) StreamFiles(fn func(part *StreamedPart) error) error {
-	mr, err := c.req.MultipartReader()
+	mr, err := c.Request().MultipartReader()
 	if err != nil {
 		return BadRequest("invalid multipart stream: %v", err)
 	}
@@ -511,7 +511,7 @@ func (c *Ctx) SendFile(filePath string) error {
 	if err != nil || stat.IsDir() {
 		return NotFound("file not found")
 	}
-	http.ServeContent(c.res, c.req, stat.Name(), stat.ModTime(), f)
+	http.ServeContent(&c.res, c.Request(), stat.Name(), stat.ModTime(), f)
 	return nil
 }
 
@@ -1007,7 +1007,7 @@ type VersioningConfig struct {
 	Extractor      func(r *http.Request) string // for VersionCustom
 }
 
-func extractRequestVersion(r *http.Request, cfg *VersioningConfig) string {
+func extractRequestVersion(c *Ctx, cfg *VersioningConfig) string {
 	if cfg == nil || cfg.Type == VersionURI {
 		return ""
 	}
@@ -1017,7 +1017,7 @@ func extractRequestVersion(r *http.Request, cfg *VersioningConfig) string {
 		if hdr == "" {
 			hdr = "X-API-Version"
 		}
-		if v := strings.TrimSpace(r.Header.Get(hdr)); v != "" {
+		if v := strings.TrimSpace(c.Header(hdr)); v != "" {
 			return v
 		}
 	case VersionMediaType:
@@ -1025,7 +1025,7 @@ func extractRequestVersion(r *http.Request, cfg *VersioningConfig) string {
 		if key == "" {
 			key = "v="
 		}
-		accept := r.Header.Get("Accept")
+		accept := c.Header("Accept")
 		for _, part := range strings.Split(accept, ";") {
 			part = strings.TrimSpace(part)
 			if strings.HasPrefix(part, key) {
@@ -1038,7 +1038,7 @@ func extractRequestVersion(r *http.Request, cfg *VersioningConfig) string {
 		}
 	case VersionCustom:
 		if cfg.Extractor != nil {
-			if v := strings.TrimSpace(cfg.Extractor(r)); v != "" {
+			if v := strings.TrimSpace(cfg.Extractor(c.Request())); v != "" {
 				return v
 			}
 		}

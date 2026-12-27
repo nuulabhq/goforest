@@ -49,6 +49,9 @@ func requireConsole(readFile func(string) ([]byte, error)) error {
 // Execute the application's own code so commands use its registered jobs and
 // migrations. Build first so the CLI can signal the actual worker on shutdown.
 func executeProject(cmd *cobra.Command, args []string) error {
+	if err := checkManagedPlugins("."); err != nil {
+		return err
+	}
 	if err := requireConsole(os.ReadFile); err != nil {
 		return err
 	}

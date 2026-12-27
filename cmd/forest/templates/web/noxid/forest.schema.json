@@ -1,0 +1,16 @@
+{
+  "version": 1,
+  "revision": "greetings-v1",
+  "rest": true,
+  "graphql": false,
+  "models": {
+    "Greeting": {
+      "table": "greetings",
+      "fields": { "message": { "type": "string" } },
+      "keys": [],
+      "writable": [],
+      "canCreate": false,
+      "relations": {}
+    }
+  }
+}

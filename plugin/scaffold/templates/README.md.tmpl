@@ -1,0 +1,66 @@
+# {{.ID}}
+
+{{.Description}}
+
+## Run the example
+
+Use Go 1.26 or later with Forest {{.Forest}} or later. If you generated this project with a trusted local SDK, pass the same `--forest-dir` to `forest plugin test`.
+
+```sh
+forest plugin scan --strict
+go mod tidy
+forest plugin test
+```
+
+The test passes `{"name":"Timber"}` to the read-only `lookup` action and expects `{"message":"Hello, Timber!"}`. Edit the handler and its tests together. Update `forest.plugin.json` when changing fields, permissions or exported surfaces, then run `forest plugin sync --dry-run` to review generated changes.
+
+## Connect a host
+
+In the Go examples, `plugin` refers to this package. Import the Forest SDK as `pluginsdk "github.com/nuulabhq/goforest/plugin"`.
+
+Use `plugin.Module()` for the default binding. For custom authorization or approval, build with `plugin.New(pluginsdk.Options{Authorize: authorize, Approve: approve})`, check the error and call `p.Module()`. Only mount the module once. Compiled plugins run with the application's privileges. Review source before adding it.
+{{if .Has "rest"}}
+Try the public greeting on a running Forest API starter. A host without the starter's global prefix omits the first `/api`.
+
+```sh
+curl -H 'Content-Type: application/json' -d '{"name":"Timber"}' \
+  http://localhost:8080/api/plugins/{{.ID}}/lookup
+```
+{{end}}
+{{if .Has "sdk"}}The client descriptor lives in `sdk/actions.json`. TypeScript clients can import `plugin` from `sdk/actions.ts`. Set the client base URL to include the host's global prefix.
+{{end}}
+{{if or (.Has "ai") (.Has "mcp")}}## Enable tools
+
+Build `p` with `plugin.New`. {{if .Has "ai"}}Call `p.RegisterAI(registry)` with a Forest tool registry. {{end}}{{if .Has "mcp"}}Call `p.RegisterMCP(server)` with an application MCP server. {{end}}Check each returned error. The host chooses which registries receive these tools. Give mutations a permission and require approval before exposing them to agents.
+{{end}}
+{{if .Has "database"}}## Manage plugin data
+
+The example connects collections to items. Review `blueprint.json` and `migrations/001.sql` before applying changes to an existing SQL pool. Forest namespaces the tables for this plugin. Keep `migrations/history.json` and previously generated SQL in version control. Edit `blueprint.json`, review `forest plugin sync --dry-run` and run `forest plugin sync` to generate additive migrations. Handle destructive changes manually.
+
+```go
+runner, err := plugin.Migrator(db)
+if err != nil { return err }
+statements, err := runner.DryRun(ctx)
+if err != nil { return err }
+for _, statement := range statements {
+    fmt.Println(statement)
+}
+```
+
+Only call `runner.Up(ctx)` after reviewing the plan. For rollback, inspect the down statements first. Calling `runner.Rollback(ctx, 1)` may delete data. Installing, starting and removing the plugin leave the schema untouched.
+{{if or (.Has "rest") (.Has "graphql")}}
+Mount the module returned by `plugin.DatabaseModule(db, api.Options{Authenticate: authenticate})` explicitly. The host's callback should resolve a verified `api.Principal` with a nonempty ID. The `reader` role can read records and `editor` can change them. Anonymous callers have no access.
+
+The following paths are relative to the host's global prefix.
+{{if .Has "rest"}}- Find collections and items at `/plugins/{{.ID}}/api/<table>` using table names from `blueprint.json`.
+{{end}}{{if .Has "graphql"}}- Send GraphQL operations to `/plugins/{{.ID}}/graphql`.
+{{end}}
+{{if .Has "sdk"}}Use `sdk/forest.schema.json` for models and relations. Set the database client's base URL to the host prefix plus `/plugins/{{.ID}}`.
+{{end}}{{end}}{{end}}
+{{if or (.Has "command") (.Has "workflow") (.Has "job") (.Has "webhook")}}## Optional host integrations
+
+{{if .Has "command"}}- In the Forest API starter, call `registerCommand("lookup", "Greet a visitor", plugin.Command)` from a local `init` function. Run `forest commands lookup Timber`.
+{{end}}{{if .Has "job"}}- Use `worker.Handle(plugin.JobType, plugin.HandleJob)` and enqueue the job returned by `plugin.NewJob(plugin.Input{Name:"Timber"})`. Customize the handler to persist or deliver the result.
+{{end}}{{if .Has "workflow"}}- Call `engine.Register(plugin.Workflow())` and start `{{.ID}}.lookup` with a string `name`. The result is stored under the `lookup` step.
+{{end}}{{if .Has "webhook"}}- Mount the module returned by `plugin.WebhookModule(secret, dedupe)` to accept signed Standard Webhooks deliveries at `/plugins/{{.ID}}/webhook`. Supply a server-side secret and a shared delivery ID store per integration. The sample accepts the same JSON as `lookup`.
+{{end}}{{end}}

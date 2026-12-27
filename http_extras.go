@@ -29,12 +29,12 @@ func RawBody(maxBytes ...int64) Middleware {
 	}
 	return func(next HandlerFunc) HandlerFunc {
 		return func(ctx *Ctx) error {
-			if ctx.req.Body == nil || ctx.req.Body == http.NoBody {
+			if ctx.Request().Body == nil || ctx.Request().Body == http.NoBody {
 				return next(ctx)
 			}
-			limited := io.LimitReader(ctx.req.Body, limit+1)
+			limited := io.LimitReader(ctx.Request().Body, limit+1)
 			raw, err := io.ReadAll(limited)
-			_ = ctx.req.Body.Close()
+			_ = ctx.Request().Body.Close()
 			if err != nil {
 				return BadRequest("failed to read request body: %v", err)
 			}
@@ -42,7 +42,7 @@ func RawBody(maxBytes ...int64) Middleware {
 				return NewHTTPError(http.StatusRequestEntityTooLarge, "PAYLOAD_TOO_LARGE", fmt.Sprintf("request body exceeds %d bytes", limit))
 			}
 			ctx.Set(rawBodyLocalKey, raw)
-			ctx.req.Body = io.NopCloser(bytes.NewReader(raw))
+			ctx.Request().Body = io.NopCloser(bytes.NewReader(raw))
 			return next(ctx)
 		}
 	}
@@ -138,13 +138,16 @@ func (c *Ctx) SendStream(sf *StreamableFile) error {
 		status = http.StatusOK
 	}
 	c.res.WriteHeader(status)
-	_, err := io.Copy(c.res, sf.Reader)
+	_, err := io.Copy(&c.res, sf.Reader)
 	return err
 }
 
 // StreamNDJSON streams newline-delimited JSON objects (application/x-ndjson) with
 // per-record flushing and automatic termination if the client disconnects.
 func (c *Ctx) StreamNDJSON(fn func(emit func(v any) error) error) error {
+	if c.res.buffered {
+		return streamingUnsupported()
+	}
 	flusher, _ := c.res.ResponseWriter.(http.Flusher)
 	c.SetHeader("Content-Type", "application/x-ndjson; charset=utf-8")
 	c.SetHeader("Cache-Control", "no-cache, no-transform")
@@ -175,6 +178,9 @@ func (c *Ctx) StreamNDJSON(fn func(emit func(v any) error) error) error {
 
 // StreamChunks streams arbitrary byte chunks with flush-per-chunk and disconnect detection.
 func (c *Ctx) StreamChunks(contentType string, fn func(write func([]byte) error) error) error {
+	if c.res.buffered {
+		return streamingUnsupported()
+	}
 	flusher, _ := c.res.ResponseWriter.(http.Flusher)
 	if contentType == "" {
 		contentType = "application/octet-stream"

@@ -1,6 +1,6 @@
 # Upgrading Forest
 
-Start with the version **your application builds against**. The installed CLI, the Forest release embedded in a scaffold and the code selected by a local Go workspace can all differ. These notes cover the [tagged releases](https://github.com/nuulabhq/goforest/tags) from v0.1.0 to v0.7.0. Each declares Go 1.26.0 as its minimum. Use the [version archive](/versions) to compare the guides and declarations shipped with each release.
+Start with the version **your application builds against**. The installed CLI, the Forest release embedded in a scaffold and the code selected by a local Go workspace can all differ. These notes cover the [tagged releases](https://github.com/nuulabhq/goforest/tags) from v0.1.0 to v0.8.0. Each declares Go 1.26.0 as its minimum. Use the [version archive](/versions) to compare the guides and declarations shipped with each release.
 
 | Target | Who needs to take action? | Main check |
 | --- | --- | --- |
@@ -12,6 +12,7 @@ Start with the version **your application builds against**. The installed CLI, t
 | [v0.6.0](#v060-cli-and-application-updates) | API teams, application maintainers and CLI users | Confirm the dependency, check pagination and test generated routes |
 | [v0.6.1](#v061-windows-support) | Windows developers and teams building Windows binaries | Update the CLI and the application dependency, then check the generated project |
 | [v0.7.0](#v070-blueprint-and-sdks) | Applications using transactions, streaming or generated code | Check transaction boundaries, slow consumers and generator previews |
+| [v0.8.0](#v080-plugins-and-http-engines) | Teams adopting plugins, Noxid or the optional HTTP engine | Upgrade the CLI and module, review source and test request limits |
 
 For an application with several services, [rehearse the upgrade and rollback](/docs/upgrading/rehearsal) with one producer and one consumer first. For a custom MCP server, [update the registration callback](/docs/upgrading/ai-mcp) and check what an existing client discovers.
 
@@ -245,4 +246,24 @@ Expect `v0.7.0` in both listings. If an earlier Blueprint preview added a local 
 3. If a check fails, keep the logs and restore the known-good artifact, application source, configuration, `go.mod` and `go.sum` together. Confirm any workspace replacement points back to the expected source.
 4. A dependency rollback leaves persisted data and schemas in place. If the previous version cannot read the new schema, use the migration's tested recovery plan before directing traffic back to it.
 
-For the complete release history, see the [changelog](https://github.com/nuulabhq/goforest/blob/v0.7.0/CHANGELOG.md). To investigate a specific error, use [Troubleshooting](/docs/troubleshooting).
+## v0.8.0 Plugins and HTTP engines
+
+Install the CLI and update each application module that will use the new packages. Inspect any local replacement before changing it. Run these commands inside a trusted application.
+
+```bash
+go install github.com/nuulabhq/goforest/cmd/forest@v0.8.0
+go get github.com/nuulabhq/goforest@v0.8.0
+go mod tidy
+forest version
+go list -m github.com/nuulabhq/goforest
+forest doctor
+go test -race ./...
+```
+
+Expect the CLI and application to report `v0.8.0`. If the module listing includes an arrow, verify the replacement before relying on the selected tag.
+
+- **Plugins.** [Scan a release](/docs/batteries-ecosystem/plugin-security) before installing it. On a host that already contains plugins, run `forest plugin scan --installed` and `forest plugin doctor`. Review registration, dependencies and SQL separately. The installer never applies migrations.
+- **SDK and Noxid.** Install the [TypeScript SDK archive](/docs/sdks/universal-sdk) at `0.1.0-dev.1` to call exported plugin actions. Existing web projects keep their frontend. Use `forest new camp --frontend noxid --dry-run` to preview the [Noxid starter](/docs/cli-deployment/starter-options#build-a-noxid-app).
+- **HTTP.** Existing applications keep `net/http`. If you enable [fastengine](/docs/http-controllers/http-engines), test body limits, deadlines and peak memory on the same requests you serve in production. Its garbage collector settings affect the entire process.
+
+For the complete release history, see the [changelog](https://github.com/nuulabhq/goforest/blob/v0.8.0/CHANGELOG.md). To investigate a specific error, use [Troubleshooting](/docs/troubleshooting).

@@ -71,6 +71,7 @@ export default defineNuxtConfig({
   },
   nitro: {
     devServer: { watch: [docs + 'content'] },
+    publicAssets: [{ baseURL: '/plugins', dir: docs + '.cache/plugin-registry', maxAge: 0 }],
     serverAssets: [
       { baseName: 'manual', dir: docs + '.cache/manual' },
       { baseName: 'guides', dir: docs + 'content' },

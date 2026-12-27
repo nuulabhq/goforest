@@ -49,6 +49,20 @@ const checks = {
     await json('/api/health', 404)
   },
 
+  async 'http-controllers/11-http-engines.md'(json, base) {
+    assert.deepEqual(await json('/trails/cedar'), { id: 'cedar' })
+    const options = { method: 'POST', headers: { 'content-type': 'application/json' } }
+    const body = JSON.stringify({ name: 'Cedar Loop' })
+    assert.deepEqual(await json('/trails', 201, { ...options, body }), JSON.parse(body))
+    await json('/trails', 400, { ...options, body: '{}' })
+    await json('/trails', 400, { ...options, body: body + ' {}' })
+    const res = await fetch(base + '/trails', {
+      ...options, body: 'x'.repeat(65537), signal: AbortSignal.timeout(3000),
+    })
+    assert.equal(res.status, 413)
+    await res.text()
+  },
+
   async 'troubleshooting/02-http-failures.md'(json) {
     await json('/parks/cedar', 404)
     assert.equal((await json('/api/parks/c', 422)).details[0].rule, 'min')

@@ -23,6 +23,8 @@ import (
 	"strings"
 
 	"github.com/nuulabhq/goforest/internal/apicatalog"
+	"github.com/nuulabhq/goforest/internal/plugincatalog"
+	"github.com/nuulabhq/goforest/plugin/registry"
 )
 
 const module = apicatalog.Module
@@ -207,7 +209,21 @@ func checkoutMetadata(next record, src source) {
 	}
 }
 
+// Rebuild the static directory from the CLI's exact source bundles. Only
+// reviewed examples enter the docs. User projects and env files stay outside.
+func pluginDirectory() {
+	bundles, err := plugincatalog.Bundles()
+	check(err)
+	const dir = ".cache/plugin-registry"
+	check(os.RemoveAll(dir))
+	for _, b := range bundles {
+		_, err = registry.Publish(dir, b)
+		check(err)
+	}
+}
+
 func main() {
+	pluginDirectory()
 	src := current()
 	packages, err := apicatalog.Build(src)
 	check(err)

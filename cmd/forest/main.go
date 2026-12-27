@@ -43,7 +43,7 @@ func newRootCmd() *cobra.Command {
 	}
 
 	root.AddCommand(
-		newVersionCmd(),
+		newVersionCmd(), newPluginCmd(), newPackageCmd(),
 		newSDKCmd(), newBlueprintPlanCmd(), newBlueprintExportCmd(), newBlueprintBuildCmd("build"), newBlueprintSchemaCmd(),
 		newInfoCmd(),
 		newDiscoverCmd(),

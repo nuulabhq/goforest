@@ -1,14 +1,14 @@
 # Give an agent just the context it needs
 
-Find a route, its service and its tests without loading the whole application into a prompt. The v0.7.0 CLI adds brief results, task cursors and single-package MCP tests. Existing applications can keep their published Forest dependency.
+Find a route, its service and its tests without loading the whole application into a prompt. The v0.8.0 CLI supports brief results, task cursors and single-package MCP tests. Existing applications can keep their published Forest dependency.
 
 ## Choose one starting point
 
-If you need to identify the project first, the **v0.7.0 CLI** offers `forest discover --json`. It looks upward for the nearest `go.mod` and stops at a repository or Go workspace boundary. Look at `kind` and the relative `root`. A new directory gets starter commands. A Go project with another router gets guidance for adding Forest incrementally. Direct router dependencies in the manifest are hints about the code, not evidence of which routes receive traffic.
+If you need to identify the project first, the **v0.8.0 CLI** offers `forest discover --json`. It looks upward for the nearest `go.mod` and stops at a repository or Go workspace boundary. Look at `kind` and the relative `root`. A new directory gets starter commands. A Go project with another router gets guidance for adding Forest incrementally. Direct router dependencies in the manifest are hints about the code, not evidence of which routes receive traffic.
 
 In a Forest application, `forest discover --resource Order --json` includes a read-only plan for an in-memory CRUD resource. Add `--tenant` for a module that denies requests until you wire verified membership. Check `plan.files` and `plan.registration`. If `verify_version` is true, confirm the actual library before using generated code. Review the plan and run the suggested generator from the module root without `--dry-run` only when you want to write the files.
 
-MCP clients can read the JSON resource `forest://discover` on demand with the v0.7.0 CLI. It inspects only the configured root and adds no tool schema. In a workspace with several apps, use `forest_context` with a project name instead. The site also offers a [compact quickstart](/api/quickstart) with stable install commands, expected responses and links to focused API lookups.
+MCP clients can read the JSON resource `forest://discover` on demand with the v0.8.0 CLI. It inspects only the configured root and adds no tool schema. In a workspace with several apps, use `forest_context` with a project name instead. The site also offers a [compact quickstart](/api/quickstart) with stable install commands, expected responses and links to focused API lookups.
 
 - **Known file.** Edit it directly. During development run `forest test --agent ./internal/shop` for the affected package or call `forest_test` with `{"package":"./internal/shop"}`. Substitute your actual package. Use the full suite before submitting.
 - **Unfamiliar code.** From the module root use `forest context --task "orders pagination" --brief` or send `{"task":"orders pagination","brief":true}` to `forest_context`. Both use the same scanner. Read the locations before requesting more context.

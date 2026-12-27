@@ -44,7 +44,7 @@ func newProjectCmd() *cobra.Command {
 		Use:     "new [name]",
 		Short:   "Build an HTTP application or an MCP server, interactively or from flags",
 		Long:    "Run forest new for guided setup. Supply a name for noninteractive generation.\nChoose a new project directory. Existing files are never replaced.",
-		Example: "  forest new\n  forest new ranger-api --module example.org/team/ranger-api\n  forest new camp --database sqlite --auth jwt --frontend html --docker",
+		Example: "  forest new\n  forest new ranger-api --module example.org/team/ranger-api\n  forest new camp --database sqlite --auth jwt --frontend html --docker\n  forest new grove --frontend noxid --verify",
 		Args:    cobra.MaximumNArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			cmd.SilenceUsage, cmd.SilenceErrors = true, true
@@ -62,13 +62,15 @@ func newProjectCmd() *cobra.Command {
 	f := cmd.Flags()
 	f.String("forest-dir", "", "Develop against a trusted local Forest checkout using a go.mod replacement")
 	f.Bool("verify", false, "Install dependencies and run the generated tests in the new project")
+	f.Bool("dry-run", false, "List the files the starter would create without writing or running anything")
+	cmd.MarkFlagsMutuallyExclusive("dry-run", "verify")
 	f.StringVar(&opts.Module, "module", "", "Go module path (defaults to the project name)")
 	f.StringVar(&opts.Starter, "starter", "api", "Starter (api, minimal or mcp)")
 	f.IntVar(&opts.Port, "port", opts.Port, "HTTP port")
 	f.StringVar(&opts.Database, "database", opts.Database, "Database (none, sqlite, postgres, mysql)")
 	f.StringVar(&opts.ORM, "orm", opts.ORM, "Query layer for the selected database (forest or sql)")
 	f.StringVar(&opts.Auth, "auth", opts.Auth, "Credentials for /api/me (none, jwt, api-key)")
-	f.StringVar(&opts.Frontend, "frontend", opts.Frontend, "Web UI (none, html, vue, react)")
+	f.StringVar(&opts.Frontend, "frontend", opts.Frontend, "Web UI (none, html, vue, react, noxid)")
 	f.BoolVar(&opts.Docker, "docker", false, "Include a Dockerfile and Compose deployment")
 	return cmd
 }
@@ -149,15 +151,25 @@ func (p projectOptions) create(cmd *cobra.Command, dir string, wizard bool) erro
 		}
 		files["go.mod"] = string(data)
 	}
+	out := cmd.OutOrStdout()
+	if preview, _ := cmd.Flags().GetBool("dry-run"); preview {
+		for _, path := range slices.Sorted(maps.Keys(files)) {
+			fmt.Fprintln(out, filepath.Join(dir, path))
+		}
+		return nil
+	}
 	verify, _ := cmd.Flags().GetBool("verify")
 	if err := writeStarter(dir, files, wizard); err != nil {
 		return err
 	}
-	out := cmd.OutOrStdout()
 	if verify {
 		steps := [][]string{{"go", "mod", "tidy"}}
 		if p.HasBundle() {
-			steps = append(steps, []string{"pnpm", "--dir", "web", "install"}, []string{"pnpm", "--dir", "web", "build"})
+			steps = append(steps, []string{"pnpm", "--dir", "web", "install"})
+			if p.Frontend == "noxid" {
+				steps = append(steps, []string{"pnpm", "--dir", "web", "check"})
+			}
+			steps = append(steps, []string{"pnpm", "--dir", "web", "build"})
 		}
 		steps = append(steps, []string{"go", "test", "-mod=readonly", "./..."})
 		for _, step := range steps {
@@ -182,6 +194,9 @@ func (p projectOptions) create(cmd *cobra.Command, dir string, wizard bool) erro
 		return nil
 	}
 	if p.HasBundle() {
+		if p.Frontend == "noxid" {
+			fmt.Fprintln(out, "  # Use Node 24+, pnpm and a Noxid compiler with FOREST support on PATH or via NOXID_BIN or NOXID_DIR.")
+		}
 		fmt.Fprintln(out, "  (cd web && pnpm install && pnpm build)")
 	}
 	if p.Database != "none" {
@@ -201,7 +216,9 @@ func (p projectOptions) create(cmd *cobra.Command, dir string, wizard bool) erro
 	return nil
 }
 
-func (p projectOptions) HasBundle() bool { return p.Frontend == "vue" || p.Frontend == "react" }
+func (p projectOptions) HasBundle() bool {
+	return p.Frontend == "vue" || p.Frontend == "react" || p.Frontend == "noxid"
+}
 
 func (p projectOptions) apiFiles() (map[string]string, error) {
 	files := consoleStarterFiles()
@@ -224,6 +241,9 @@ func (p projectOptions) apiFiles() (map[string]string, error) {
 		"modules/greeting/greeting.go": "greeting.go.tmpl",
 		"README.md":                    "readme.tmpl",
 		"AGENTS.md":                    "agents.tmpl",
+	}
+	if p.Frontend != "none" {
+		sources["website.go"] = "website.go.tmpl"
 	}
 	if p.Starter == "minimal" {
 		files = map[string]string{"go.mod": files["go.mod"], ".gitignore": files[".gitignore"],

@@ -143,7 +143,7 @@ func StartOrdersGRPCService(ctx context.Context, addr string) (*OrdersMicroservi
 		orders: map[string][]OrderDTO{
 			"usr_1": {
 				{ID: "ord_101", Item: "Forest Cloud Dedicated Cluster", AmountCents: 24900, Status: "paid"},
-				{ID: "ord_102", Item: "Multi-Region Edge Add-on", AmountCents: 9900, Status: "paid"},
+				{ID: "ord_102", Item: "Multi-Region Edge Package", AmountCents: 9900, Status: "paid"},
 			},
 			"usr_2": {
 				{ID: "ord_201", Item: "Forest Pro Workspace", AmountCents: 4900, Status: "paid"},

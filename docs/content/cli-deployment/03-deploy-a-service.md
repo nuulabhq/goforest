@@ -42,13 +42,22 @@ ENTRYPOINT ["/ranger-api"]
 
 This assumes all application dependencies support `CGO_ENABLED=0`. If you choose a database driver with native dependencies, test that build against an appropriate runtime image. Check application assets and writable directories explicitly. A local template or SQLite file beside your source tree will be absent from the final stage unless you package or mount it.
 
+### Budget container memory
+
+Give the container a hard limit and leave room for memory outside Go. With the default `net/http` server, pass `GOMEMLIMIT` explicitly. The rehearsal below gives the container 768 MiB and Go a soft target of 600 MiB.
+
+If you enabled [fastengine](/docs/http-controllers/http-engines#manage-garbage-collection), omit `-e GOMEMLIMIT=600MiB` to try automatic detection. When serving starts on Linux, the engine sets Go’s target to 90% of the smallest visible cgroup hard limit, about 691.2 MiB in this example. It preserves an explicit environment setting or a finite limit set by the application. Check the startup log for `memory_limit_bytes` and `cgroup_limit_bytes` when detection takes effect.
+
+Load test with realistic uploads, caches and concurrency. A soft target can be exceeded. Keep the explicit lower target if native libraries or other processes share the budget.
+
 ## Rehearse the rollout
 
 Start a container in a test environment and bind a loopback port.
 
 ```bash
 docker build -t ranger-api:check .
-docker run --rm --name ranger-check -p 127.0.0.1:8081:8080 ranger-api:check
+docker run --rm --name ranger-check --memory=768m -e GOMEMLIMIT=600MiB \
+  -p 127.0.0.1:8081:8080 ranger-api:check
 ```
 
 In a second terminal check both readiness and the real feature route.

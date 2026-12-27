@@ -2,6 +2,17 @@
 
 All notable changes to **Forest** (`github.com/nuulabhq/goforest`) are documented in this file.
 
+## [v0.8.0] — 2026-12-26
+
+Install with `go install github.com/nuulabhq/goforest/cmd/forest@v0.8.0` or update an existing module with `go get github.com/nuulabhq/goforest@v0.8.0`. Both require Go 1.26.0 or later.
+
+- [Build and share plugins](docs/content/batteries-ecosystem/09-plugins.md) with versioned manifests, typed actions, generated clients, migrations and optional AI and MCP tools. Preview each installation and pin reviewed releases.
+- [Scan plugins and packages](docs/content/batteries-ecosystem/12-plugin-security.md) from the CLI or MCP. Forest enforces source checks during installation, updates, tests and publication. Optional checks query OSV for exact dependency versions. Plugin tests support isolated execution in a local Docker image. Compiled plugins still share the host application's privileges.
+- [Choose an HTTP engine](docs/content/http-controllers/11-http-engines.md) for bounded HTTP/1.1 APIs. Forest keeps `net/http` as the default and adds an optional `fastengine` package, faster dispatch and memory controls.
+- [Start a Noxid frontend](docs/content/cli-deployment/06-starter-options.md#build-a-noxid-app) with `forest new camp --frontend noxid`. The [TypeScript SDK preview](docs/content/21-sdks.md) advances to `0.1.0-dev.1` with plugin clients.
+
+The release includes five CLI binaries, the SDK archive, an OCI archive and SHA-256 checksums. Run `docker run --rm ghcr.io/nuulabhq/goforest:v0.8.0 version` on Linux AMD64 or ARM64. The image contains the CLI. Compiling projects requires a Go toolchain.
+
 ## [v0.7.0] — 2026-12-26
 
 Install the CLI with `go install github.com/nuulabhq/goforest/cmd/forest@v0.7.0`. In an existing module run `go get github.com/nuulabhq/goforest@v0.7.0`. Both require Go 1.26.0 or later.

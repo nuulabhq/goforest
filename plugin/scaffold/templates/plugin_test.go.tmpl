@@ -1,0 +1,21 @@
+package plugin
+
+import (
+    "context"
+    "encoding/json"
+    "testing"
+
+    pluginsdk "github.com/nuulabhq/goforest/plugin"
+)
+
+func TestLookup(t *testing.T) {
+    p,err:=New(pluginsdk.Options{})
+    if err!=nil{t.Fatal(err)}
+    ctx:=context.Background()
+    raw,err:=p.Call(ctx,"lookup",json.RawMessage(`{"name":"Timber"}`))
+    if err!=nil{t.Fatal(err)}
+    var out Output
+    if err:=json.Unmarshal(raw,&out); err!=nil || out.Message!="Hello, Timber!" {t.Fatalf("unexpected response %s (%v)",raw,err)}
+    if _,err:=p.Call(ctx,"lookup",json.RawMessage(`{"name":""}`));err==nil{t.Fatal("accepted blank name")}
+    if _,err:=p.Module();err!=nil{t.Fatal(err)}
+}

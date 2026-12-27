@@ -198,8 +198,11 @@ func SecurityHeaders() Middleware {
 func BodyLimit(maxBytes int64) Middleware {
 	return func(next HandlerFunc) HandlerFunc {
 		return func(ctx *Ctx) error {
-			if ctx.req.Body != nil {
-				ctx.req.Body = http.MaxBytesReader(ctx.Response(), ctx.req.Body, maxBytes)
+			if b := ctx.unbuilt(); b != nil && int64(len(b.Body)) <= maxBytes {
+				return next(ctx) // already read in full
+			}
+			if ctx.Request().Body != nil {
+				ctx.Request().Body = http.MaxBytesReader(ctx.Response(), ctx.Request().Body, maxBytes)
 			}
 			return next(ctx)
 		}

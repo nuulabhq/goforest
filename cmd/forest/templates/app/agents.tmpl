@@ -21,12 +21,13 @@ Keep the generated `.env` private. Use test credentials in `auth_test.go` and ke
 {{end}}{{if ne .Frontend "none"}}
 ## Frontend
 
-`website.go` embeds {{if .HasBundle}}the {{.Frontend}} bundle. Edit {{if eq .Frontend "react"}}`web/src/react.jsx`{{else}}`web/src/vue.js`{{end}} and `web/src/request.js`. Rebuild the bundle before compiling Go.{{else}}`web/index.html` and `web/assets/site.css`. Restart Go after changing either file.{{end}}
+`website.go` embeds {{if eq .Frontend "noxid"}}the Noxid site from `web/assets/dist`. Define typed `FOREST` resources in `web/src/App.nox` against the public SDK contract in `web/src/forest.schema.json`. Keep credentials out of browser code.{{else if .HasBundle}}the {{.Frontend}} bundle. Edit {{if eq .Frontend "react"}}`web/src/react.jsx`{{else}}`web/src/vue.js`{{end}} and `web/src/request.js`. Rebuild the bundle before compiling Go.{{else}}`web/index.html` and `web/assets/site.css`. Restart Go after changing either file.{{end}}
 {{end}}
 ## Verify changes
 
 - Run `go mod tidy` on initial setup or after changing dependencies. Review changes to `go.mod` and `go.sum`.
-{{if .HasBundle}}- Run `(cd web && pnpm install && pnpm build)` to generate `web/assets/app.js`.
+{{if eq .Frontend "noxid"}}- Set up the compiler as described in README.md. Run `(cd web && pnpm install && pnpm check && pnpm build)` before building Go or Docker.
+{{else if .HasBundle}}- Run `(cd web && pnpm install && pnpm build)` to generate `web/assets/app.js`.
 {{end}}- Format changed Go files with `gofmt`, then run `go test ./...` or `forest test --agent` for compact results with race detection. In a trusted MCP session, `forest_test` can perform the same check. Run one of these.
 - Use `go run .` for a local smoke test. With the default port, check `http://localhost:{{.Port}}/ready` and `/api/greetings/Cedar`. The process variable `PORT` overrides {{.Port}}.
 {{if .Docker}}

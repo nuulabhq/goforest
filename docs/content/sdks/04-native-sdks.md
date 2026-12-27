@@ -4,7 +4,7 @@ Use the [shop blueprint](/docs/cli-deployment/generated-apis) to display a custo
 
 ## Generate the package for your app
 
-Run the matching command from the directory containing `forest.yaml`. Use the [v0.7.0 CLI](/docs/cli-deployment#1-installing-the-forest-cli) for these commands.
+Run the matching command from the directory containing `forest.yaml`. Use the [v0.8.0 CLI](/docs/cli-deployment#1-installing-the-forest-cli) for these commands.
 
 ```bash
 forest sdk inspect --model Customer

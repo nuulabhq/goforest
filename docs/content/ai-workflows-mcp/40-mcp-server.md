@@ -12,7 +12,7 @@ Build a directory with one public record, then call it from a second Go process.
 mkdir park-directory
 cd park-directory
 go mod init example.org/park-directory
-go get github.com/nuulabhq/goforest@v0.7.0
+go get github.com/nuulabhq/goforest@v0.8.0
 mkdir lookup
 ```
 

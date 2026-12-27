@@ -1,0 +1,15 @@
+package plugin
+
+import (
+    "context"
+
+    "github.com/nuulabhq/goforest/workflow"
+)
+
+func Workflow()*workflow.Workflow {
+    return workflow.New("{{.ID}}.lookup").Version("{{.Version}}").
+        Step("lookup",func(ctx context.Context,state *workflow.State)(any,error){
+            name,_:=state.Value("name").(string)
+            return call(ctx,Input{Name:name})
+        }).Then().Build()
+}

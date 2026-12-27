@@ -19,6 +19,7 @@ import (
 )
 
 const frameworkPath = "github.com/nuulabhq/goforest"
+const frontendBuildCommand = "(cd web && pnpm install && pnpm build)"
 
 // projectContext is also the output schema for the read-only forest_context MCP
 // tool. Only validated identifiers and fixed labels cross this boundary.
@@ -260,6 +261,7 @@ func inspectContext(dir string, brief bool) (projectContext, error) {
 		"AGENTS.md", "README.md", "go.mod", "go.sum", "main.go", "routes.go", "feature.go", "handlers.go", "api_test.go", "tools.go", "tools_test.go",
 		"auth.go", "auth_test.go", "database.go", "migrations.go", "console.go", "jobs.go", "scheduler.go",
 		"website.go", "web/index.html", "web/src/react.jsx", "web/src/vue.js", "web/src/request.js", "web/package.json",
+		"web/src/App.nox", "web/src/forest.schema.json", "web/noxid.js", "web/vite.config.js",
 		"Dockerfile", "compose.yaml", "cmd/forest/main.go",
 		".github/workflows/forest-railway.yml", ".github/workflows/forest-render.yml", ".github/workflows/forest-betterstack.yml",
 	} {
@@ -271,14 +273,16 @@ func inspectContext(dir string, brief bool) (projectContext, error) {
 	features := map[string]bool{}
 	for path, label := range map[string]string{
 		"console.go": "console", "scheduler.go": "scheduler", "jobs.go": "jobs", "migrations.go": "migrations",
-		"web/src/react.jsx": "react", "web/src/vue.js": "vue", "Dockerfile": "docker", "compose.yaml": "compose",
+		"web/src/react.jsx": "react", "web/src/vue.js": "vue", "web/src/App.nox": "noxid",
+		"Dockerfile": "docker", "compose.yaml": "compose",
 		".github/workflows/forest-railway.yml": "railway", ".github/workflows/forest-render.yml": "render", ".github/workflows/forest-betterstack.yml": "betterstack",
 	} {
 		if files[path] {
 			features[label] = true
 		}
 	}
-	if files["web/index.html"] && !features["react"] && !features["vue"] {
+	bundled := features["react"] || features["vue"] || features["noxid"]
+	if files["web/index.html"] && !bundled {
 		features["html"] = true
 	}
 	for _, path := range []string{"main.go", "routes.go", "feature.go", "handlers.go", "database.go", "auth.go", "tools.go"} {
@@ -328,8 +332,8 @@ func inspectContext(dir string, brief bool) (projectContext, error) {
 	if !files["go.sum"] && (p.Kind == "api" || p.Kind == "mcp") {
 		p.Commands = append(p.Commands, "go mod tidy")
 	}
-	if files["web/package.json"] && (features["vue"] || features["react"]) {
-		p.Commands = append(p.Commands, "(cd web && pnpm install && pnpm build)")
+	if files["web/package.json"] && bundled {
+		p.Commands = append(p.Commands, frontendBuildCommand)
 	}
 	if p.Kind == "api" {
 		p.Commands = append(p.Commands, "forest routes")

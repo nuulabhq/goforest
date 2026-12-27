@@ -1,0 +1,63 @@
+// Package plugin provides the {{.ID}} Forest plugin.
+package plugin
+
+import (
+    "context"
+    _ "embed"
+    {{if or (.Has "command") (.Has "job") (.Has "webhook") (.Has "workflow")}}"encoding/json"{{end}}
+    "errors"
+    "strings"
+
+    forest "github.com/nuulabhq/goforest"
+    pluginsdk "github.com/nuulabhq/goforest/plugin"
+)
+
+//go:embed forest.plugin.json
+var contract []byte
+
+type Input struct { Name string `json:"name"` }
+type Output struct { Message string `json:"message"` }
+
+func (input Input) Validate() error {
+    if strings.TrimSpace(input.Name)=="" || len(input.Name)>120 { return errors.New("provide a name of 1 to 120 bytes") }
+    return nil
+}
+
+func lookup(ctx context.Context, input Input) (Output, error) {
+    if err := ctx.Err(); err != nil { return Output{},err }
+    return Output{Message:"Hello, "+strings.TrimSpace(input.Name)+"!"}, nil
+}
+
+// New binds the implementation without mounting routes or exporting tools.
+func New(options pluginsdk.Options) (*pluginsdk.Plugin,error) {
+    p,err:=pluginsdk.Load(contract,options)
+    if err!=nil{return nil,err}
+    if err:=pluginsdk.Bind(p,"lookup",lookup);err!=nil{return nil,err}
+    return p,nil
+}
+
+// Module is the static registration entry point. Applications that need
+// permission or approval callbacks should construct the plugin with New.
+func Module() *forest.Module {
+    p,err:=New(pluginsdk.Options{})
+    if err==nil {
+        var m *forest.Module
+        m,err=p.Module()
+        if err==nil{return m}
+    }
+    return forest.NewModule("{{.ID}}").OnInit(func(context.Context,*forest.Container)error{return err})
+}
+{{if or (.Has "command") (.Has "job") (.Has "webhook") (.Has "workflow")}}
+// call uses the same input validation and access checks as the other transports.
+func call(ctx context.Context,in Input)(Output,error){
+    var out Output
+    p,err:=New(pluginsdk.Options{})
+    if err!=nil{return out,err}
+    b,err:=json.Marshal(in)
+    if err!=nil{return out,err}
+    data,err:=p.Call(ctx,"lookup",b)
+    if err!=nil{return out,err}
+    err=json.Unmarshal(data,&out)
+    return out,err
+}
+{{end}}

@@ -31,6 +31,9 @@ func (c *Ctx) LastEventID() string {
 
 // SSE upgrades the current response into a Server-Sent Events stream.
 func (c *Ctx) SSE() (*SSEStream, error) {
+	if c.res.buffered {
+		return nil, streamingUnsupported()
+	}
 	flusher, ok := c.res.ResponseWriter.(http.Flusher)
 	if !ok {
 		return nil, InternalServerError("streaming unsupported by response writer")
@@ -42,7 +45,7 @@ func (c *Ctx) SSE() (*SSEStream, error) {
 	h.Set("X-Accel-Buffering", "no")
 	c.res.WriteHeader(http.StatusOK)
 	flusher.Flush()
-	return &SSEStream{w: c.res, flusher: flusher}, nil
+	return &SSEStream{w: &c.res, flusher: flusher}, nil
 }
 
 // SendEvent writes a structured SSEEvent including optional id, event, retry (ms), and multiline data.

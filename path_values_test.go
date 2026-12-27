@@ -70,3 +70,57 @@ func TestTenantSessionUsesMatchedTenant(t *testing.T) {
 		}
 	}
 }
+
+func TestPathCapturesAcrossVersionPrefixesAndClones(t *testing.T) {
+	app := forest.New(nil, forest.WithHealthCheck(false), forest.WithGlobalPrefix("/api"), forest.WithVersioning(forest.VersioningConfig{Type: forest.VersionURI, Prefix: "v"}))
+	defer app.Close(t.Context())
+	app.Router().GET("/街/:tenant/teams/{team}/*rest", func(c *forest.Ctx) error {
+		req := c.Request()
+		for _, key := range []string{"tenant", "team", "rest"} {
+			if req.PathValue(key) != c.Param(key) {
+				t.Errorf("mismatched %s", key)
+			}
+			req.SetPathValue(key, "middleware")
+		}
+		clone := c.CloneWith(httptest.NewRecorder(), httptest.NewRequest("GET", "/", nil))
+		if clone.Param("foreign") != "" || clone.RoutePath() != c.RoutePath() {
+			t.Fatal("lost route scope")
+		}
+		return c.Text(200, clone.Param("tenant")+"|"+clone.Param("team")+"|"+clone.Param("rest"))
+	}).Versions("1", "2026", forest.VersionNeutral)
+	for _, tc := range []struct{ path, want string }{
+		{"/api/v1/街/cedar/teams/a/logs/old/", "cedar|a|logs/old"},
+		{"/api/v2026/街/birch/teams/b", "birch|b|"},
+		{"/api/街/oak/teams/c/a//b", "oak|c|a//b"},
+		{"/api/街//teams/c/", "|c|"},
+	} {
+		req := httptest.NewRequest("GET", tc.path, nil)
+		req.SetPathValue("foreign", "unrelated")
+		w := httptest.NewRecorder()
+		app.ServeHTTP(w, req)
+		if w.Code != 200 || w.Body.String() != tc.want {
+			t.Errorf("%s: got %d %q, want %q", tc.path, w.Code, w.Body.String(), tc.want)
+		}
+	}
+}
+
+func TestPathCapturesAfterBacktracking(t *testing.T) {
+	app := forest.New(nil, forest.WithHealthCheck(false))
+	defer app.Close(t.Context())
+	r := app.Router()
+	r.GET("/files/current/summary", func(c *forest.Ctx) error { return c.Text(200, "static") })
+	r.GET("/files/:id/history/:id", func(c *forest.Ctx) error { return c.Text(200, c.Param("id")+"|"+c.Request().PathValue("id")) })
+	r.GET("/files/*path", func(c *forest.Ctx) error { return c.Text(200, c.Param("path")+"|"+c.Param("id")) })
+	for path, want := range map[string]string{
+		"/files/current/summary":    "static",
+		"/files/current/history/42": "42|42",
+		"/files/current/other":      "current/other|",
+		"/files":                    "|",
+	} {
+		w := httptest.NewRecorder()
+		app.ServeHTTP(w, httptest.NewRequest("GET", path, nil))
+		if w.Code != 200 || w.Body.String() != want {
+			t.Errorf("%s: got %d %q, want %q", path, w.Code, w.Body.String(), want)
+		}
+	}
+}
