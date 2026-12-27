@@ -6,6 +6,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/valyala/fasthttp"
@@ -28,6 +29,7 @@ type output struct {
 	dated  bool
 	close  bool
 	head   bool
+	used   bool // since it was taken from the pool
 
 	status, size int
 	header       http.Header
@@ -40,16 +42,59 @@ type output struct {
 	mark   int
 	sealed int // where the body starts after a single complete write
 	tail   int // where the framing fields start in a sealed message
+
+	// The buffers behind out and body, borrowed from the first byte on. Until
+	// then a waiting or preempted handler leaves them to other connections.
+	outBuffer, bodyBuffer *[]byte
+}
+
+var buffers = sync.Pool{New: func() any { return new([]byte) }}
+
+// giveBack returns a borrowed buffer in the state b, which may have moved to a
+// larger array. It drops one which grew too large to keep.
+func giveBack(from *[]byte, b []byte) {
+	if from != nil {
+		if cap(b) > 2*flushSize {
+			b = nil
+		}
+		*from = b[:0]
+		buffers.Put(from)
+	}
+}
+
+// begin precedes the first append to out. Responses which already wait there
+// keep their buffer.
+func (o *output) begin() {
+	if o.outBuffer == nil {
+		o.outBuffer = buffers.Get().(*[]byte)
+		o.out = *o.outBuffer
+	}
+}
+
+// collect adds to a body whose length is not known yet.
+func (o *output) collect(p []byte) {
+	if o.bodyBuffer == nil {
+		o.bodyBuffer = buffers.Get().(*[]byte)
+		o.body = *o.bodyBuffer
+	}
+	o.body = append(o.body, p...)
+}
+
+func (o *output) dropBody() {
+	giveBack(o.bodyBuffer, o.body)
+	o.body, o.bodyBuffer = nil, nil
 }
 
 // reset starts the next message after the ones in out. It keeps nothing of the
 // previous request reachable.
 func (o *output) reset() {
-	clear(o.fields)
-	*o = output{server: o.server, body: o.body[:0], fields: o.fields[:0], out: o.out, mark: len(o.out)}
-	if cap(o.body) > flushSize {
-		o.body = nil
+	if !o.used { // recycle left nothing behind
+		o.used = true
+		return
 	}
+	clear(o.fields)
+	o.dropBody() // a failed response can leave one
+	*o = output{server: o.server, fields: o.fields[:0], out: o.out, outBuffer: o.outBuffer, mark: len(o.out), used: true}
 }
 
 // response commits HTTP headers once. Neither the writer nor the header map is
@@ -153,6 +198,7 @@ func (w *response) ForestWrite(status int, contentType string, body []byte) (boo
 		return true, err
 	}
 	w.status, w.length, w.size, w.contentType = status, -1, len(body), contentType
+	w.begin()
 	b := slices.Grow(w.out, 256+len(body))
 	b = appendStatus(b, status)
 	b = append(b, w.server.dateLine()...)
@@ -188,6 +234,7 @@ func (w *response) WriteHeader(status int) {
 	if w.dst != nil {
 		w.dst.Header.SetStatusCode(status)
 	} else {
+		w.begin()
 		w.out = appendStatus(w.out, status)
 	}
 	w.sniff = true
@@ -265,7 +312,7 @@ func (w *response) Write(p []byte) (int, error) {
 	}
 	if w.sealed > 0 {
 		// The handler wrote again after a complete response. Reopen it.
-		w.body = append(w.body, w.out[w.sealed:]...)
+		w.collect(w.out[w.sealed:])
 		w.out, w.sealed, w.dated = w.out[:w.tail], 0, true
 	}
 	w.size += len(p)
@@ -278,7 +325,7 @@ func (w *response) Write(p []byte) (int, error) {
 	case w.dst != nil:
 		w.dst.AppendBody(p)
 	default:
-		w.body = append(w.body, p...)
+		w.collect(p)
 	}
 	return len(p), nil
 }
@@ -357,12 +404,15 @@ func (w *response) complete() {
 		w.out = appendField(w.out, "Content-Type", http.DetectContentType(w.body))
 	}
 	w.end(length, w.body)
+	w.dropBody()
 }
 
 // fail replaces the whole response with a generic error and ends the connection.
 func (w *response) fail(status int) {
+	w.dropBody()
 	w.close = true
 	body := http.StatusText(status)
+	w.begin()
 	w.out = appendStatus(w.out[:w.mark], status)
 	w.out = append(w.out, w.server.dateLine()...)
 	w.out = appendField(w.out, "Content-Type", "text/plain; charset=utf-8")

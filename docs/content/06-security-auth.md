@@ -145,6 +145,8 @@ if err != nil { return err }
 
 ### Encrypted Cookie Sessions (`SessionManager` & `SessionStrategy`)
 
+For anonymous data such as a draft itinerary, see [server-side browser sessions](/docs/security-auth/sessions). Keep sign-in, authorization and revocation in the authentication layer.
+
 `SessionManager` encrypts the principal into an HTTP-only cookie. Use `Set` after login and `Clear` in a separate logout handler. If the application needs current account roles on every request, provide a deserializer that reads them from storage.
 
 ```go
@@ -366,6 +368,6 @@ Here `token` is the value from the safe request. Confirm that a missing header i
 
 ### Choose the rate-limit key
 
-By default `RateLimit` and `Throttle` call `ctx.ClientIP()`. Forest looks at the first `X-Forwarded-For` value, then `X-Real-IP`, then the network peer. It does not check whether that peer is a trusted proxy. At the edge, enforce accepted hosts, replace untrusted forwarding headers and restrict direct access to the application. For an authenticated quota, use a `KeyFunc` based on an identity established before the limit runs. Keep an independent limit on unauthenticated sign-in attempts.
+By default `RateLimit` and `Throttle` call `ctx.ClientIP()`. On v0.8.0 that lookup accepts `X-Forwarded-For` and `X-Real-IP` from any peer. The current checkout uses the direct peer by default. Behind a load balancer, [configure trusted proxies](/docs/http-controllers/http-engines#configure-trusted-proxies-and-client-ip-resolution) before turning on per-client quotas. Otherwise all clients behind one proxy can share its limit. At the edge, enforce accepted hosts, replace untrusted forwarding headers and restrict direct access to the application. For an authenticated quota, use a `KeyFunc` based on an identity established before the limit runs. Keep an independent limit on unauthenticated sign-in attempts.
 
 Use `forest.ThrottleGuard(...)` to apply limits to an individual route or GraphQL operation. From a checkout, run `go test . -run TestHelmetDynamicCORSCSRFAndMultiTierThrottle -v` to see accepted and rejected requests.

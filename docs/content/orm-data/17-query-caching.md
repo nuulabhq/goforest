@@ -77,7 +77,7 @@ If deleting the cache entry fails, the database may already contain the new valu
 
 ## Cache a composed response instead
 
-When building a landing page from several sources, call `cache.RememberWithTags` with an application key and tags such as `park:7`. Check whether the store implements [Tagger](/reference/cache#Tagger) before depending on tag eviction. This helper writes the tagged entry after successful reads as well as misses, which can refresh its lifetime. Singleflight coordination uses the key string across stores in the same process. Include application and tenant identity in that string.
+When building a landing page from several sources, call `cache.RememberWithTags` with an application key and tags such as `park:7`. Check whether the store implements [Tagger](/reference/cache#Tagger) before depending on tag eviction. This helper writes the tagged entry after successful reads as well as misses, which can refresh its lifetime. Overlapping misses share a loader for the same store pointer, key and result type. Include application and tenant identity in the key. Deployments on v0.8.0 share in-flight work by key alone across stores.
 
 ```bash
 go test ./orm -run 'TestORMQueryCacheAndOptimisticLocking|TestTransactionBypassesQueryCache|TestForUpdateBypassesCacheAndReplicas' -v

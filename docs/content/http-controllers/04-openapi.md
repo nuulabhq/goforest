@@ -63,10 +63,53 @@ Look at the operation's response codes before generating a client. An endpoint c
 | --- | --- |
 | `info` | Title and contract version. The OpenAPI format version lives separately in `openapi`. |
 | `paths` | Final path after global prefixes and URI version expansion, with braces around parameters |
-| `parameters` | Path, header and query fields with their names and required flags |
-| `requestBody` | Media type and reference to the input schema |
-| `components.schemas` | Property names, required lists and constraints such as length and allowed values |
-| `responses` | Expected success status and descriptions for additional errors |
+| `parameters` | Path, header, query, and cookie fields (plus custom `OpenAPIRequestDescriber` extractors) with names, required flags, defaults, and examples |
+| `requestBody` | Media type (`application/json`, `application/x-www-form-urlencoded`, `multipart/form-data`, `text/plain`, `application/octet-stream`), `encoding` map for multipart parts, examples, and schema reference |
+| `components.schemas` | Property names, required lists, binary formats, and constraints. Shared Go types stay separate under `T`, `T.Form`, `T.Multipart`, `T.StrictRequest`, and `T.XML` |
+| `responses` | Expected success status, response headers (such as `Content-Disposition` or `Location`), media types, schemas, examples, and additional error statuses |
+
+## Describe forms, uploads, custom extractors, and non-JSON responses
+
+Typed wrappers and opt-in interfaces emit accurate OpenAPI 3.1 media types, encodings, headers, and examples from the same Go types your handlers execute:
+
+| Type or interface | Runtime contract | OpenAPI 3.1 output |
+| --- | --- | --- |
+| `forest.Form[T]` | Binds `application/x-www-form-urlencoded` (`415` on mismatch) with per-field limits | `requestBody.content["application/x-www-form-urlencoded"]` referencing `T.Form` |
+| `forest.Multipart[T]` | Streams `multipart/form-data` text, `form:"...,json"` metadata, and `*MultipartFile` / `*UploadedFile` parts | `requestBody.content["multipart/form-data"]` referencing `T.Multipart` with binary fields and `encoding` map |
+| `forest.JSONBody[T]` | Explicit single-value JSON body consumer for composed request structs | `requestBody.content["application/json"]` referencing `T` |
+| `forest.TextBody` / `forest.BytesBody` | Reads bounded `text/plain` or raw binary request bodies | `text/plain` (`type: string`) or `application/octet-stream` (`format: binary`) |
+| `forest.RequestExtractor` + `forest.OpenAPIRequestDescriber` | Reusable custom input extractor (headers, auth principals, pagination, custom media types). Give it a named field when composed with sibling fields. | Contributes `parameters` and/or `requestBody` directly to the operation |
+| `forest.TextResponse` / `forest.HTMLResponse` / `forest.BinaryResponse` | Writes typed non-JSON responses with optional status and headers | `text/plain`, `text/html`, or `application/octet-stream` response content |
+| `forest.DownloadResponse` / `forest.DownloadAs[M]` | Writes attachment bytes or streams an `io.Reader` with `Content-Disposition`; `DownloadAs` enforces marker `M.MediaType()` | `200` response with `Content-Disposition` header and binary schema for `application/octet-stream` or `M.MediaType()` (such as `text/csv`, `application/pdf`) |
+| `forest.XMLResponse[T]` | Marshals `T` with `encoding/xml` as `application/xml` | `application/xml` referencing `T.XML` |
+| `forest.JSONResponse[T]` / `forest.NoContentResponse` / `forest.RedirectResponse` | Explicit JSON status/headers, `204 No Content`, or `302` redirect | Matching status, headers (`Location`), and schema |
+| `forest.ResponseWriter` + `forest.OpenAPIResponseDescriber` | Custom typed response format | Full control over status, headers, media types, schemas, and examples |
+
+Attach concrete examples using `example:"..."` and `description:"..."` struct tags on fields, or implement `forest.OpenAPIExampleProvider` (`OpenAPIExample() any`) on a request or response DTO to populate the OpenAPI media type `example`.
+
+```go
+type TenantHeader struct {
+	TenantID string
+}
+
+func (t *TenantHeader) ExtractRequest(c *forest.Ctx) error {
+	if t.TenantID = c.Header("X-Tenant-ID"); t.TenantID == "" {
+		return forest.Unauthorized("missing X-Tenant-ID")
+	}
+	return nil
+}
+
+func (TenantHeader) OpenAPIRequest(_ *forest.OpenAPISchemaBuilder) forest.OpenAPIRequestSpec {
+	return forest.OpenAPIRequestSpec{
+		Parameters: []forest.OpenAPIParameter{{
+			Name: "X-Tenant-ID", In: "header", Required: true,
+			Schema: map[string]any{"type": "string"}, Example: "acme",
+		}},
+	}
+}
+```
+
+Compose `Tenant TenantHeader` with `Upload forest.Multipart[ReportUpload]` and return `forest.DownloadAs[forest.MediaCSV]` from `forest.Handle`: `/openapi.json` automatically lists the `X-Tenant-ID` header parameter, the `multipart/form-data` request body with per-part `encoding` content types, and the `200` `text/csv` binary response with `Content-Disposition`.
 
 Keep input and output types distinct. The generator uses the Go type name for a named component. If two packages both expose a type called `CreateRequest`, give the public request types distinct names and inspect their generated references. A custom `Validate` method cannot infer a description of the relationship between two fields. Explain cross-field rules in the operation description.
 
@@ -77,6 +120,8 @@ Keep input and output types distinct. The generator uses the Go type name for a 
 The same distinction applies to `Security`. A declared security scheme describes what a client should supply. Attach a guard to enforce the actual policy and include a failing request in the test. Guarded operations can receive a default bearer scheme, so check the resulting document if the service uses another mechanism.
 
 ## Share a reviewable artifact
+
+The checkout adds a unique route name as `operationId`. For handlers sharing the same HTTP method and path, OpenAPI permits one operation. Forest uses the first registration for shared fields, combines the media types and keeps each complete contract in `x-forest-variants`. Check each variant's `security` and `x-forest-constraints` when building a client. The explorer displays each variant separately. Describe runtime status or media overrides with a typed response if the generated contract needs to express them.
 
 After `app.Init(ctx)` succeeds, [App.OpenAPISpec](/reference/forest#App.OpenAPISpec) returns the assembled specification. You can serialize it during a build or fetch the public path from a running test deployment. Compare removed paths, new required fields and narrower accepted ranges before merging a change.
 

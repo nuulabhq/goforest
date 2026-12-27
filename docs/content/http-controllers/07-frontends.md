@@ -310,6 +310,56 @@ For a browser-only Svelte app, put the [shared helper](#typescript) beside `App.
 <p role="status">{message}</p>
 ```
 
+## Serve a built frontend from Forest
+
+The checkout defaults to an 8 MiB copy limit for non-seekable files. Use `StaticConfig.MaxBufferedBytes` to adjust that limit. Files supporting `Seek` can stream directly. Embedded files served from an `embed.FS` reuse their computed digest. The Zstandard request decoder limits its window to 8 MiB independently of the middleware's wire and output limits.
+
+When the Go server hosts your compiled SPA bundle alongside `/api`, mount the build output with `forest.MountStatic` and `forest.StaticConfig`. Safe defaults disable directory listings, block dot-prefixed paths such as `.env` and `.git`, resolve `index.html`, generate ETags for `304 Not Modified` checks and serve HTTP byte ranges. Configure `SPAPolicy.ExcludePrefixes` so unmatched API paths still return JSON `404` errors instead of `index.html`.
+
+```go
+// Requires Forest after v0.8.0.
+package example
+
+import (
+	"io/fs"
+	"strings"
+
+	"github.com/nuulabhq/goforest"
+	"github.com/nuulabhq/goforest/codec/brotli"
+	"github.com/nuulabhq/goforest/codec/zstd"
+)
+
+func MountFrontend(app *forest.App, dist fs.FS) {
+	// Optional negotiated Zstandard and Brotli output alongside gzip and deflate.
+	// SSE, NDJSON, chunked no-transform streams and 206 byte ranges stay uncompressed.
+	app.Use(forest.Compress(forest.CompressConfig{
+		MinSize:  1024,
+		Encoders: []forest.ResponseEncoder{zstd.Encoder(), brotli.Encoder()},
+	}))
+
+	forest.MountStatic(app.Router(), "/", dist, forest.StaticConfig{
+		CacheControl:      "public, max-age=3600",
+		IndexCacheControl: "no-cache",
+		CachePolicy: func(relPath string, _ fs.FileInfo) string {
+			if strings.HasPrefix(relPath, "assets/") {
+				return "public, max-age=31536000, immutable"
+			}
+			return ""
+		},
+		SPA: &forest.SPAPolicy{
+			Index:                 "index.html",
+			ExcludePrefixes:       []string{"/api", "/webhooks"},
+			ExcludeFileExtensions: true,
+			RequireHTMLAccept:     true,
+		},
+	})
+}
+```
+
+Use `HiddenFiles: forest.HiddenFilesForbidden` to answer dotfile requests with `403` instead of `404`, `AllowedHiddenPrefixes: []string{".well-known"}` for ACME or `security.txt`, `DirectoryListing: true` when an indexless directory should render an HTML listing and `DisableRanges: true` to advertise `Accept-Ranges: none`.
+
+To accept compressed request payloads on specific routes without altering default JSON binding, attach `forest.Decompress` with separate wire and decoded byte limits. Set `PreserveRawBody: true`—or pair `forest.RawBody` + `webhook.VerifyGuard` + `forest.DecompressInterceptor`—so signed webhook handlers verify the exact wire bytes before decoding JSON.
+
 ## Configure browser access
 
 The generated starter uses `forest.CORS(forest.DefaultCORSConfig())` for development. Before publishing a separate browser app, replace that entry in `app.Use` with the following middleware and supply your real frontend origin. An origin includes the scheme, host and any non-default port, with no path or trailing slash.

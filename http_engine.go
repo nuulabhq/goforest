@@ -2,15 +2,18 @@ package forest
 
 import (
 	"context"
+	"crypto/tls"
 	"errors"
 	"fmt"
 	"log/slog"
 	"net"
 	"net/http"
+	"sync"
 	"time"
 )
 
-// HTTPEngine constructs a fresh server for a managed [App.ListenContext] call.
+// HTTPEngine constructs a fresh server for a managed [App.ListenContext],
+// [App.ServeListener], [App.ServeListeners], or [App.Start] call.
 // NewServer should validate configuration without starting a listener.
 type HTTPEngine interface {
 	NewServer(HTTPServerConfig) (HTTPServer, error)
@@ -22,6 +25,16 @@ type HTTPServerConfig struct {
 	Handler           http.Handler
 	ReadHeaderTimeout time.Duration
 	Logger            *slog.Logger
+
+	// Optional settings populated from ServerConfig / ListenerConfig.
+	ReadTimeout    time.Duration
+	WriteTimeout   time.Duration
+	IdleTimeout    time.Duration
+	MaxHeaderBytes int
+	TLSConfig      *tls.Config
+	HTTP2          *http.HTTP2Config
+	EnableH2C      bool
+	DisableHTTP2   bool
 }
 
 // HTTPServer serves a single listener. Serve blocks until the listener stops
@@ -34,7 +47,8 @@ type HTTPServer interface {
 	Shutdown(context.Context) error
 }
 
-// WithHTTPEngine selects the server used by [App.Listen] and [App.ListenContext].
+// WithHTTPEngine selects the server used by managed listener methods such as
+// [App.Listen], [App.ListenContext], [App.ServeListener], and [App.Start].
 // The default (nil) uses [http.Server]. Calling [App.ServeHTTP] directly always
 // uses the caller's own HTTP server.
 func WithHTTPEngine(engine HTTPEngine) Option {
@@ -42,11 +56,77 @@ func WithHTTPEngine(engine HTTPEngine) Option {
 }
 
 func (a *App) newHTTPServer() (HTTPServer, error) {
-	if a.httpEngine == nil {
-		return &http.Server{Handler: a, ReadHeaderTimeout: a.readTimeout}, nil
+	p, err := a.prepareListenerConfig(ListenerConfig{Network: "tcp", Addr: ":8080"})
+	if err != nil {
+		return nil, err
 	}
-	srv, err := a.httpEngine.NewServer(HTTPServerConfig{
-		Handler: a, ReadHeaderTimeout: a.readTimeout, Logger: a.logger,
+	return a.newHTTPServerFor(p)
+}
+
+func (a *App) newHTTPServerFor(p preparedListener) (HTTPServer, error) {
+	readHeaderTimeout := a.readTimeout
+	if p.serverCfg.ReadHeaderTimeout > 0 {
+		readHeaderTimeout = p.serverCfg.ReadHeaderTimeout
+	}
+	idleTimeout := p.serverCfg.IdleTimeout
+	if idleTimeout == 0 && !p.serverCfg.DisableIdleTimeout {
+		idleTimeout = defaultIdleTimeout
+	}
+
+	if p.engine == nil {
+		protocols := new(http.Protocols)
+		protocols.SetHTTP1(true)
+		if p.isTLS {
+			protocols.SetHTTP2(!p.disableH2)
+		} else if p.enableH2C {
+			protocols.SetUnencryptedHTTP2(true)
+		}
+
+		errLog := p.serverCfg.ErrorLog
+		if errLog == nil && a.logger != nil {
+			errLog = slog.NewLogLogger(a.logger.Handler(), slog.LevelWarn)
+		}
+
+		var srvTLS *tls.Config
+		if p.tlsConfig != nil {
+			srvTLS = p.tlsConfig.Clone()
+		}
+
+		srv := &http.Server{
+			Handler:                      http.HandlerFunc(a.serveManaged),
+			ReadHeaderTimeout:            readHeaderTimeout,
+			ReadTimeout:                  p.serverCfg.ReadTimeout,
+			WriteTimeout:                 p.serverCfg.WriteTimeout,
+			IdleTimeout:                  idleTimeout,
+			MaxHeaderBytes:               p.serverCfg.MaxHeaderBytes,
+			TLSConfig:                    srvTLS,
+			HTTP2:                        p.serverCfg.HTTP2,
+			Protocols:                    protocols,
+			BaseContext:                  p.serverCfg.BaseContext,
+			ConnContext:                  p.serverCfg.ConnContext,
+			ConnState:                    p.serverCfg.ConnState,
+			ErrorLog:                     errLog,
+			DisableGeneralOptionsHandler: p.serverCfg.DisableGeneralOptionsHandler,
+		}
+		return srv, nil
+	}
+
+	var engTLS *tls.Config
+	if p.tlsConfig != nil {
+		engTLS = p.tlsConfig.Clone()
+	}
+	srv, err := p.engine.NewServer(HTTPServerConfig{
+		Handler:           a,
+		ReadHeaderTimeout: readHeaderTimeout,
+		Logger:            a.logger,
+		ReadTimeout:       p.serverCfg.ReadTimeout,
+		WriteTimeout:      p.serverCfg.WriteTimeout,
+		IdleTimeout:       p.serverCfg.IdleTimeout,
+		MaxHeaderBytes:    p.serverCfg.MaxHeaderBytes,
+		TLSConfig:         engTLS,
+		HTTP2:             p.serverCfg.HTTP2,
+		EnableH2C:         p.enableH2C,
+		DisableHTTP2:      p.disableH2,
 	})
 	if err != nil {
 		return nil, fmt.Errorf("forest: create HTTP server: %w", err)
@@ -57,9 +137,56 @@ func (a *App) newHTTPServer() (HTTPServer, error) {
 	return srv, nil
 }
 
-// Serve can return as soon as Shutdown closes the listener. Keep ListenContext
-// alive until the caller that won Close has finished draining and running hooks.
+// Serve can return as soon as Shutdown closes the listener. Keep managed
+// callers alive until the caller that won Close has finished draining and
+// running hooks.
 type httpRun struct {
-	server HTTPServer
-	done   chan error
+	endpoints    []*managedEndpoint
+	serversReady bool
+	done         chan error
+}
+
+// shutdown drains all managed HTTP servers concurrently within ctx and ensures
+// paused listeners are unblocked.
+func (r *httpRun) shutdown(ctx context.Context, serversReady bool) error {
+	if r == nil || len(r.endpoints) == 0 {
+		return nil
+	}
+	if !serversReady {
+		for _, ep := range r.endpoints {
+			if ep.pause != nil {
+				_ = ep.pause.Close()
+			}
+		}
+		return nil
+	}
+	var (
+		wg   sync.WaitGroup
+		mu   sync.Mutex
+		errs []error
+	)
+	for _, ep := range r.endpoints {
+		if ep.server == nil {
+			if ep.pause != nil {
+				_ = ep.pause.Close()
+			}
+			continue
+		}
+		wg.Add(1)
+		go func(endpoint *managedEndpoint) {
+			defer wg.Done()
+			if err := endpoint.server.Shutdown(ctx); err != nil && !errors.Is(err, http.ErrServerClosed) {
+				mu.Lock()
+				errs = append(errs, err)
+				mu.Unlock()
+			}
+			// Ensure the listener (including paused Accept loops) is closed even if
+			// Shutdown raced with Serve registration or used a custom stub server.
+			if endpoint.pause != nil {
+				_ = endpoint.pause.Close()
+			}
+		}(ep)
+	}
+	wg.Wait()
+	return errors.Join(errs...)
 }

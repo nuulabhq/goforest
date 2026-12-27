@@ -165,3 +165,120 @@ func TestCatalogPipeline(t *testing.T) {
 ```
 
 Here the header simulates a server condition. In a real rebuild, consult server-owned state in the guard. The blocked request exits before the body is decoded. The middleware's final marker still runs because the guard returns through the middleware wrapper.
+
+## Follow a request through nested groups
+
+A ranger can read a trail as JSON or subscribe to its updates over Server-Sent Events (SSE). Both routes inherit the trail guard and share one SQL connection pool. A rejected request should skip the query. Closing a live stream should release the trail middleware first, then the park middleware.
+
+Save this as `stream_test.go` in a Forest module. Run `go get modernc.org/sqlite` if you need the SQLite driver, then `go test -v stream_test.go`. [e2e.Start](/reference/e2e#Start) serves the app on an available loopback port. The fixed bearer token stands in for an authenticated test user.
+
+```go
+package example_test
+
+import (
+	"database/sql"
+	"testing"
+	"time"
+
+	"github.com/nuulabhq/goforest"
+	"github.com/nuulabhq/goforest/e2e"
+	_ "modernc.org/sqlite"
+)
+
+func TestTrailStream(t *testing.T) {
+	db, err := sql.Open("sqlite", ":memory:")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { db.Close() })
+	db.SetMaxOpenConns(1)
+	if _, err := db.Exec(`CREATE TABLE trails (park, id, name);
+		INSERT INTO trails VALUES ('north', '7', 'Cedar Loop')`); err != nil {
+		t.Fatal(err)
+	}
+
+	steps := make(chan string, 8)
+	trace := func(group string) forest.Middleware {
+		return func(next forest.HandlerFunc) forest.HandlerFunc {
+			return func(c *forest.Ctx) error {
+				steps <- "enter " + group
+				err := next(c)
+				steps <- "exit " + group
+				return err
+			}
+		}
+	}
+	read := func(c *forest.Ctx) (string, error) {
+		steps <- "query"
+		var name string
+		err := db.QueryRowContext(c.Context(),
+			"SELECT name FROM trails WHERE park = ? AND id = ?",
+			c.Param("park"), c.Param("id")).Scan(&name)
+		return name, err
+	}
+
+	app := forest.New(nil)
+	parks := app.Router().Group("/parks/:park", trace("park"))
+	trails := parks.Group("/trails/:id", trace("trail"))
+	trails.Guards(forest.GuardFunc(func(c *forest.Ctx) (bool, error) {
+		steps <- "guard"
+		return c.Header("Authorization") == "Bearer test-ranger", nil
+	}))
+	trails.GET("", func(c *forest.Ctx) error {
+		name, err := read(c)
+		if err != nil {
+			return err
+		}
+		return c.OK(map[string]string{"name": name})
+	})
+	trails.GET("/events", func(c *forest.Ctx) error {
+		name, err := read(c)
+		if err != nil {
+			return err
+		}
+		stream, err := c.SSE()
+		if err != nil {
+			return err
+		}
+		if err := stream.Send("trail", name); err != nil {
+			return err
+		}
+		<-c.Context().Done()
+		return nil
+	})
+
+	expect := func(want ...string) {
+		t.Helper()
+		for _, step := range want {
+			select {
+			case got := <-steps:
+				if got != step {
+					t.Fatalf("got %q, want %q", got, step)
+				}
+			case <-time.After(2 * time.Second):
+				t.Fatalf("timed out waiting for %q", step)
+			}
+		}
+	}
+	api := e2e.Start(t, app)
+	const path = "/parks/north/trails/7"
+	api.Get(path).Do().ExpectStatus(403)
+	expect("enter park", "enter trail", "guard", "exit trail", "exit park")
+
+	ranger := api.AsBearer("test-ranger")
+	ranger.Get(path).Do().ExpectOK().ExpectJSONPath("$.name", "Cedar Loop")
+	expect("enter park", "enter trail", "guard", "query", "exit trail", "exit park")
+
+	events := ranger.SSE(path + "/events")
+	if event := events.ExpectEvent("trail", 2*time.Second); event.Data != "Cedar Loop" {
+		t.Fatal(event.Data)
+	}
+	expect("enter park", "enter trail", "guard", "query")
+	events.Close()
+	expect("exit trail", "exit park")
+}
+```
+
+SQLite creates a separate in-memory database per connection. The test limits the pool to one connection so both routes see the same row. The query finishes before the stream opens, freeing that connection for other requests.
+
+The channel records events from the server goroutine. The client receives `Cedar Loop` while the handler waits for cancellation. Calling `events.Close()` ends the request and lets both middleware wrappers finish. To serve an ongoing feed, replace the wait with a loop that sends changes and exits when `c.Context().Done()` closes.

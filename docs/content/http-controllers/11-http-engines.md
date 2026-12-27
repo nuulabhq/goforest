@@ -6,7 +6,13 @@ Serve a bounded JSON API with Forest’s optional fasthttp engine, test its limi
 
 The default server uses `net/http`. If your application mostly reads and writes small JSON documents over HTTP/1.1, try [fastengine](/reference/fastengine) on a copy of the service. It reads the complete body, runs the same Forest handler pipeline and writes one buffered response. Middleware, guards, validation and request-scoped services still run. The engine answers ordinary requests from its own read buffer and passes anything unusual, such as a chunked upload or an escaped path, to fasthttp. Your handler sees the same request either way, and `c.Request()` still returns a standard `*http.Request`.
 
-In a new Go module, run `go get github.com/nuulabhq/goforest/fastengine@v0.8.0` to install Forest with the optional engine. Save this program as `main.go`.
+Use the default server on v0.8.0. The checkout includes a request framing fix for the optional engine. To try it locally, create a module next to your Forest checkout and save this program as `main.go`.
+
+```bash
+mkdir ranger-api && cd ranger-api
+go mod init example.com/ranger-api
+go mod edit -replace github.com/nuulabhq/goforest=../goforest
+```
 
 ```go
 package main
@@ -64,6 +70,8 @@ The defaults below apply when you call `fastengine.New()`. The example overrides
 | `ReadBufferSize` | 16 KiB | Space for the request line and headers. Allow room for cookies and authorization. |
 | `WriteBufferSize` | 16 KiB | Buffer for responses that fasthttp sends. |
 | `Concurrency` | 4,096 | Simultaneous connections. Excess connections can receive 503. |
+| `MaxActiveHandlers` | Disabled | Maximum simultaneous handlers across all routes. |
+| `QueueTimeout` | Disabled | Time to wait for a handler slot. On expiry the server sends 503 and closes the connection. |
 | `forest.WithReadTimeout` | 15 s | Time to read the entire request. The standard server applies it to headers only. |
 | `IdleTimeout` | 60 s | Wait for another request on a persistent connection. |
 | `WriteTimeout` | 30 s | Time to write a response to the socket. |
@@ -76,6 +84,26 @@ The three socket timeouts can fire up to one second early, or a sixteenth of the
 Pass `c.Context()` to database calls and other downstream operations so they can stop on deadline. A handler that ignores cancellation can keep running. The context is cancelled when the handler finishes or the shutdown budget expires. A client disconnect alone does not promptly cancel a running handler.
 
 Each concurrent request can hold an upload and a response at the same time. Choose limits together, then measure peak memory under load. Set an upstream body limit as well if your proxy buffers requests.
+
+The checkout after v0.8.0 releases response state after each flush. On Unix systems a plain TCP or Unix socket can wait for the next request without holding a read buffer. TLS, wrapped connections and Windows use the normal connection reader. Partially read messages and pipelined requests still need buffer space. Measure memory with both idle keep-alive connections and active uploads at the connection count your proxy maintains.
+
+On a Forest-managed standard listener, `c.Param("id")` can read a captured value without creating a Go path-value map. Calling `c.Request()` exposes the matched values to standard Go handlers. Applications that wrap `app.ServeHTTP` in their own middleware also receive those values on the original request.
+
+## Limit simultaneous handlers
+
+A service can keep hundreds of HTTP connections open while admitting a smaller number of handlers at once. For a CPU-bound API, this can reduce the time the slowest requests spend competing for CPU. Use a separate limit for the connections themselves. The engine buffers each request before queuing it, so queued uploads still consume memory.
+
+Try this change before you pass the engine to `forest.New`. These are starting values for a four-core service.
+
+```go
+// Requires Forest after v0.8.0.
+engine.MaxActiveHandlers = 8
+engine.QueueTimeout = 50 * time.Millisecond
+```
+
+The queue is shared by every route on this listener. The handler deadline starts after admission. If all eight slots are busy for the full wait, the new request gets 503 before any application middleware runs. A zero queue timeout waits for a free slot or shutdown. Setting a queue timeout without a positive handler limit is a configuration error. During shutdown the server releases waiting requests and gives running handlers their normal shutdown budget.
+
+Replay the same traffic with the limit disabled and enabled. Compare completed requests per second, p99, memory and 503 counts. Include queue time at the client. A small limit can starve handlers that wait for SQL, Redis or another service. Avoid synchronous calls back into the same saturated listener because the waiting handlers can occupy every slot.
 
 ## Manage garbage collection
 
@@ -133,3 +161,107 @@ To switch back, remove `forest.WithHTTPEngine(engine)` and the unused configurat
 First run the same status, header, cookie and response-body checks against both listeners. A direct `httptest.NewRecorder` call exercises your handler and skips both network servers. Compare throughput, p95 and p99 latency, memory and errors over real connections, with the same concurrency and payloads. Repeat with authentication and storage enabled before rolling out.
 
 [Graceful shutdown](/docs/reliability-standalone/graceful-shutdown) works through `app.ListenContext` and `app.Close`. During a deployment, check that a request already in progress can finish before shared services close.
+
+## Manage listeners, TLS, HTTP/2, h2c and Unix sockets
+
+Forest manages supplied listeners, HTTPS with HTTP/2 ALPN negotiation, explicit plaintext HTTP/2 (`h2c`), Unix domain sockets, multiple coordinated listeners, and operational pause/resume through the same application lifecycle (`Bootstrap`, graceful drain, `BeforeShutdown`, `OnModuleDestroy`, and `OnAppShutdown`).
+
+### Configure the managed standard server
+
+Use `forest.WithServerConfig` to tune timeouts, header limits, HTTP/2 settings, or explicit `h2c` on Forest’s default `net/http` server:
+
+```go
+app := forest.New(modules,
+	forest.WithServerConfig(forest.ServerConfig{
+		ReadHeaderTimeout: 10 * time.Second,
+		IdleTimeout:       120 * time.Second,
+		MaxHeaderBytes:    64 << 10,
+	}),
+)
+```
+
+`ReadTimeout` and `WriteTimeout` remain disabled by default so streaming routes, SSE, and WebSockets are not cut off early. `IdleTimeout` defaults to 120 seconds unless `DisableIdleTimeout` is set.
+
+### Serve a supplied listener, TLS, h2c or Unix socket
+
+| Method | Purpose |
+| --- | --- |
+| `app.ServeListener(ctx, ln)` | Serve an already-bound `net.Listener` (such as a systemd socket or test listener) through Forest’s lifecycle. |
+| `app.ListenTLSContext(ctx, addr, certFile, keyFile)` | Serve HTTPS on TLS 1.2+ with HTTP/2 (`h2`) and HTTP/1.1 ALPN negotiation by default. |
+| `app.ListenTLSConfig(ctx, addr, tlsCfg)` | Serve HTTPS using a custom `*tls.Config` (cloned before defaults are applied). |
+| `app.ListenUnixContext(ctx, path)` | Bind a Unix domain socket, safely clean stale sockets without disturbing live ones, and remove the socket file on shutdown. |
+| `app.ServeListeners(ctx, cfgs...)` | Bind and serve multiple `ListenerConfig` endpoints concurrently with coordinated draining. |
+| `app.Start(ctx, cfgs...)` | Non-blocking counterpart returning a `*forest.ServerHandle` for inspecting bound addresses, pausing/resuming acceptance, waiting, or triggering shutdown. |
+
+Enable unencrypted HTTP/2 (`h2c`) explicitly per listener or in `ServerConfig`:
+
+```go
+err := app.ServeListeners(ctx,
+	forest.ListenerConfig{Name: "public", Addr: ":8443", CertFile: "cert.pem", KeyFile: "key.pem"},
+	forest.ListenerConfig{Name: "internal-h2c", Addr: "127.0.0.1:8081", EnableH2C: true},
+	forest.ListenerConfig{Name: "admin-unix", Network: "unix", Addr: "/run/app/admin.sock", SocketMode: 0o600},
+)
+```
+
+`EnableH2C` is off by default, cannot be combined with TLS on the same listener, and requires the standard `net/http` server (passing `fastengine` returns `forest.ErrH2CUnsupported`). You can mix engines across listeners on the same `App` by setting `ListenerConfig.Engine` on an individual endpoint.
+
+- **Caller-supplied TLS listeners:** If you pass an already TLS-wrapped `net.Listener` (such as from `tls.Listen`), set `ListenerConfig{Listener: tlsLn, TLS: true}` so Forest configures HTTP/2 support without wrapping the listener in TLS a second time.
+- **Mixed plaintext and TLS with server-level defaults:** When `WithServerConfig` sets a default `TLSConfig`, set `DisableTLS: true` on any plaintext, `h2c`, or Unix listener that should not inherit TLS.
+- **Custom engine options:** On custom `HTTPEngine` listeners (such as `fastengine`), `ServerConfig` honors `ReadHeaderTimeout`, `TLSConfig` (stripping `"h2"` from ALPN while preserving other protocols), and `DisableHTTP2`. Setting `net/http`-only fields (such as `WriteTimeout`, `IdleTimeout`, `MaxHeaderBytes`, `HTTP2`, or `ConnState`) fails with `forest.ErrUnsupportedServerOption` unless the engine implements `forest.ServerConfigEngine`.
+
+### Pause, resume and inspect bound listeners
+
+Use `app.Start` when you need the bound addresses (for example with `:0` ports) or want to pause accepting new connections temporarily without closing the listening sockets or interrupting in-flight requests:
+
+```go
+handle, err := app.Start(ctx, forest.ListenerConfig{Addr: "127.0.0.1:0"})
+if err != nil {
+	return err
+}
+log.Printf("listening on %s", handle.Addrs()[0])
+
+handle.Pause()  // Stops accepting new connections; in-flight requests finish normally.
+handle.Resume() // Resumes accepting connections.
+
+if err := handle.Shutdown(shutdownCtx); err != nil {
+	return err
+}
+return handle.Wait()
+```
+
+Shutdown drains all managed listeners concurrently within the shutdown timeout and invokes `BeforeShutdown`, `OnModuleDestroy`, and `OnAppShutdown` once.
+
+## Configure trusted proxies and client IP resolution
+
+By default Forest does **not** trust forwarding headers (`X-Forwarded-For`, `X-Real-IP`, `Forwarded`, `X-Forwarded-Proto`, or `X-Forwarded-Host`). `c.ClientIP()` returns the immediate network peer IP (`c.PeerIP()`), preventing clients from spoofing rate-limit keys or audit logs when exposed directly.
+
+Configure your reverse proxy networks explicitly with `forest.WithTrustedProxies` or `forest.WithTrustedProxyConfig`:
+
+```go
+app := forest.New(modules,
+	forest.WithTrustedProxies("127.0.0.1/32", "10.0.0.0/8", "::1"),
+)
+```
+
+For Unix-socket reverse proxies (such as local nginx or Envoy), RFC 7239 `Forwarded` headers, or hop limits, use `TrustedProxyConfig`:
+
+```go
+app := forest.New(modules,
+	forest.WithTrustedProxyConfig(forest.TrustedProxyConfig{
+		Networks:       []string{"10.0.0.0/8", "fd00::/8"},
+		TrustUnixPeer:  true,
+		Headers:        []string{"Forwarded"},
+  TrustForwardedHost: true,
+  TrustForwardedProto: true,
+		MaxTrustedHops: 2,
+	}),
+)
+```
+
+Only enable fields your proxy overwrites or sanitizes. The short form trusts `X-Forwarded-For` alone. The longer example assumes the proxy replaces `Forwarded` and validates the original host and scheme. Omit both origin flags if you only need the client IP. A malformed selected header never falls through to a lower priority source. Always check the allowed hosts before creating a public link.
+
+Both HTTP engines apply the same rules.
+
+- When the immediate socket peer is **not** in a trusted network (and not a trusted Unix peer), `c.IsTrustedProxy()` is `false`, `c.ForwardedClientIP()` returns `""`, and `c.ClientIP()` returns `c.PeerIP()`.
+- When the immediate socket peer **is** trusted, Forest walks all `X-Forwarded-For` (or `Forwarded`) header lines from **right to left**, skipping only consecutive trusted proxy hops and stopping at the first untrusted client IP. Any malformed entry halts traversal so a client cannot spoof an entry to its left.
+- Use `c.PeerIP()` / `c.PeerAddr()` for the direct socket peer, `c.ForwardedClientIP()` for the verified forwarded client IP only, `c.ClientIP()` for the effective client IP, and `c.ClientScheme()` / `c.ClientHost()` for proxy-aware scheme and host resolution.

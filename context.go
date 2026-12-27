@@ -10,7 +10,6 @@ import (
 	"errors"
 	"fmt"
 	"io"
-	"net"
 	"net/http"
 	"strconv"
 	"strings"
@@ -27,58 +26,68 @@ import (
 // Every request allocates one, so its size sets how often the garbage
 // collector runs under load. Fields are ordered to avoid padding.
 type Ctx struct {
-	// Direct requests build req on demand. See Ctx.Request.
-	req    atomic.Pointer[http.Request]
-	direct *BufferedRequest
+	// req holds a fully exposed request. Managed requests bind path values
+	// on first exposure; direct requests also build the request itself.
+	req     atomic.Pointer[http.Request]
+	direct  *BufferedRequest
+	managed *http.Request
 
 	res   responseWriter
 	route *routeEntry
-	// Captures are fixed before middleware runs. Keep the common single
-	// parameter inline and independent of later Request.SetPathValue calls.
-	firstParam string
-	moreParams *extraParams
+	// Preserve captures independently of middleware editing URL.Path
+	// or calling Request.SetPathValue after matching.
+	capturePath string
 
 	container *Container // its parent, if scoped and not yet resolved
-	locals    []local
+	locals    atomic.Pointer[localStore]
 
-	directMu  sync.Mutex
-	localsMu  sync.Mutex // held while GetOrSet runs a caller's function
-	scopeOnce sync.Once
-	scoped    bool
-	resolved  bool
-	bodyUsed  bool
-}
-
-// extraParams holds the values after the first in one allocation.
-type extraParams struct {
-	values []string
-	inline [3]string
+	directMu sync.Mutex
+	resolved atomic.Bool
+	scoped   bool
+	bodyUsed bool
 }
 
 // A request holds few locals, so scanning a slice beats allocating a map.
+// localStore is allocated lazily on first Set/GetOrSet so requests without
+// locals keep Ctx compact and avoid mutex operations.
+type localStore struct {
+	mu     sync.Mutex // held while GetOrSet runs a caller's function
+	items  []local
+	inline [2]local
+}
+
 type local struct {
 	key   string
 	value any
 }
 
-func (c *Ctx) local(key string) *local { // with localsMu held
-	for i := range c.locals {
-		if c.locals[i].key == key {
-			return &c.locals[i]
+func (c *Ctx) ensureLocals() *localStore {
+	if s := c.locals.Load(); s != nil {
+		return s
+	}
+	s := &localStore{}
+	s.items = s.inline[:0]
+	if c.locals.CompareAndSwap(nil, s) {
+		return s
+	}
+	return c.locals.Load()
+}
+
+func (s *localStore) find(key string) *local { // with s.mu held
+	for i := range s.items {
+		if s.items[i].key == key {
+			return &s.items[i]
 		}
 	}
 	return nil
 }
 
-func (c *Ctx) setLocal(key string, val any) { // with localsMu held
-	if l := c.local(key); l != nil {
+func (s *localStore) set(key string, val any) { // with s.mu held
+	if l := s.find(key); l != nil {
 		l.value = val
 		return
 	}
-	if c.locals == nil {
-		c.locals = make([]local, 0, 2)
-	}
-	c.locals = append(c.locals, local{key, val})
+	s.items = append(s.items, local{key, val})
 }
 
 type responseWriter struct {
@@ -112,6 +121,15 @@ func (rw *responseWriter) Write(b []byte) (int, error) {
 		rw.WriteHeader(http.StatusOK)
 	}
 	n, err := rw.ResponseWriter.Write(b)
+	rw.size += int64(n)
+	return n, err
+}
+
+func (rw *responseWriter) WriteString(s string) (int, error) {
+	if !rw.written {
+		rw.WriteHeader(http.StatusOK)
+	}
+	n, err := io.WriteString(rw.ResponseWriter, s)
 	rw.size += int64(n)
 	return n, err
 }
@@ -166,16 +184,18 @@ func (c *Ctx) CloneWith(w http.ResponseWriter, r *http.Request) *Ctx {
 		r = c.Request()
 	}
 	clone := &Ctx{
-		res:        responseWriter{ResponseWriter: w, status: http.StatusOK, buffered: c.res.buffered},
-		container:  c.Container(),
-		route:      c.route,
-		firstParam: c.firstParam,
-		moreParams: c.moreParams, // immutable, shared with the original request
+		res:         responseWriter{ResponseWriter: w, status: http.StatusOK, buffered: c.res.buffered},
+		container:   c.Container(),
+		route:       c.route,
+		capturePath: c.capturePath,
 	}
 	clone.req.Store(r)
-	c.localsMu.Lock()
-	clone.locals = append(clone.locals, c.locals...)
-	c.localsMu.Unlock()
+	if s := c.locals.Load(); s != nil {
+		s.mu.Lock()
+		cs := clone.ensureLocals()
+		cs.items = append(cs.items, s.items...)
+		s.mu.Unlock()
+	}
 	return clone
 }
 
@@ -205,7 +225,7 @@ func (c *Ctx) Context() context.Context {
 	if b := c.unbuilt(); b != nil {
 		return b.Context
 	}
-	return c.Request().Context()
+	return c.httpRequest().Context()
 }
 
 // WithContext replaces the request's context.Context.
@@ -224,16 +244,23 @@ func (c *Ctx) WithContext(ctx context.Context) {
 func (c *Ctx) Container() *Container {
 	// Most handlers never resolve a provider. Clones share the child
 	// selected here, including when multiple attempts resolve concurrently.
-	if c.scoped {
-		c.scopeOnce.Do(func() { c.container, c.resolved = c.container.Child(), true })
+	if !c.scoped || c.resolved.Load() {
+		return c.container
 	}
-	return c.container
+	c.directMu.Lock()
+	if !c.resolved.Load() {
+		c.container = c.container.Child()
+		c.resolved.Store(true)
+	}
+	cont := c.container
+	c.directMu.Unlock()
+	return cont
 }
 
 // setParent selects the container this request's scope comes from. A scope that
 // middleware already resolved stays in use.
 func (c *Ctx) setParent(parent *Container) {
-	if !c.resolved {
+	if !c.resolved.Load() {
 		c.container, c.scoped = parent, true
 	}
 }
@@ -253,7 +280,7 @@ func (c *Ctx) Method() string {
 	if b := c.unbuilt(); b != nil {
 		return b.Method
 	}
-	return c.Request().Method
+	return c.httpRequest().Method
 }
 
 // Path returns the URL path.
@@ -261,7 +288,7 @@ func (c *Ctx) Path() string {
 	if b := c.unbuilt(); b != nil {
 		return b.path()
 	}
-	return c.Request().URL.Path
+	return c.httpRequest().URL.Path
 }
 
 // RoutePath returns the matched route pattern (e.g. "/users/:id").
@@ -280,7 +307,24 @@ func (c *Ctx) pipes() []Pipe {
 }
 
 // StatusCode returns the HTTP status code written (defaults to 200).
-func (c *Ctx) StatusCode() int { return int(c.res.status) }
+func (c *Ctx) StatusCode() int {
+	// A middleware can replace a pending response when committing headers
+	// fails. Report the status it actually sent to access logs and metrics.
+	w := c.res.ResponseWriter
+	for range 32 {
+		if actual, ok := w.(interface{ ForestResponseStatus() int }); ok {
+			if code := actual.ForestResponseStatus(); code != 0 {
+				return code
+			}
+		}
+		u, ok := w.(interface{ Unwrap() http.ResponseWriter })
+		if !ok {
+			break
+		}
+		w = u.Unwrap()
+	}
+	return int(c.res.status)
+}
 
 // BytesWritten returns the number of response body bytes written.
 func (c *Ctx) BytesWritten() int64 { return c.res.size }
@@ -290,33 +334,53 @@ func (c *Ctx) Written() bool { return c.res.written }
 
 // Set stores a request-scoped key/value in Ctx locals (concurrency-safe).
 func (c *Ctx) Set(key string, val any) {
-	c.localsMu.Lock()
-	c.setLocal(key, val)
-	c.localsMu.Unlock()
+	s := c.locals.Load()
+	if s == nil {
+		// Publish the first value together with its store. A concurrent
+		// writer that lost the race must update the winning store.
+		s = &localStore{}
+		s.inline[0] = local{key, val}
+		s.items = s.inline[:1]
+		if c.locals.CompareAndSwap(nil, s) {
+			return
+		}
+		s = c.locals.Load()
+	}
+	s.mu.Lock()
+	s.set(key, val)
+	s.mu.Unlock()
 }
 
 // Get retrieves a request-scoped value from Ctx locals (concurrency-safe).
 func (c *Ctx) Get(key string) (any, bool) {
-	c.localsMu.Lock()
-	defer c.localsMu.Unlock()
-	if l := c.local(key); l != nil {
-		return l.value, true
+	s := c.locals.Load()
+	if s == nil {
+		return nil, false
 	}
+	s.mu.Lock()
+	l := s.find(key)
+	if l != nil {
+		val := l.value
+		s.mu.Unlock()
+		return val, true
+	}
+	s.mu.Unlock()
 	return nil, false
 }
 
 // GetOrSet atomically returns an existing typed local value for key or invokes create()
 // once under lock, storing and returning the result (ideal for request-scoped DataLoaders).
 func GetOrSet[T any](c *Ctx, key string, create func() T) T {
-	c.localsMu.Lock()
-	defer c.localsMu.Unlock()
-	if l := c.local(key); l != nil {
+	s := c.ensureLocals()
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if l := s.find(key); l != nil {
 		if typed, ok := l.value.(T); ok {
 			return typed
 		}
 	}
 	val := create()
-	c.setLocal(key, val)
+	s.set(key, val)
 	return val
 }
 
@@ -343,12 +407,15 @@ func (c *Ctx) RequestID() string {
 func (c *Ctx) Param(name string) string {
 	if c.route != nil {
 		// A repeated name refers to its last occurrence, like SetPathValue.
-		for i := len(c.route.captures) - 1; i >= 0; i-- {
-			if c.route.captures[i].name == name {
-				if i == 0 {
-					return c.firstParam
+		captures := c.route.captures
+		for i := len(captures) - 1; i >= 0; i-- {
+			if captures[i].name == name {
+				path := c.capturePath
+				for _, p := range captures[:i] {
+					_, path = p.read(path)
 				}
-				return c.moreParams.values[i-1]
+				value, _ := captures[i].read(path)
+				return value
 			}
 		}
 	}
@@ -412,7 +479,7 @@ func (c *Ctx) Header(name string) string {
 	if b := c.unbuilt(); b != nil {
 		return b.header(name)
 	}
-	return c.Request().Header.Get(name)
+	return c.httpRequest().Header.Get(name)
 }
 
 // SetHeader sets a response header value.
@@ -438,38 +505,21 @@ func (c *Ctx) BearerToken() string {
 	return ""
 }
 
-// ClientIP returns the best-effort client IP address.
+// ClientIP returns the client IP address. When trusted proxy networks are
+// configured and the immediate network peer is trusted, it resolves the client
+// IP from forwarding headers; otherwise it returns the socket peer IP.
 func (c *Ctx) ClientIP() string {
-	if xff := c.Header("X-Forwarded-For"); xff != "" {
-		if first, _, ok := strings.Cut(xff, ","); ok {
-			return strings.TrimSpace(first)
-		}
-		return strings.TrimSpace(xff)
-	}
-	if xri := c.Header("X-Real-IP"); xri != "" {
-		return strings.TrimSpace(xri)
-	}
-	remote := ""
-	if b := c.unbuilt(); b == nil {
-		remote = c.Request().RemoteAddr
-	} else if b.RemoteAddr != nil {
-		remote = b.RemoteAddr.String()
-	}
-	host, _, err := net.SplitHostPort(remote)
-	if err != nil {
-		return remote
-	}
-	return host
+	return c.clientIP()
 }
 
 // Cookie reads a named cookie from the request.
 func (c *Ctx) Cookie(name string) (*http.Cookie, error) {
-	return c.Request().Cookie(name)
+	return c.httpRequest().Cookie(name)
 }
 
 // Cookies returns all request cookies as a name -> value map.
 func (c *Ctx) Cookies() map[string]string {
-	list := c.Request().Cookies()
+	list := c.httpRequest().Cookies()
 	out := make(map[string]string, len(list))
 	for _, ck := range list {
 		out[ck.Name] = ck.Value
@@ -512,7 +562,7 @@ func (c *Ctx) SetSignedCookie(cookie *http.Cookie, secret string) {
 // SignedCookie reads and verifies a signed cookie against one or more secrets
 // (supporting zero-downtime key rotation). Returns an error if missing or tampered.
 func (c *Ctx) SignedCookie(name string, secrets ...string) (string, error) {
-	ck, err := c.Request().Cookie(name)
+	ck, err := c.httpRequest().Cookie(name)
 	if err != nil {
 		return "", err
 	}
@@ -602,10 +652,36 @@ func (c *Ctx) decodeJSONStrict(dst any) error {
 	if !c.hasBody() {
 		return BadRequest("request body is empty")
 	}
-	body, err := c.readBody()
+	if b, ok := c.takeBufferedBody(); ok {
+		return decodeStrictJSONBytes(b, dst)
+	}
+	r := c.httpRequest()
+	if r.ContentLength >= 0 && r.ContentLength < pooledBodyLimit {
+		bp := bodyBuffers.Get().(*[]byte)
+		defer bodyBuffers.Put(bp)
+		var err error
+		*bp, err = readBodyUpTo(r.Body, (*bp)[:0], pooledBodyLimit)
+		if err != nil {
+			return BadRequest("cannot read JSON body").WithCause(err)
+		}
+		if len(*bp) < pooledBodyLimit {
+			return decodeStrictJSONBytes(*bp, dst)
+		}
+		// A replacement body can be longer than the original Content-Length.
+		body, err := io.ReadAll(io.MultiReader(bytes.NewReader(*bp), r.Body))
+		if err != nil {
+			return BadRequest("cannot read JSON body").WithCause(err)
+		}
+		return decodeStrictJSONBytes(body, dst)
+	}
+	body, err := io.ReadAll(r.Body)
 	if err != nil {
 		return BadRequest("cannot read JSON body").WithCause(err)
 	}
+	return decodeStrictJSONBytes(body, dst)
+}
+
+func decodeStrictJSONBytes(body []byte, dst any) error {
 	body = bytes.Trim(body, " \t\r\n")
 	if len(body) == 0 {
 		return BadRequest("request body is empty")
@@ -630,7 +706,7 @@ func validateJSON(dst any) error {
 // JSON writes a JSON response with the given HTTP status code.
 // If SerializeInterceptor is active on the route, payload is automatically projected.
 func (c *Ctx) JSON(status int, payload any) error {
-	if payload != nil {
+	if payload != nil && c.locals.Load() != nil {
 		if cfg, ok := GetAs[serializeInterceptorConfig](c, serializeGroupsLocalKey); ok {
 			payload = Serialize(payload, cfg.groups...)
 		}
@@ -707,12 +783,24 @@ func (c *Ctx) NoContent() error {
 
 // Text writes a plain-text response.
 func (c *Ctx) Text(status int, text string) error {
-	return c.Bytes(status, "text/plain; charset=utf-8", []byte(text))
+	return c.writeString(status, "text/plain; charset=utf-8", text)
 }
 
 // HTML writes an HTML response.
 func (c *Ctx) HTML(status int, html string) error {
-	return c.Bytes(status, "text/html; charset=utf-8", []byte(html))
+	return c.writeString(status, "text/html; charset=utf-8", html)
+}
+
+func (c *Ctx) writeString(status int, contentType, text string) error {
+	if c.res.direct {
+		if handled, err := c.writeDirect(status, contentType, []byte(text)); handled {
+			return err
+		}
+	}
+	c.res.Header()["Content-Type"] = []string{contentType}
+	c.res.WriteHeader(status)
+	_, err := c.res.WriteString(text)
+	return err
 }
 
 // Bytes writes raw bytes with a content type.

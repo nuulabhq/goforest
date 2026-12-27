@@ -3,7 +3,6 @@ package forest
 import (
 	"bytes"
 	"compress/gzip"
-	"compress/zlib"
 	"context"
 	"fmt"
 	"html/template"
@@ -12,11 +11,9 @@ import (
 	"mime/multipart"
 	"net/http"
 	"os"
-	"path"
 	"path/filepath"
 	"reflect"
 	"runtime"
-	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -24,19 +21,28 @@ import (
 
 /* ───────────────────────── 1. Response Compression (Gzip & Deflate) ───────────────────────── */
 
-// CompressConfig configures automatic gzip/deflate HTTP response compression.
+// CompressConfig configures automatic HTTP response compression.
+// By default it negotiates built-in gzip and deflate; optional adapters such as
+// Brotli ("br") and Zstandard ("zstd") can be supplied via Encoders.
 type CompressConfig struct {
-	// Level is the compression level (default gzip.DefaultCompression).
+	// Level is the built-in gzip/deflate compression level (default gzip.DefaultCompression).
 	Level int
 	// MinSize skips compressing bodies smaller than MinSize bytes (default 1024).
 	MinSize int
 	// Filter optionally decides per-request whether to compress (return false to skip).
 	Filter func(ctx *Ctx) bool
+	// Encoders registers optional response content-encoding adapters (for example
+	// codec/brotli or codec/zstd) alongside or overriding built-in gzip/deflate.
+	// On equal client q-values, preference follows this slice order before built-ins.
+	Encoders []ResponseEncoder
+	// DisableDefaults disables built-in gzip and deflate so only Encoders are negotiated.
+	DisableDefaults bool
 }
 
-// Compress automatically compresses eligible responses using gzip or deflate based on
-// the client's `Accept-Encoding` header (with q-value negotiation), skipping SSE streams,
-// WebSockets, and small bodies.
+// Compress automatically compresses eligible responses based on the client's
+// `Accept-Encoding` header (with RFC 9110 q-value negotiation), skipping SSE streams,
+// NDJSON streams, no-transform/chunked streams, byte-range responses, WebSockets,
+// already-encoded responses, and small bodies.
 func Compress(cfg ...CompressConfig) Middleware {
 	c := CompressConfig{Level: gzip.DefaultCompression, MinSize: 1024}
 	if len(cfg) > 0 {
@@ -48,16 +54,19 @@ func Compress(cfg ...CompressConfig) Middleware {
 			c.MinSize = 0
 		}
 	}
+	encoders := buildResponseEncoders(c)
 
 	return func(next HandlerFunc) HandlerFunc {
 		return func(ctx *Ctx) error {
-			if strings.EqualFold(ctx.Header("Upgrade"), "websocket") ||
+			if len(encoders) == 0 ||
+				ctx.Method() == http.MethodHead ||
+				strings.EqualFold(ctx.Header("Upgrade"), "websocket") ||
 				strings.Contains(ctx.Header("Accept"), "text/event-stream") ||
 				(c.Filter != nil && !c.Filter(ctx)) {
 				return next(ctx)
 			}
-			encoding := negotiateEncoding(ctx.Header("Accept-Encoding"))
-			if encoding == "" {
+			encoder := negotiateResponseEncoder(ctx.Header("Accept-Encoding"), encoders)
+			if encoder == nil {
 				return next(ctx)
 			}
 
@@ -65,8 +74,7 @@ func Compress(cfg ...CompressConfig) Middleware {
 			ctx.WrapResponseWriter(func(w http.ResponseWriter) http.ResponseWriter {
 				cw = &compressResponseWriter{
 					ResponseWriter: w,
-					encoding:       encoding,
-					level:          c.Level,
+					encoder:        encoder,
 					minSize:        c.MinSize,
 					status:         http.StatusOK,
 				}
@@ -82,47 +90,9 @@ func Compress(cfg ...CompressConfig) Middleware {
 	}
 }
 
-func negotiateEncoding(header string) string {
-	if header == "" {
-		return ""
-	}
-	var gzipQ, deflateQ float64 = -1, -1
-	for _, part := range strings.Split(header, ",") {
-		part = strings.TrimSpace(part)
-		if part == "" {
-			continue
-		}
-		enc, rest, _ := strings.Cut(part, ";")
-		enc = strings.ToLower(strings.TrimSpace(enc))
-		q := 1.0
-		for _, param := range strings.Split(rest, ";") {
-			param = strings.TrimSpace(param)
-			if strings.HasPrefix(param, "q=") {
-				if parsed, err := strconv.ParseFloat(strings.TrimPrefix(param, "q="), 64); err == nil {
-					q = parsed
-				}
-			}
-		}
-		switch enc {
-		case "gzip":
-			gzipQ = q
-		case "deflate":
-			deflateQ = q
-		}
-	}
-	if gzipQ > 0 && gzipQ >= deflateQ {
-		return "gzip"
-	}
-	if deflateQ > 0 {
-		return "deflate"
-	}
-	return ""
-}
-
 type compressResponseWriter struct {
 	http.ResponseWriter
-	encoding string
-	level    int
+	encoder  ResponseEncoder
 	minSize  int
 	status   int
 	wroteHdr bool
@@ -137,11 +107,19 @@ func (g *compressResponseWriter) WriteHeader(code int) {
 	}
 	g.status = code
 	g.wroteHdr = true
-	ct := g.Header().Get("Content-Type")
-	if g.bypass || code == http.StatusNoContent || code == http.StatusNotModified ||
+	h := g.Header()
+	ct := strings.ToLower(h.Get("Content-Type"))
+	cc := strings.ToLower(h.Get("Cache-Control"))
+	if g.bypass ||
+		code < http.StatusOK ||
+		code == http.StatusNoContent ||
+		code == http.StatusNotModified ||
+		code == http.StatusPartialContent ||
 		strings.Contains(ct, "text/event-stream") ||
 		strings.Contains(ct, "application/x-ndjson") ||
-		g.Header().Get("Content-Encoding") != "" {
+		strings.Contains(cc, "no-transform") ||
+		h.Get("Content-Encoding") != "" ||
+		h.Get("Content-Range") != "" {
 		g.bypass = true
 		g.ResponseWriter.WriteHeader(code)
 	}
@@ -167,6 +145,9 @@ func (g *compressResponseWriter) Write(p []byte) (int, error) {
 }
 
 func (g *compressResponseWriter) Flush() {
+	if !g.wroteHdr {
+		g.WriteHeader(http.StatusOK)
+	}
 	if g.zw != nil {
 		if fl, ok := g.zw.(interface{ Flush() error }); ok {
 			_ = fl.Flush()
@@ -176,6 +157,10 @@ func (g *compressResponseWriter) Flush() {
 		g.ResponseWriter.WriteHeader(g.status)
 		_, _ = g.ResponseWriter.Write(g.buf.Bytes())
 		g.buf.Reset()
+	} else if !g.bypass && g.wroteHdr {
+		// Explicit early flush (for example streaming responses) opts out of buffering.
+		g.bypass = true
+		g.ResponseWriter.WriteHeader(g.status)
 	}
 	if fl, ok := g.ResponseWriter.(http.Flusher); ok {
 		fl.Flush()
@@ -189,22 +174,24 @@ func (g *compressResponseWriter) Unwrap() http.ResponseWriter {
 func (g *compressResponseWriter) startCompress() error {
 	h := g.Header()
 	h.Del("Content-Length")
-	h.Set("Content-Encoding", g.encoding)
-	h.Add("Vary", "Accept-Encoding")
-	g.ResponseWriter.WriteHeader(g.status)
-	var (
-		w   io.WriteCloser
-		err error
-	)
-	switch g.encoding {
-	case "deflate":
-		w, err = zlib.NewWriterLevel(g.ResponseWriter, g.level)
-	default:
-		w, err = gzip.NewWriterLevel(g.ResponseWriter, g.level)
-	}
+	h.Del("Accept-Ranges")
+	weakenStrongETag(h)
+	h.Set("Content-Encoding", g.encoder.Encoding())
+	addVaryHeader(h, "Accept-Encoding")
+	w, err := g.encoder.NewWriter(g.ResponseWriter)
 	if err != nil {
-		return err
+		// Fall back to uncompressed output if encoder initialization fails.
+		h.Del("Content-Encoding")
+		g.bypass = true
+		g.ResponseWriter.WriteHeader(g.status)
+		if g.buf.Len() > 0 {
+			_, writeErr := g.ResponseWriter.Write(g.buf.Bytes())
+			g.buf.Reset()
+			return writeErr
+		}
+		return nil
 	}
+	g.ResponseWriter.WriteHeader(g.status)
 	g.zw = w
 	if g.buf.Len() > 0 {
 		if _, err := g.zw.Write(g.buf.Bytes()); err != nil {
@@ -527,16 +514,11 @@ func (c *Ctx) Download(filePath, downloadName string) error {
 
 // Static returns a RouteHandler serving static files from any fs.FS (e.g. os.DirFS or embed.FS)
 // mounted at a wildcard route like `r.GET("/assets/*filepath", forest.Static("/assets", fsys))`.
+// It applies DefaultStaticConfig (directory listing disabled, hidden dotfiles denied,
+// index.html enabled, ETag and byte ranges enabled). Use StaticWithConfig or MountStatic
+// to configure directory listings, dotfiles, cache policy, ranges, or SPA fallback.
 func Static(prefix string, fsys fs.FS) HandlerFunc {
-	fileSrv := http.StripPrefix(strings.TrimRight(prefix, "/"), http.FileServer(http.FS(fsys)))
-	return func(ctx *Ctx) error {
-		cleaned := path.Clean("/" + ctx.Path())
-		if strings.Contains(cleaned, "..") {
-			return Forbidden("invalid path")
-		}
-		fileSrv.ServeHTTP(ctx.Response(), ctx.Request())
-		return nil
-	}
+	return StaticWithConfig(prefix, fsys, DefaultStaticConfig())
 }
 
 /* ───────────────────────── 3. HTML View Engine (MVC Templates) ───────────────────────── */

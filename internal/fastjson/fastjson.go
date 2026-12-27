@@ -36,6 +36,11 @@ var (
 // customJSON reports whether t's method set takes part in JSON conversion,
 // including the encoding/json/v2 interfaces honored by newer Go releases.
 func customJSON(t reflect.Type) bool {
+	// Most request and response types have no methods. None of the custom
+	// codecs below can apply to such a type.
+	if t.NumMethod() == 0 {
+		return false
+	}
 	if t == numberType || t.Implements(marshaler) || t.Implements(unmarshaler) ||
 		t.Implements(textMarshaler) || t.Implements(textUnmarshaler) {
 		return true
@@ -127,11 +132,12 @@ func plainName(s string) bool {
 	return s != ""
 }
 
-// boxes holds addressable storage for values passed by interface, so encoding
-// a struct does not allocate a copy per call.
+// A box caches the codec and, when needed, addressable storage for values
+// passed through an interface. Small scalar records bypass the pool.
 type box struct {
-	pool sync.Pool
-	enc  encodeFunc
+	pool    sync.Pool
+	enc     encodeFunc
+	scalars []encodeField
 }
 
 type encodeFunc func(b []byte, p unsafe.Pointer, depth int) ([]byte, bool)
@@ -142,10 +148,11 @@ func encoderFor(t reflect.Type) *box {
 	if v, ok := encoders.Load(t); ok {
 		return v.(*box)
 	}
-	c := &encodeCompiler{seen: map[reflect.Type]*encodeFunc{}}
+	c := &encodeCompiler{seen: map[reflect.Type]*encodeFunc{}, root: t}
 	x := &box{}
 	if enc, ok := c.compile(t); ok {
 		x.enc = enc
+		x.scalars = c.scalars
 	}
 	x.pool.New = func() any { v := reflect.New(t); return &v }
 	v, _ := encoders.LoadOrStore(t, x)
@@ -211,6 +218,9 @@ func appendAny(b []byte, v any, depth int) ([]byte, bool) {
 	if x.enc == nil {
 		return b, false
 	}
+	if x.scalars != nil {
+		return appendScalars(b, rv, x.scalars)
+	}
 	tmp := x.pool.Get().(*reflect.Value)
 	elem := tmp.Elem()
 	elem.Set(rv)
@@ -220,6 +230,8 @@ func appendAny(b []byte, v any, depth int) ([]byte, bool) {
 	return b, ok
 }
 
+const smallMapSize = 8
+
 func appendMap[V any](b []byte, m map[string]V, depth int) ([]byte, bool) {
 	if m == nil {
 		return append(b, "null"...), true
@@ -227,6 +239,13 @@ func appendMap[V any](b []byte, m map[string]V, depth int) ([]byte, bool) {
 	if len(m) == 0 {
 		return append(b, "{}"...), true
 	}
+	if len(m) <= smallMapSize {
+		return appendSmallMap(b, m, depth)
+	}
+	return appendLargeMap(b, m, depth)
+}
+
+func appendLargeMap[V any](b []byte, m map[string]V, depth int) ([]byte, bool) {
 	var buf [16]string
 	keys := buf[:0]
 	for k := range m {
@@ -234,24 +253,54 @@ func appendMap[V any](b []byte, m map[string]V, depth int) ([]byte, bool) {
 	}
 	slices.Sort(keys)
 	for i, k := range keys {
-		if i == 0 {
-			b = append(b, '{')
-		} else {
-			b = append(b, ',')
-		}
 		var ok bool
-		if b, ok = appendString(b, k); !ok {
-			return b, false
-		}
-		b = append(b, ':')
-		if s, isString := any(m[k]).(string); isString {
-			b, ok = appendString(b, s)
-		} else {
-			b, ok = appendAny(b, m[k], depth+1)
-		}
-		if !ok {
+		if b, ok = appendMember(b, i, k, m[k], depth); !ok {
 			return b, false
 		}
 	}
 	return append(b, '}'), true
+}
+
+// For a small object, insertion-sort key/value pairs as they arrive to
+// preserve JSON key order without looking up every value a second time.
+func appendSmallMap[V any](b []byte, m map[string]V, depth int) ([]byte, bool) {
+	var pairs [smallMapSize]struct {
+		k string
+		v V
+	}
+	n := 0
+	for k, v := range m {
+		i := n
+		for i > 0 && k < pairs[i-1].k {
+			pairs[i] = pairs[i-1]
+			i--
+		}
+		pairs[i].k = k
+		pairs[i].v = v
+		n++
+	}
+	for i := range n {
+		var ok bool
+		if b, ok = appendMember(b, i, pairs[i].k, pairs[i].v, depth); !ok {
+			return b, false
+		}
+	}
+	return append(b, '}'), true
+}
+
+func appendMember[V any](b []byte, i int, k string, v V, depth int) ([]byte, bool) {
+	if i == 0 {
+		b = append(b, '{')
+	} else {
+		b = append(b, ',')
+	}
+	var ok bool
+	if b, ok = appendString(b, k); !ok {
+		return b, false
+	}
+	b = append(b, ':')
+	if s, ok := any(v).(string); ok {
+		return appendString(b, s)
+	}
+	return appendAny(b, v, depth+1)
 }

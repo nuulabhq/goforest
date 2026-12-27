@@ -72,9 +72,9 @@ func mergePipelines(layers ...pipelineConfig) pipelineConfig {
 	return out
 }
 
-// composePipeline builds the full NestJS-style request lifecycle chain:
-// Middleware -> Guards -> Interceptors -> Handler -> ExceptionFilters.
-func composePipeline(cfg pipelineConfig, handler HandlerFunc) HandlerFunc {
+// composeHandlers builds the request lifecycle chain without the outer
+// ExceptionFilter wrapper: Middleware -> Guards -> Interceptors -> Handler.
+func composeHandlers(cfg pipelineConfig, handler HandlerFunc) HandlerFunc {
 	// Innermost: handler
 	h := handler
 
@@ -111,20 +111,15 @@ func composePipeline(cfg pipelineConfig, handler HandlerFunc) HandlerFunc {
 		h = mw(h)
 	}
 
-	// Wrap with ExceptionFilters (most specific filter runs first: reverse order)
-	filters := cfg.filters
-	return func(ctx *Ctx) error {
-		err := h(ctx)
-		if err == nil {
-			return nil
+	return h
+}
+
+func catchRouteError(ctx *Ctx, filters []ExceptionFilter, err error) {
+	for i := len(filters) - 1; i >= 0; i-- {
+		if filters[i].Catch(ctx, err) {
+			return
 		}
-		for i := len(filters) - 1; i >= 0; i-- {
-			if filters[i].Catch(ctx, err) {
-				return nil
-			}
-		}
-		// Fallback to default JSON filter
-		DefaultExceptionFilter{}.Catch(ctx, err)
-		return nil
 	}
+	// Fallback to default JSON filter
+	DefaultExceptionFilter{}.Catch(ctx, err)
 }

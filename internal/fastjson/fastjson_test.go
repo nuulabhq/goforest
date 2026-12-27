@@ -137,7 +137,11 @@ func TestAppendMatchesStandard(t *testing.T) {
 }
 
 func TestPooledValuesAreCleared(t *testing.T) {
-	type secret struct{ Token string }
+	// An optional field exercises the addressable value pool even with
+	// the direct scalar encoder enabled.
+	type secret struct {
+		Token string `json:"token,omitempty"`
+	}
 	Append(nil, secret{"private"})
 	x := encoderFor(reflect.TypeFor[secret]())
 	for range 10 {
@@ -372,5 +376,232 @@ func TestNumbersMatchStandard(t *testing.T) {
 		if json.Unmarshal([]byte(doc), &a) != nil || !Decode([]byte(doc), &b) || math.Float64bits(a) != math.Float64bits(b) {
 			t.Fatalf("decoded %s as %v, want %v", doc, b, a)
 		}
+	}
+}
+
+func BenchmarkRequestDTO(b *testing.B) {
+	type item struct {
+		Name  string `json:"name"`
+		Count int    `json:"count"`
+	}
+	body := []byte(`{"name":"hemlock","count":4}`)
+	b.Run("Decode", func(b *testing.B) {
+		b.ReportAllocs()
+		for b.Loop() {
+			var v item
+			if !Decode(body, &v) || v.Count != 4 {
+				b.Fatal(v)
+			}
+		}
+	})
+	b.Run("EncodePointer", func(b *testing.B) {
+		buf := make([]byte, 0, 128)
+		v := &item{"hemlock", 4}
+		b.ReportAllocs()
+		for b.Loop() {
+			if data, ok := Append(buf[:0], v); !ok || len(data) != len(body) {
+				b.Fatal()
+			}
+		}
+	})
+}
+
+func BenchmarkNestedOrder(b *testing.B) {
+	type customer struct {
+		Name  string `json:"name"`
+		Email string `json:"email"`
+	}
+	type address struct {
+		Line1      string `json:"line1"`
+		City       string `json:"city"`
+		PostalCode string `json:"postal_code"`
+		Country    string `json:"country"`
+	}
+	type orderLine struct {
+		SKU      string  `json:"sku"`
+		Quantity int     `json:"quantity"`
+		Price    float64 `json:"price"`
+	}
+	type order struct {
+		Customer customer    `json:"customer"`
+		Address  address     `json:"address"`
+		Items    []orderLine `json:"items"`
+		Note     string      `json:"note"`
+	}
+	type receiptLine struct {
+		SKU      string  `json:"sku"`
+		Quantity int     `json:"quantity"`
+		Price    float64 `json:"price"`
+		Total    float64 `json:"total"`
+	}
+	type receipt struct {
+		ID     string        `json:"id"`
+		Status string        `json:"status"`
+		Items  []receiptLine `json:"items"`
+		Total  float64       `json:"total"`
+	}
+
+	req := order{
+		Customer: customer{Name: "Pine Lumber", Email: "orders@example.com"},
+		Address:  address{Line1: "12 Forest Road", City: "Portland", PostalCode: "97201", Country: "US"},
+		Items:    make([]orderLine, 20),
+		Note:     "Leave at the loading dock",
+	}
+	resp := receipt{ID: "ord_1001", Status: "accepted", Items: make([]receiptLine, 20)}
+	for i := range req.Items {
+		sku := "SKU-" + strconv.Itoa(1001+i)
+		qty := i%5 + 1
+		price := float64(i+10) + 0.25
+		req.Items[i] = orderLine{SKU: sku, Quantity: qty, Price: price}
+		tot := float64(qty) * price
+		resp.Items[i] = receiptLine{SKU: sku, Quantity: qty, Price: price, Total: tot}
+		resp.Total += tot
+	}
+	body, err := json.Marshal(req)
+	if err != nil {
+		b.Fatal(err)
+	}
+
+	b.Run("Decode/fast", func(b *testing.B) {
+		b.ReportAllocs()
+		for b.Loop() {
+			var v order
+			if !Decode(body, &v) || len(v.Items) != 20 {
+				b.Fatal()
+			}
+		}
+	})
+	b.Run("Decode/std", func(b *testing.B) {
+		b.ReportAllocs()
+		for b.Loop() {
+			var v order
+			if err := json.Unmarshal(body, &v); err != nil || len(v.Items) != 20 {
+				b.Fatal(err)
+			}
+		}
+	})
+	buf := make([]byte, 0, 4096)
+	b.Run("EncodeValue/fast", func(b *testing.B) {
+		b.ReportAllocs()
+		for b.Loop() {
+			if out, ok := Append(buf[:0], resp); !ok || len(out) == 0 {
+				b.Fatal()
+			}
+		}
+	})
+	b.Run("EncodePointer/fast", func(b *testing.B) {
+		b.ReportAllocs()
+		for b.Loop() {
+			if out, ok := Append(buf[:0], &resp); !ok || len(out) == 0 {
+				b.Fatal()
+			}
+		}
+	})
+}
+
+func TestDecodeRetainsOwnedStringsAcrossReuse(t *testing.T) {
+	type value struct{ Text string }
+	data := []byte(`{"Text":"keep this"}`)
+	var kept value
+	if !Decode(data, &kept) {
+		t.Fatal("initial decode")
+	}
+	clear(data)
+	for range 100 {
+		var v value
+		if Decode([]byte(`{"Text":"not valid"`), &v) || v.Text != "" {
+			t.Fatal("partial decode retained data")
+		}
+		if !Decode([]byte(`{"Text":"different"}`), &v) || v.Text != "different" {
+			t.Fatal("stale decoder state")
+		}
+	}
+	if kept.Text != "keep this" {
+		t.Errorf("retained string changed to %q", kept.Text)
+	}
+}
+
+func TestSliceDecodeEdgeCasesAndOwnership(t *testing.T) {
+	type item struct {
+		SKU   string  `json:"sku"`
+		Qty   int     `json:"qty"`
+		Price float64 `json:"price"`
+	}
+	type doc struct {
+		Items []item `json:"items"`
+	}
+
+	// Empty slice must be non-nil and safe to append to across calls.
+	var e1, e2 doc
+	if !Decode([]byte(`{"items":[]}`), &e1) || e1.Items == nil || len(e1.Items) != 0 {
+		t.Fatalf("empty slice decode: %#v", e1)
+	}
+	e1.Items = append(e1.Items, item{SKU: "mutated", Qty: 9, Price: 1.5})
+	if !Decode([]byte(`{"items":[]}`), &e2) || e2.Items == nil || len(e2.Items) != 0 {
+		t.Fatalf("second empty slice decode affected by append: %#v", e2)
+	}
+
+	// Sizes spanning scratch buckets and growing past scratchCap.
+	for _, n := range []int{1, 2, 3, 4, 5, 8, 16, 20, 24, 32, 64, 65, 100} {
+		want := doc{Items: make([]item, n)}
+		for i := range want.Items {
+			want.Items[i] = item{SKU: "SKU-" + strconv.Itoa(i), Qty: i, Price: float64(i) + 0.25}
+		}
+		raw, err := json.Marshal(want)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if !sameDecoding(t, raw, new(doc)) {
+			t.Fatalf("size %d did not use fast decoder", n)
+		}
+	}
+
+	// Failed decode mid-slice must clear pooled scratch and destination.
+	var bad doc
+	if Decode([]byte(`{"items":[{"sku":"secret","qty":1,"price":2.5},{"sku":"bad","qty":"oops"}]}`), &bad) || bad.Items != nil {
+		t.Fatalf("failed mid-slice decode left state: %#v", bad)
+	}
+	var after doc
+	if !Decode([]byte(`{"items":[{},{}]}`), &after) || len(after.Items) != 2 || after.Items[0] != (item{}) || after.Items[1] != (item{}) {
+		t.Fatalf("scratch leaked into subsequent slice decode: %#v", after)
+	}
+
+	// Non-zero destination checks across scalar, slice, negative zero, and unexported fields.
+	type withPrivate struct {
+		A    string  `json:"a"`
+		F    float64 `json:"f"`
+		List []int   `json:"list"`
+		priv int
+	}
+	for _, pre := range []withPrivate{
+		{A: "set"},
+		{F: math.Copysign(0, -1)},
+		{List: []int{}},
+		{priv: 1},
+	} {
+		orig := pre
+		if Decode([]byte(`{}`), &pre) || !reflect.DeepEqual(pre, orig) {
+			t.Fatalf("non-zero destination %#v should fall back without modifying dst", orig)
+		}
+	}
+
+	// Out-of-order keys, whitespace around colons, integer/float edge cases.
+	type scalars struct {
+		S string  `json:"s"`
+		I int     `json:"i"`
+		L int64   `json:"l"`
+		F float64 `json:"f"`
+		B bool    `json:"b"`
+	}
+	for _, raw := range []string{
+		`{"b":true,"f":-0.25,"l":9223372036854775807,"i":0,"s":"hello"}`,
+		`{ "s" : "x" , "i" : -42 , "l" : -9223372036854775808 , "f" : -0 , "b" : false }`,
+		`{"s":null,"i":null,"l":null,"f":null,"b":null}`,
+		`{"i":100000000000000000,"f":123456789012345}`,
+		`{"i":01}`, `{"i":1.0}`, `{"i":1e2}`, `{"l":9223372036854775808}`,
+		`{"f":01.5}`, `{"f":1.}`, `{"f":1.2345678901234567}`, `{"f":1e-5}`,
+		`{"s":"ok","extra":123}`, `{"S":"case-folded"}`,
+	} {
+		sameDecoding(t, []byte(raw), new(scalars))
 	}
 }

@@ -13,11 +13,16 @@ import (
 )
 
 type encodeCompiler struct {
-	seen map[reflect.Type]*encodeFunc
+	seen    map[reflect.Type]*encodeFunc
+	root    reflect.Type
+	scalars []encodeField
 }
 
 func (c *encodeCompiler) compile(t reflect.Type) (encodeFunc, bool) {
 	if f, ok := c.seen[t]; ok {
+		if *f != nil {
+			return *f, true
+		}
 		// A recursive type resolves its codec after compilation finishes.
 		return func(b []byte, p unsafe.Pointer, depth int) ([]byte, bool) { return (*f)(b, p, depth) }, true
 	}
@@ -180,11 +185,52 @@ func encodeList(b []byte, p unsafe.Pointer, n int, size uintptr, elem encodeFunc
 }
 
 type encodeField struct {
-	key    string // ,"name":
+	key    string // ,"name": (or {"name": for field 0 when no field has omitempty)
 	offset uintptr
-	kind   reflect.Kind // String and Int avoid an indirect call
+	kind   reflect.Kind // common scalar kinds avoid an indirect call
 	enc    encodeFunc
 	empty  func(unsafe.Pointer) bool // nil unless omitempty
+}
+
+// Small structs passed by value need no addressable copy when every field
+// is a direct scalar. Larger or nested values use the compiled offset loop.
+func directScalars(t reflect.Type, fields []encodeField) bool {
+	// Beyond eight fields the per-field reflection cost approaches the
+	// cost of copying once and using offsets.
+	if len(fields) > 8 || t.NumField() != len(fields) {
+		return false
+	}
+	for i, f := range fields {
+		if f.kind == reflect.Invalid || t.Field(i).Anonymous {
+			return false
+		}
+	}
+	return true
+}
+
+func appendScalars(b []byte, v reflect.Value, fields []encodeField) ([]byte, bool) {
+	for i := range fields {
+		f := &fields[i]
+		b = append(b, f.key...)
+		x := v.Field(i)
+		ok := true
+		switch f.kind {
+		case reflect.String:
+			b, ok = appendString(b, x.String())
+		case reflect.Int, reflect.Int64:
+			b = appendInt(b, x.Int())
+		case reflect.Float64:
+			b, ok = appendFloat(b, x.Float(), 64)
+		case reflect.Bool:
+			b = appendBool(b, x.Bool())
+		default:
+			return b, false
+		}
+		if !ok {
+			return b, false
+		}
+	}
+	return append(b, '}'), true
 }
 
 func (c *encodeCompiler) buildStruct(t reflect.Type) (encodeFunc, bool) {
@@ -192,19 +238,69 @@ func (c *encodeCompiler) buildStruct(t reflect.Type) (encodeFunc, bool) {
 	if !ok {
 		return nil, false
 	}
+	if len(list) == 0 {
+		return func(b []byte, _ unsafe.Pointer, depth int) ([]byte, bool) {
+			if depth > maxDepth {
+				return b, false
+			}
+			return append(b, "{}"...), true
+		}, true
+	}
 	fields := make([]encodeField, len(list))
+	hasOmitEmpty := false
 	for i, f := range list {
 		enc, ok := c.compile(f.typ)
 		if !ok {
 			return nil, false
 		}
 		fields[i] = encodeField{key: `,"` + f.name + `":`, offset: f.offset, enc: enc}
-		if k := f.typ.Kind(); (k == reflect.String || k == reflect.Int) && !customJSON(f.typ) {
-			fields[i].kind = k
+		if !customJSON(f.typ) {
+			switch k := f.typ.Kind(); k {
+			case reflect.String, reflect.Int, reflect.Int64, reflect.Float64, reflect.Bool:
+				fields[i].kind = k
+			}
 		}
 		if f.omitEmpty {
-			fields[i].empty = emptyFunc(f.typ)
+			if ef := emptyFunc(f.typ); ef != nil {
+				fields[i].empty = ef
+				hasOmitEmpty = true
+			}
 		}
+	}
+	if !hasOmitEmpty {
+		if c.root == t && directScalars(t, fields) {
+			c.scalars = fields
+		}
+		fields[0].key = `{"` + list[0].name + `":`
+		return func(b []byte, p unsafe.Pointer, depth int) ([]byte, bool) {
+			if depth > maxDepth {
+				return b, false
+			}
+			for i := range fields {
+				f := &fields[i]
+				b = append(b, f.key...)
+				v := unsafe.Add(p, f.offset)
+				ok := true
+				switch f.kind {
+				case reflect.String:
+					b, ok = appendString(b, *(*string)(v))
+				case reflect.Int:
+					b = appendInt(b, int64(*(*int)(v)))
+				case reflect.Int64:
+					b = appendInt(b, *(*int64)(v))
+				case reflect.Float64:
+					b, ok = appendFloat(b, *(*float64)(v), 64)
+				case reflect.Bool:
+					b = appendBool(b, *(*bool)(v))
+				default:
+					b, ok = f.enc(b, v, depth+1)
+				}
+				if !ok {
+					return b, false
+				}
+			}
+			return append(b, '}'), true
+		}, true
 	}
 	return func(b []byte, p unsafe.Pointer, depth int) ([]byte, bool) {
 		if depth > maxDepth {
@@ -229,6 +325,12 @@ func (c *encodeCompiler) buildStruct(t reflect.Type) (encodeFunc, bool) {
 				b, ok = appendString(b, *(*string)(v))
 			case reflect.Int:
 				b = appendInt(b, int64(*(*int)(v)))
+			case reflect.Int64:
+				b = appendInt(b, *(*int64)(v))
+			case reflect.Float64:
+				b, ok = appendFloat(b, *(*float64)(v), 64)
+			case reflect.Bool:
+				b = appendBool(b, *(*bool)(v))
 			default:
 				b, ok = f.enc(b, v, depth+1)
 			}
@@ -268,9 +370,35 @@ func encodeUint[T uint | uint8 | uint16 | uint32 | uint64 | uintptr](b []byte, p
 	return strconv.AppendUint(b, uint64(*(*T)(p)), 10), true
 }
 
+const smallsString = "0001020304050607080910111213141516171819" +
+	"2021222324252627282930313233343536373839" +
+	"4041424344454647484950515253545556575859" +
+	"6061626364656667686970717273747576777879" +
+	"8081828384858687888990919293949596979899"
+
+func appendUint(b []byte, u uint64) []byte {
+	if u < 10 {
+		return append(b, byte('0'+u))
+	}
+	if u < 100 {
+		i := u * 2
+		return append(b, smallsString[i], smallsString[i+1])
+	}
+	if u < 1000 {
+		i := (u % 100) * 2
+		return append(b, byte('0'+u/100), smallsString[i], smallsString[i+1])
+	}
+	if u < 10000 {
+		hi := (u / 100) * 2
+		lo := (u % 100) * 2
+		return append(b, smallsString[hi], smallsString[hi+1], smallsString[lo], smallsString[lo+1])
+	}
+	return strconv.AppendUint(b, u, 10)
+}
+
 func appendInt(b []byte, n int64) []byte {
-	if uint64(n) < 10 {
-		return append(b, byte('0'+n))
+	if uint64(n) < 10000 {
+		return appendUint(b, uint64(n))
 	}
 	return strconv.AppendInt(b, n, 10)
 }
@@ -298,16 +426,16 @@ func encodeTime(b []byte, p unsafe.Pointer, _ int) ([]byte, bool) {
 
 // appendFloat uses the ECMAScript number format, like encoding/json.
 func appendFloat(b []byte, f float64, bits int) ([]byte, bool) {
-	if math.IsInf(f, 0) || math.IsNaN(f) {
-		return b, false
-	}
 	abs := math.Abs(f)
-	if bits == 64 && abs < 1e11 && f != 0 {
+	if bits == 64 && abs > 0 && abs < 1e11 {
 		// No two decimals of up to 15 digits share a float64. One that gives
 		// f back is therefore also the shortest that does.
 		if n := math.RoundToEven(abs * 1e4); n/1e4 == abs {
 			return appendDecimal(b, f < 0, uint64(n)), true
 		}
+	}
+	if math.IsInf(f, 0) || math.IsNaN(f) {
+		return b, false
 	}
 	format := byte('f')
 	if abs != 0 {
@@ -331,16 +459,25 @@ func appendDecimal(b []byte, negative bool, n uint64) []byte {
 	if negative {
 		b = append(b, '-')
 	}
-	b = strconv.AppendUint(b, n/1e4, 10)
-	rest := n % 1e4
+	b = appendUint(b, n/10000)
+	rest := n % 10000
 	if rest == 0 {
 		return b
 	}
-	b = append(b, '.', byte('0'+rest/1000), byte('0'+rest/100%10), byte('0'+rest/10%10), byte('0'+rest%10))
-	for b[len(b)-1] == '0' {
-		b = b[:len(b)-1]
+	hi := rest / 100
+	lo := rest % 100
+	if lo == 0 {
+		i := hi * 2
+		if smallsString[i+1] == '0' {
+			return append(b, '.', smallsString[i])
+		}
+		return append(b, '.', smallsString[i], smallsString[i+1])
 	}
-	return b
+	ih, il := hi*2, lo*2
+	if smallsString[il+1] == '0' {
+		return append(b, '.', smallsString[ih], smallsString[ih+1], smallsString[il])
+	}
+	return append(b, '.', smallsString[ih], smallsString[ih+1], smallsString[il], smallsString[il+1])
 }
 
 // plainByte marks ASCII that appears unescaped in HTML-safe JSON.
@@ -369,19 +506,43 @@ func special(w uint64) uint64 {
 }
 
 func appendString(b []byte, s string) ([]byte, bool) {
-	b = append(b, '"')
 	src := unsafe.Slice(unsafe.StringData(s), len(s))
-	i, start := 0, 0
-	for {
-		for len(src)-i >= 8 && special(binary.LittleEndian.Uint64(src[i:])) == 0 {
-			i += 8
+	i := 0
+	for len(src)-i >= 8 && special(binary.LittleEndian.Uint64(src[i:])) == 0 {
+		i += 8
+	}
+	for i < len(src) && plainByte[src[i]] {
+		i++
+	}
+	if i == len(src) {
+		if cap(b)-len(b) >= len(s)+2 {
+			n := len(b)
+			b = b[:n+len(s)+2]
+			b[n] = '"'
+			copy(b[n+1:], s)
+			b[n+len(s)+1] = '"'
+			return b, true
 		}
-		for i < len(src) && plainByte[src[i]] {
-			i++
-		}
-		if i == len(src) {
-			b = append(b, s[start:]...)
-			return append(b, '"'), true
+		b = append(b, '"')
+		b = append(b, s...)
+		return append(b, '"'), true
+	}
+	b = append(b, '"')
+	start := 0
+	for first := true; ; {
+		if first {
+			first = false
+		} else {
+			for len(src)-i >= 8 && special(binary.LittleEndian.Uint64(src[i:])) == 0 {
+				i += 8
+			}
+			for i < len(src) && plainByte[src[i]] {
+				i++
+			}
+			if i == len(src) {
+				b = append(b, s[start:]...)
+				return append(b, '"'), true
+			}
 		}
 		c := src[i]
 		if c >= utf8.RuneSelf {

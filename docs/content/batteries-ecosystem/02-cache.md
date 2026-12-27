@@ -127,7 +127,9 @@ Two cold views produce two misses. Reading the warm map adds one hit, and the se
 
 Start with a stable shape such as `trail-count:v1:cedar:map`. Add every input that can change the answer, including organization, locale, access scope, filters and representation. Canonicalize query parameters so equivalent filters produce the same key. Give incompatible response schemas different versions.
 
-During overlapping misses, Forest shares one in-flight loader per key in the process. The key alone identifies that work, even across stores. Include the data source in the key when two stores might return different values. Waiting callers decode the first result from JSON. They wait for that loader to finish, so give the loader’s database or HTTP call a deadline. Another process has its own in-flight calls and can load the same key independently.
+On overlapping misses, callers sharing the same store pointer, key and Go result type share one loader. Reuse a namespace wrapper within a tenant if you want those requests to share work. Separate wrappers, separate stores and stores passed by value run independent loaders. A waiting caller can cancel its own context. Give the original loader a deadline too. Its result or error goes to all the remaining waiters in that process.
+
+On v0.8.0, the in-flight lookup uses only the key string across stores. Always include the tenant and data source in the key, especially when running different Forest versions together.
 
 ## Choose a freshness policy
 
@@ -156,6 +158,74 @@ counts := Counts{Store: tiers, Load: loadCount}
 Here `redisClient` is an application-owned Redis client, and `loadCount` is the function from the first example. Open Cedar's map on replica A, then on B. A populates both stores. B reads Redis and copies the value into its own memory. Another read on B should now hit memory.
 
 A [tiered read](/reference/cache#TieredStore.Get) copies bytes into memory for the configured interval. Redis does not return the remaining lifetime or tags through this interface. A backfilled entry may outlive its Redis value or survive a tag invalidation. Evict known keys on every replica for faster convergence. Use a versioned key or bypass this layer for reads that must reflect a just-committed closure.
+
+## Batch concurrent Redis reads
+
+When several requests read different Redis keys at the same time, [NewPipelinedRedis](/reference/cache#NewPipelinedRedis) can group those reads into fewer network round trips. Every caller still waits for a Redis reply. This option adds no local cache and leaves writes and invalidation on the normal client.
+
+```go
+// Requires Forest after v0.8.0.
+shared, err := cache.NewPipelinedRedis(cache.RedisConfig{
+    Client: redisClient, Prefix: "prod:directory:",
+})
+if err != nil {
+    return err
+}
+```
+
+This constructor uses the experimental blocking auto-pipeline in go-redis. A supplied client owns the shared pipeline and its first pipeline configuration applies. Close the client at application shutdown. If you supply an address instead, Forest owns the client and you should close the store. Compare throughput and p99 latency at your normal concurrency before switching. A single caller has few opportunities to batch.
+
+## Share Redis connections under high concurrency
+
+The optional `github.com/nuulabhq/goforest/cache/rediscache` package uses rueidis to share two pipelined connections to one Redis primary. Every read still reaches Redis. Create one store at startup, reuse it across requests and close it when the application stops.
+
+```go
+// Requires Forest after v0.8.0.
+package main
+
+import (
+    "context"
+    "fmt"
+    "log"
+    "time"
+
+    "github.com/nuulabhq/goforest/cache/rediscache"
+)
+
+func main() {
+    store, err := rediscache.New(rediscache.Config{
+        Address: "127.0.0.1:6379", Prefix: "demo:trails:",
+    })
+    if err != nil { log.Fatal(err) }
+    defer store.Close()
+    ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
+    defer cancel()
+    if err := store.Set(ctx, "cedar", []byte("open"), time.Minute); err != nil {
+        log.Print(err)
+        return
+    }
+    value, found, err := store.GetString(ctx, "cedar")
+    fmt.Println(value, found, err)
+}
+```
+
+Run the example with a disposable Redis server on port 6379. Expect `open true <nil>`. Use `Get` for a mutable byte slice or `GetString` for text. Both return `found=false` and a nil error on a miss. An error indicates a failed read.
+
+When a page needs several independent values, `store.GetStrings(ctx, "cedar", "fir", "cedar")` returns one `StringResult` per argument in order. Check `Found` before using `Value`, since a stored empty string is a hit. Each key still gets its own Redis command, including repeats. The store sends up to 128 reads together and returns no partial list on error. Use a transaction if you need a consistent snapshot.
+
+Set `MaxActiveReads` to limit outstanding GET commands per store. For example, with a limit of 64, a 65th simultaneous call returns `rediscache.ErrReadBusy` before contacting Redis. Batches use one slot per key, split at the configured limit and fail if the next batch cannot fit. Treat overload as a separate error from a missing key. For an authentication lookup, fail closed and return a temporary service error. Zero leaves admission to the driver. In bounded mode a canceled caller returns promptly. A worker holds the slots until the driver drains the reply. This adds a goroutine for a cancelable call. Set an I/O timeout on a supplied client. Other commands and writes share the driver and are outside this read limit.
+
+Leave `DisableTCPNoDelay` off initially. Setting it to true allows TCP to combine small writes. Measure p99 as well as throughput with your actual network and payload sizes. Delayed acknowledgments can slow down sparse traffic or larger requests.
+
+`New` connects immediately. Set `Username`, `Password`, `DB` and `TLSConfig` for your deployment. The built-in client disables client-side caching and retries, sets a five-second I/O timeout and targets a single primary. Redis Cluster is unsupported. A queued write can still execute after cancellation. A caller-supplied `Client` keeps its own settings and must be closed by its owner.
+
+### Scope eviction to one tenant
+
+Use distinct, non-overlapping prefixes. Calling `Clear` on a `cache.WithNamespace` wrapper clears only its prefixed keys. Memory, both Redis stores and tiers built from them support this operation. A third-party store needs `cache.PrefixClearer` or the wrapper returns `cache.ErrPrefixClearUnsupported`. Redis scans can overlap writes, so pause writers if the namespace must be completely empty afterward.
+
+Both Redis drivers use the same tag indexes. A shorter-lived entry cannot shorten a shared tag’s lifetime. Reserve the `tag:` key prefix for those indexes. Tagged writes and invalidation use Redis scripts to keep each operation atomic. Allow `EVAL` and the underlying key and set commands for those operations. Keep groups small because invalidation visits every member while Redis runs the script.
+
+Deleting or overwriting a key can leave its name in a previous tag set until the index expires. Invalidating the old tag can then evict the replacement value. Include a version in the key when changing its tag membership.
 
 ## Diagnose surprising misses
 

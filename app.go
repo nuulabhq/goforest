@@ -28,7 +28,6 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
-	"net"
 	"net/http"
 	"os"
 	"os/signal"
@@ -144,17 +143,23 @@ type App struct {
 	readTimeout     time.Duration
 	shutdownTimeout time.Duration
 
-	rootModules   []*Module
-	strictModules bool
-	orderedMods   []*Module
-	moduleRefs    map[string]*ModuleRef
-	lazyLoader    *LazyModuleLoader
-	container     *Container
-	tree          *routeTree
-	pipeline      pipelineConfig
-	httpEngine    HTTPEngine
-	httpRun       *httpRun
-	startedAt     time.Time
+	rootModules       []*Module
+	strictModules     bool
+	orderedMods       []*Module
+	moduleRefs        map[string]*ModuleRef
+	lazyLoader        *LazyModuleLoader
+	container         *Container
+	tree              *routeTree
+	pipeline          pipelineConfig
+	notFoundFilters   []ExceptionFilter
+	hasGlobalPipeline bool
+	httpEngine        HTTPEngine
+	httpRun           *httpRun
+	serverCfg         *ServerConfig
+	serverConfigErr   error
+	proxyPolicy       *trustedProxyPolicy
+	proxyConfigErr    error
+	startedAt         time.Time
 
 	mu             sync.Mutex
 	initPhase      startupPhase
@@ -244,6 +249,7 @@ func (a *App) Routes() []RouteInfo {
 // so the phase barrier must be independent of App.mu.
 type startupPhase struct {
 	once sync.Once
+	done atomic.Bool
 	err  error
 }
 
@@ -256,6 +262,9 @@ func (p *startupPhase) run(ctx context.Context, start func(context.Context) erro
 		// initiating caller, but never report success to subsequent callers.
 		p.err = errors.New("forest: startup interrupted")
 		p.err = start(ctx)
+		if p.err == nil {
+			p.done.Store(true)
+		}
 	})
 	return p.err
 }
@@ -268,6 +277,9 @@ func (a *App) Init(ctx context.Context) error {
 }
 
 func (a *App) initialize(ctx context.Context) error {
+	if err := a.configValidationError(); err != nil {
+		return err
+	}
 	// Register built-in framework values into DI container (only if not already overridden).
 	if !Has[*App](a.container) {
 		a.container.Register(Value(a))
@@ -348,70 +360,34 @@ func (a *App) initialize(ctx context.Context) error {
 
 		// 5b. Apply API versioning (URI / Header / MediaType / Custom + multi-version + VersionNeutral)
 		if a.versioning != nil {
-			if a.versioning.Type == VersionURI {
-				expanded := make([]*routeEntry, 0, len(a.tree.routes))
-				gp := strings.TrimRight(a.globalPrefix, "/")
-				if gp != "" && !strings.HasPrefix(gp, "/") {
-					gp = "/" + gp
-				}
-				for _, entry := range a.tree.routes {
-					versions := effectiveVersions(entry.info)
-					if len(versions) == 0 && a.versioning.DefaultVersion != "" && a.versioning.DefaultVersion != VersionNeutral && !entry.skipGlobalPrefix {
-						versions = []string{a.versioning.DefaultVersion}
-					}
-					if len(versions) == 0 {
-						expanded = append(expanded, entry)
-						continue
-					}
-					for _, v := range versions {
-						cp := *entry
-						cp.info = entry.info
-						cp.info.Version = v
-						cp.info.Versions = []string{v}
-						cp.groupPipeline = entry.groupPipeline.clone()
-						cp.localPipeline = entry.localPipeline.clone()
-						if v != VersionNeutral {
-							vSeg := "/" + a.versioning.Prefix + v
-							if gp != "" && !entry.skipGlobalPrefix && (cp.info.Path == gp || strings.HasPrefix(cp.info.Path, gp+"/")) {
-								rest := strings.TrimPrefix(cp.info.Path, gp)
-								cp.info.Path = joinPath(joinPath(gp, vSeg), rest)
-							} else {
-								cp.info.Path = joinPath(vSeg, cp.info.Path)
-							}
-						}
-						expanded = append(expanded, &cp)
-					}
-				}
-				a.tree.routes = expanded
-			} else {
-				for _, entry := range a.tree.routes {
-					versions := effectiveVersions(entry.info)
-					if len(versions) == 0 && a.versioning.DefaultVersion != "" && !entry.skipGlobalPrefix {
-						entry.info.Version = a.versioning.DefaultVersion
-						entry.info.Versions = []string{a.versioning.DefaultVersion}
-					}
-				}
-			}
-			a.tree.rebuild()
+			a.tree.applyVersioning(a.versioning, a.globalPrefix)
+		}
+		if err := a.tree.finalize(); err != nil {
+			return err
 		}
 
-		// 6. Compile pipelines for all registered routes
+		// 6. Compile pipelines for all registered routes and group fallbacks
 		basePipeline := a.pipeline.clone()
 		basePipeline.filters = append([]ExceptionFilter{DefaultExceptionFilter{IncludeInternal: a.debugErrors}}, basePipeline.filters...)
-		for _, entry := range a.tree.routes {
+		a.notFoundFilters = basePipeline.filters
+		a.hasGlobalPipeline = len(a.pipeline.middleware) > 0 || len(a.pipeline.guards) > 0 || len(a.pipeline.interceptors) > 0
+		compileEntry := func(entry *routeEntry) {
 			merged := mergePipelines(basePipeline, entry.groupPipeline, entry.localPipeline)
 			entry.info.GuardCount = len(merged.guards)
 			entry.pipes = merged.pipes
-			entry.compiled = composePipeline(merged, entry.handler)
+			entry.filters = merged.filters
+			entry.compiled = composeHandlers(merged, entry.handler)
 			if a.strictModules {
 				if ref, err := a.Select(entry.info.Module); err == nil {
-					next := entry.compiled
-					entry.compiled = func(ctx *Ctx) error {
-						ctx.setParent(ref.container)
-						return next(ctx)
-					}
+					entry.moduleContainer = ref.container
 				}
 			}
+		}
+		for _, entry := range a.tree.routes {
+			compileEntry(entry)
+		}
+		for _, entry := range a.tree.fallbacks {
+			compileEntry(entry)
 		}
 	}
 
@@ -484,6 +460,7 @@ func (a *App) CloseWithSignal(ctx context.Context, sig string) error {
 	a.closed = true
 	a.shuttingDown.Store(true)
 	run := a.httpRun
+	serversReady := run != nil && run.serversReady
 	ordered := append([]*Module(nil), a.orderedMods...)
 	a.mu.Unlock()
 
@@ -516,11 +493,9 @@ func (a *App) CloseWithSignal(ctx context.Context, sig string) error {
 		}
 	}
 
-	// 2. Gracefully drain HTTP server
-	if run != nil && run.server != nil {
-		if err := run.server.Shutdown(ctx); err != nil && !errors.Is(err, http.ErrServerClosed) {
-			recordErr(err)
-		}
+	// 2. Gracefully drain all managed HTTP servers concurrently
+	if run != nil {
+		recordErr(run.shutdown(ctx, serversReady))
 	}
 
 	// 3. OnModuleDestroy hooks in reverse initialization order
@@ -563,115 +538,68 @@ func (a *App) Listen(addr string) error {
 // app available for another address. After binding, ListenContext waits for
 // shutdown hooks even when the engine fails to start.
 func (a *App) ListenContext(ctx context.Context, addr string) error {
-	if ctx == nil {
-		ctx = context.Background()
-	}
-	if a.IsShuttingDown() {
-		return http.ErrServerClosed
-	}
-	if err := a.Bootstrap(ctx); err != nil {
-		return err
-	}
 	if addr == "" {
 		addr = ":8080"
 	}
-	var lc net.ListenConfig
-	ln, err := lc.Listen(ctx, "tcp", addr)
-	if err != nil {
-		return fmt.Errorf("forest: failed to listen on %s: %w", addr, err)
-	}
-	defer ln.Close()
-	return a.serveListener(ctx, ln)
-}
-
-func (a *App) serveListener(ctx context.Context, ln net.Listener) (err error) {
-	a.mu.Lock()
-	if a.closed {
-		a.mu.Unlock()
-		return http.ErrServerClosed
-	}
-	if a.httpRun != nil {
-		a.mu.Unlock()
-		return errors.New("forest: HTTP listener already started")
-	}
-	run := &httpRun{done: make(chan error, 1)}
-	a.httpRun = run
-	a.mu.Unlock()
-	defer func() {
-		_ = a.Close(nil)
-		// Close returns immediately if another caller is already draining.
-		if shutdownErr := <-run.done; shutdownErr != nil {
-			if err == nil {
-				err = shutdownErr
-			} else {
-				err = errors.Join(err, shutdownErr)
-			}
-		}
-	}()
-
-	if ctx.Err() != nil {
-		return nil
-	}
-	srv, err := a.newHTTPServer()
-	if err != nil {
-		return err
-	}
-	a.mu.Lock()
-	if a.closed {
-		// External Close finished or started while the engine was being created.
-		a.mu.Unlock()
-		cleanup, cancel := context.WithTimeout(context.Background(), a.shutdownTimeout)
-		defer cancel()
-		return srv.Shutdown(cleanup)
-	}
-	run.server = srv
-	a.mu.Unlock()
-
-	a.logger.Info("forest server started",
-		"app", a.name,
-		"version", a.version,
-		"addr", ln.Addr().String(),
-		"routes", len(a.tree.routes),
-	)
-	stop := context.AfterFunc(ctx, func() {
-		a.logger.Info("forest shutting down gracefully")
-		_ = a.Close(nil)
-	})
-	defer stop()
-	err = srv.Serve(ln)
-	if errors.Is(err, http.ErrServerClosed) {
-		return nil
-	}
-	return err
+	return a.ServeListeners(ctx, ListenerConfig{Network: "tcp", Addr: addr})
 }
 
 // ServeHTTP implements http.Handler.
 func (a *App) ServeHTTP(w http.ResponseWriter, r *http.Request) {
-	a.serve(w, newCtx(w, r, a.container))
+	a.serve(w, newCtx(w, r, a.container), r.Method, r.URL.Path)
 }
 
-func (a *App) serve(w http.ResponseWriter, ctx *Ctx) {
+// The default listener owns the request, so a Forest handler that only
+// reads Ctx.Param can skip net/http's path-value map. ServeHTTP must still
+// fill that map eagerly for middleware outside Forest.
+func (a *App) serveManaged(w http.ResponseWriter, r *http.Request) {
+	c := newCtx(w, nil, a.container)
+	c.managed = r
+	a.serve(w, c, r.Method, r.URL.Path)
+}
+
+func (a *App) serve(w http.ResponseWriter, ctx *Ctx, method, requestPath string) {
 	// Initialization belongs to the app. A disconnected first client must
 	// not cancel startup for every subsequent request.
-	if err := a.Init(context.Background()); err != nil {
-		message := "forest initialization error"
-		if a.debugErrors {
-			message += ": " + err.Error()
+	if !a.initPhase.done.Load() {
+		if err := a.Init(context.Background()); err != nil {
+			message := "forest initialization error"
+			if a.debugErrors {
+				message += ": " + err.Error()
+			}
+			http.Error(w, message, http.StatusInternalServerError)
+			return
 		}
-		http.Error(w, message, http.StatusInternalServerError)
-		return
 	}
 
-	reqVersion := extractRequestVersion(ctx, a.versioning)
-	method, requestPath := ctx.Method(), ctx.Path()
-	path := strings.Trim(requestPath, "/")
-	entry, allowed := a.tree.match(method, path, reqVersion)
+	var reqVersion string
+	if a.versioning != nil {
+		reqVersion = extractRequestVersion(ctx, a.versioning)
+	}
+	path := trimSlashes(requestPath)
+	entry, allowed := a.tree.match(method, path, reqVersion, ctx)
+	if entry == nil && len(allowed) == 0 && len(a.tree.fallbacks) > 0 {
+		entry = a.tree.matchFallback(method, path, reqVersion, ctx)
+	}
 	if entry != nil {
 		ctx.route = entry
-		if len(entry.captures) > 0 {
-			entry.bindPathValues(ctx, path)
+		if entry.moduleContainer != nil {
+			ctx.setParent(entry.moduleContainer)
 		}
-		_ = entry.compiled(ctx)
+		// A standard handler always receives the request. Bind its path
+		// values here, before middleware can share the context.
+		if entry.usesHTTPRequest && ctx.managed != nil && ctx.req.Load() == nil {
+			ctx.req.Store(ctx.managed)
+		}
+		if len(entry.captures) > 0 {
+			ctx.capturePath = path
+			if r := ctx.req.Load(); r != nil {
+				entry.eachPathValue(ctx, r.SetPathValue)
+			}
+		}
+		if err := entry.compiled(ctx); err != nil {
+			catchRouteError(ctx, entry.filters, err)
+		}
 		return
 	}
 
@@ -683,9 +611,25 @@ func (a *App) serve(w http.ResponseWriter, ctx *Ctx) {
 		}
 		return NotFound("route %s %s not found", method, requestPath)
 	}
-	basePipeline := a.pipeline.clone()
-	basePipeline.filters = append([]ExceptionFilter{DefaultExceptionFilter{IncludeInternal: a.debugErrors}}, basePipeline.filters...)
-	_ = composePipeline(basePipeline, notFoundHandler)(ctx)
+	if !a.hasGlobalPipeline {
+		if err := notFoundHandler(ctx); err != nil {
+			catchRouteError(ctx, a.notFoundFilters, err)
+		}
+		return
+	}
+	if err := composeHandlers(a.pipeline, notFoundHandler)(ctx); err != nil {
+		catchRouteError(ctx, a.notFoundFilters, err)
+	}
+}
+
+func trimSlashes(p string) string {
+	for len(p) > 0 && p[0] == '/' {
+		p = p[1:]
+	}
+	for len(p) > 0 && p[len(p)-1] == '/' {
+		p = p[:len(p)-1]
+	}
+	return p
 }
 
 func instantiateController(container *Container, raw any) (Controller, error) {

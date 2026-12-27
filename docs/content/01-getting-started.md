@@ -67,6 +67,12 @@ curl -sS http://127.0.0.1:8080/api/greetings/Gopher
 {"message":"Timber, Gopher!"}
 ```
 
+### Choose how to serve the app
+
+Keep `app.Listen` for this tutorial. Its Go HTTP server supports streaming, server-sent events and WebSocket upgrades. To keep control of an existing Go server, use the Forest app as its `http.Handler` and manage startup and shutdown explicitly.
+
+The [HTTP engine guide](/docs/http-controllers/http-engines) explains TLS, HTTP/2 and running multiple listeners from one app in the current checkout. The optional fast engine buffers complete HTTP/1.1 requests and responses. Test it on bounded JSON routes with realistic body sizes. On v0.8.0 keep the default server because the optional engine's request framing fix is still unreleased.
+
 ### Follow one request
 
 ```mermaid

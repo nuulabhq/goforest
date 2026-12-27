@@ -17,11 +17,18 @@ import (
 
 // Config configures the PostgreSQL connection pool.
 type Config struct {
-	URL             string
-	MaxConns        int32
-	MinConns        int32
-	MaxConnLifetime time.Duration
-	MaxConnIdleTime time.Duration
+	URL          string
+	MaxConns     int32
+	MinConns     int32
+	MinIdleConns int32 // target idle capacity within MaxConns
+	// WaitForMinConns waits for the larger of the two minimums at startup.
+	// Set a deadline on the Connect context to bound the wait.
+	WaitForMinConns       bool
+	MaxConnLifetime       time.Duration
+	MaxConnLifetimeJitter time.Duration // spread connection retirement after MaxConnLifetime
+	MaxConnIdleTime       time.Duration
+	HealthCheckPeriod     time.Duration // interval between idle pool checks
+	PingTimeout           time.Duration // timeout per idle connection ping during acquisition
 	// Migrations are automatically applied on OnModuleInit when AutoMigrate is true.
 	Migrations  []Migration
 	AutoMigrate bool
@@ -87,11 +94,42 @@ func Connect(ctx context.Context, cfg Config) (*DB, error) {
 	if cfg.MinConns > 0 {
 		poolCfg.MinConns = cfg.MinConns
 	}
+	if cfg.MinIdleConns < 0 || cfg.MaxConnLifetimeJitter < 0 || cfg.HealthCheckPeriod < 0 || cfg.PingTimeout < 0 {
+		return nil, errors.New("db: negative idle minimum, lifetime jitter, health check period or ping timeout")
+	}
+	if cfg.MinIdleConns > 0 {
+		poolCfg.MinIdleConns = cfg.MinIdleConns
+	}
+	// pgx uses the effective minimum to size its startup work queue,
+	// including values supplied by the DSN.
+	if poolCfg.MinConns < 0 || poolCfg.MinIdleConns < 0 {
+		return nil, errors.New("db: negative pool minimum")
+	}
+	minimum := max(poolCfg.MinConns, poolCfg.MinIdleConns)
+	if (cfg.WaitForMinConns || poolCfg.MinIdleConns > 0) && minimum > poolCfg.MaxConns {
+		return nil, errors.New("db: minimum connections exceed pool maximum")
+	}
+	if cfg.MaxConnLifetimeJitter > 0 {
+		poolCfg.MaxConnLifetimeJitter = cfg.MaxConnLifetimeJitter
+	}
 	if cfg.MaxConnLifetime > 0 {
 		poolCfg.MaxConnLifetime = cfg.MaxConnLifetime
 	}
 	if cfg.MaxConnIdleTime > 0 {
 		poolCfg.MaxConnIdleTime = cfg.MaxConnIdleTime
+	}
+	if cfg.HealthCheckPeriod > 0 {
+		poolCfg.HealthCheckPeriod = cfg.HealthCheckPeriod
+	}
+	if cfg.PingTimeout > 0 {
+		poolCfg.PingTimeout = cfg.PingTimeout
+	}
+	if poolCfg.MaxConnLifetimeJitter < 0 || poolCfg.PingTimeout < 0 {
+		return nil, errors.New("db: negative connection jitter or ping timeout")
+	}
+	// A zero period in the DSN would panic pgx's background ticker.
+	if poolCfg.HealthCheckPeriod <= 0 {
+		return nil, errors.New("db: health check period must be positive")
 	}
 	pool, err := pgxpool.NewWithConfig(ctx, poolCfg)
 	if err != nil {
@@ -101,7 +139,26 @@ func Connect(ctx context.Context, cfg Config) (*DB, error) {
 		pool.Close()
 		return nil, fmt.Errorf("db: ping: %w", err)
 	}
+	if cfg.WaitForMinConns && minimum > 1 {
+		if err := warmPool(ctx, pool, minimum); err != nil {
+			pool.Close()
+			return nil, fmt.Errorf("db: warm pool: %w", err)
+		}
+	}
 	return &DB{pool: pool, cfg: cfg}, nil
+}
+
+func warmPool(ctx context.Context, pool *pgxpool.Pool, minimum int32) error {
+	// Hold distinct leases until the target is reached. Release them before
+	// Connect closes the pool on any error, including a startup deadline.
+	for range minimum {
+		conn, err := pool.Acquire(ctx)
+		if err != nil {
+			return err
+		}
+		defer conn.Release()
+	}
+	return nil
 }
 
 // WrapPool wraps an existing *pgxpool.Pool as a *DB.

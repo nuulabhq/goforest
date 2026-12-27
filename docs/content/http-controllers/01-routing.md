@@ -86,13 +86,78 @@ Register the guard before the group's endpoints. Validate the captured file key 
 
 ## Understand how a match is selected
 
-Forest indexes paths by segment. At each level it tries a static segment, a parameter and finally a wildcard. The `:id` and `{id}` forms both describe one parameter. In v0.6.0 the selected route supplies the parameter names. A GET on `/files/:account/*path` and a POST on `/files/:team/*object` can use different names. On v0.5.0, use consistent names for shared segments.
+Forest indexes paths by segment. At each level it tries a static segment, constrained parameters (in registration order), an unconstrained parameter and finally a wildcard. The `:id`, `{id}` and `{id:constraint}` forms all describe one parameter. In v0.6.0 the selected route supplies the parameter names. A GET on `/files/:account/*path` and a POST on `/files/:team/*object` can use different names. On v0.5.0, use consistent names for shared segments.
 
 An asterisk captures the remaining path, so place it at the end. A wildcard may also match an empty remainder. Validate the resulting asset identifier before looking up a stored file. In this example the handler only echoes it, making the routing test independent of the storage implementation.
 
 An explicit `HEAD` handler takes precedence. In its absence Forest can fall back to the matching `GET` route. If a GET operation performs expensive work, add a lightweight HEAD handler when callers only need metadata.
 
-Two registrations for the same method, path pattern and version signature can replace one another in the dispatch index. Avoid relying on registration order to express business rules. Use [versioning](/docs/http-controllers/versioning) for distinct contracts and a guard for access policy.
+Two unpredicated registrations for the same method, path pattern, constraints and version signature replace one another in the dispatch index. Routes with distinct constraints or match predicates coexist as separate dispatch candidates. Use [versioning](/docs/http-controllers/versioning) for distinct contracts and a guard for access policy.
+
+## Name routes and generate escaped URLs
+
+Call `Name` on a route (and optional `NamePrefix` on a group) to register a reverse-lookup key, then build links with `app.URL`, `app.URLFor`, `c.URL` or `c.AbsoluteURL`. Forest percent-escapes spaces, Unicode and reserved characters (`?`, `#`, `%`, `;`, control bytes), and validates any typed path constraints before returning a URL. To guarantee clean `net/http` round-trips and prevent path traversal, `app.URL` rejects `/` in single-segment parameters and rejects `.` or `..` segments in both single parameters and wildcards with `ErrInvalidRouteParam`.
+
+```go
+trails := app.Router().Group("/trails").NamePrefix("trails.")
+trails.GET("/{id:slug}/notes/{note}", getNote).Name("note")
+
+// "/trails/cedar-ridge/notes/caf%C3%A9%20%231?lang=en#top"
+link, err := app.URL("trails.note",
+	map[string]string{"id": "cedar-ridge", "note": "café #1"},
+	forest.WithURLQueryParam("lang", "en"),
+	forest.WithURLFragment("top"),
+)
+```
+
+For multi-version URI routes, pass `forest.WithURLVersion("2")` (or rely on `DefaultVersion`). Duplicate names within overlapping versions fail `App.Init` with `ErrDuplicateRouteName`. `app.URLFor`, `c.AbsoluteURL` and `MatchScheme` derive `"https"` strictly from active `r.TLS` (never from unverified `r.URL.Scheme` or forwarded proxy headers).
+
+## Constrain typed path parameters
+
+Attach constraints inline with `{name:constraint}` or programmatically with `Where` and `WhereRegex` on a `Router` group or `RouteBuilder`. Built-in constraints include `int`, `uint`, `float`, `bool`, `uuid`, `alpha`, `alnum`, `slug`, `hex` and `date`, alongside `ParamOneOf`, `ParamRegex` and `ParamFunc`.
+
+```go
+r.GET("/items/{id:uint}", getByID)
+r.GET("/items/{id:uuid}", getByUUID)
+r.GET("/items/{slug:slug}", getBySlug)
+r.GET("/archive/{year:[0-9]{4}}/{code:regex:[A-Z]{2,3}}", getArchive)
+```
+
+When a segment fails a constraint, the router continues checking other constrained siblings, unconstrained parameters, wildcards or fallbacks. OpenAPI paths keep clean parameter templates such as `/items/{id}` while `RouteInfo.Pattern` and `RouteInfo.Constraints` retain the full pattern metadata.
+
+## Select routes with match predicates, not authorization guards
+
+Match predicates choose between candidate routes during dispatch based on request metadata such as `Host`, `Content-Type`, `Accept`, headers, query parameters or transport scheme. Attach them with `Match`, `Host`, `ContentType` or `Accept` on a group or route, and combine them with `MatchAll`, `MatchAny` and `MatchNot`.
+
+```go
+r.POST("/events", ingestJSON).ContentType("application/json")
+r.POST("/events", ingestText).ContentType("text/*")
+
+r.GET("/report", renderJSON).Accept("application/json")
+r.GET("/report", renderHTML).Accept("text/html")
+r.GET("/report", renderDefault) // handles requests without an Accept header
+```
+
+`MatchHost` matches hostnames case-insensitively across ports (or requires an exact port when specified) and supports subdomain wildcards such as `*.example.com`. `MatchAccept` evaluates RFC 9110 media ranges, `q`-values and `q=0` exclusions so a browser `Accept: text/html, */*;q=0.8` prefers `text/html` regardless of registration order.
+
+> Keep route selection and authorization separate. Use `Match` only to select handlers; use `Guards` for authentication and authorization. Once a route is selected, a denied `Guard` immediately returns its error (401/403) and never falls through to a less-protected route or fallback.
+
+## Add group-specific fallbacks
+
+Call `Fallback` on a `Router` group to handle unmatched paths under that group's prefix, constraints, versions and match predicates without polluting `app.Routes()` or OpenAPI.
+
+```go
+api := app.Router().Group("/api")
+api.GET("/items", listItems)
+api.Fallback(func(c *forest.Ctx) error {
+	return c.JSON(http.StatusNotFound, map[string]string{
+		"error": "api_not_found",
+		"path":  c.Path(),
+	})
+})
+```
+
+The deepest matching group fallback wins, inherits the group's middleware, guards, exception filters and captured prefix parameters, and respects segment boundaries (`/api-other` does not match `/api`). Existing `405 Method Not Allowed` responses and denied authorization guards never fall through to a fallback.
 
 ## Choose the registration style
 

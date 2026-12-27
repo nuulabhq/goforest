@@ -38,13 +38,13 @@ type ResponseInterceptor func(resp *http.Response) error
 
 // Client is an injectable, concurrency-safe outbound HTTP client.
 type Client struct {
-	baseURL      string
-	httpClient   *http.Client
-	headers      map[string]string
-	retries      int
-	retryWait    time.Duration
-	reqInter     []RequestInterceptor
-	respInter    []ResponseInterceptor
+	baseURL    string
+	httpClient *http.Client
+	headers    map[string]string
+	retries    int
+	retryWait  time.Duration
+	reqInter   []RequestInterceptor
+	respInter  []ResponseInterceptor
 }
 
 // New creates a new outbound HTTP *Client.
@@ -89,8 +89,10 @@ func (c *Client) UseResponse(fns ...ResponseInterceptor) *Client {
 type CallOption func(*callOptions)
 
 type callOptions struct {
-	headers map[string]string
-	query   url.Values
+	headers     map[string]string
+	query       url.Values
+	timeout     time.Duration
+	contentType string
 }
 
 func WithHeader(k, v string) CallOption {
@@ -113,6 +115,51 @@ func WithQuery(k, v string) CallOption {
 		}
 		o.query.Add(k, v)
 	}
+}
+
+// WithQueryValues appends all key/value pairs from values to the request query string.
+func WithQueryValues(values url.Values) CallOption {
+	return func(o *callOptions) {
+		if len(values) == 0 {
+			return
+		}
+		if o.query == nil {
+			o.query = make(url.Values, len(values))
+		}
+		for k, vs := range values {
+			for _, v := range vs {
+				o.query.Add(k, v)
+			}
+		}
+	}
+}
+
+// WithContentType sets the request Content-Type header for this call.
+func WithContentType(contentType string) CallOption {
+	return func(o *callOptions) {
+		o.contentType = contentType
+	}
+}
+
+// WithTimeout overrides the configured HTTP timeout for the entire call,
+// including retries. An earlier caller deadline still wins.
+// For streaming calls (DoRaw/Stream/Download), the timeout bounds both request
+// dispatch and reading the response body until Close. For DialWebSocket, it
+// bounds the WebSocket upgrade handshake.
+func WithTimeout(d time.Duration) CallOption {
+	return func(o *callOptions) {
+		o.timeout = d
+	}
+}
+
+func collectCallOptions(opts []CallOption) callOptions {
+	var opt callOptions
+	for _, o := range opts {
+		if o != nil {
+			o(&opt)
+		}
+	}
+	return opt
 }
 
 // StatusError is returned when an outbound HTTP call receives a non-2xx status code.
@@ -156,23 +203,30 @@ func Delete[Res any](ctx context.Context, c *Client, path string, opts ...CallOp
 
 // DoJSON executes a typed HTTP request with retries, interceptors, and W3C tracing.
 func DoJSON[Req any, Res any](ctx context.Context, c *Client, method, path string, body *Req, opts ...CallOption) (*Response[Res], error) {
-	var opt callOptions
-	for _, o := range opts {
-		if o != nil {
-			o(&opt)
-		}
-	}
-
-	fullURL := c.resolveURL(path, opt.query)
-
 	var bodyBytes []byte
+	var defaultCT string
 	if body != nil {
 		var err error
 		bodyBytes, err = json.Marshal(*body)
 		if err != nil {
 			return nil, fmt.Errorf("httpclient: marshal body: %w", err)
 		}
+		defaultCT = "application/json"
 	}
+	return doBuffered[Res](ctx, c, method, path, bodyBytes, defaultCT, opts...)
+}
+
+func doBuffered[Res any](ctx context.Context, c *Client, method, path string, bodyBytes []byte, defaultContentType string, opts ...CallOption) (*Response[Res], error) {
+	opt := collectCallOptions(opts)
+	client := c.httpClient
+	if opt.timeout > 0 {
+		client = c.streamingHTTPClient()
+		var cancel context.CancelFunc
+		ctx, cancel = context.WithTimeout(ctx, opt.timeout)
+		defer cancel()
+	}
+
+	fullURL := c.resolveURL(path, opt.query)
 
 	ctx, sp := trace.Start(ctx, trace.KindHTTP, "http.client "+method+" "+path,
 		trace.WithAttrs(map[string]any{
@@ -198,33 +252,13 @@ func DoJSON[Req any, Res any](ctx context.Context, c *Client, method, path strin
 		if bodyBytes != nil {
 			reader = bytes.NewReader(bodyBytes)
 		}
-		req, err := http.NewRequestWithContext(ctx, method, fullURL, reader)
+		req, err := c.prepareRequest(ctx, method, fullURL, reader, defaultContentType, opt)
 		if err != nil {
 			sp.End(err)
 			return nil, err
 		}
-		for k, v := range c.headers {
-			req.Header.Set(k, v)
-		}
-		if bodyBytes != nil && req.Header.Get("Content-Type") == "" {
-			req.Header.Set("Content-Type", "application/json")
-		}
-		for k, v := range opt.headers {
-			req.Header.Set(k, v)
-		}
-		// Inject W3C traceparent for seamless distributed tracing
-		if tp := trace.TraceParent(ctx); tp != "" {
-			req.Header.Set(trace.TraceParentKey, tp)
-		}
 
-		for _, inter := range c.reqInter {
-			if err := inter(req); err != nil {
-				sp.End(err)
-				return nil, err
-			}
-		}
-
-		httpResp, err := c.httpClient.Do(req)
+		httpResp, err := client.Do(req)
 		if err != nil {
 			lastErr = err
 			if ctx.Err() != nil {
@@ -260,12 +294,10 @@ func DoJSON[Req any, Res any](ctx context.Context, c *Client, method, path strin
 			return nil, stErr
 		}
 
-		var decoded Res
-		if len(raw) > 0 && httpResp.StatusCode != http.StatusNoContent {
-			if err := json.Unmarshal(raw, &decoded); err != nil {
-				sp.End(err)
-				return nil, fmt.Errorf("httpclient: decode response from %s: %w", fullURL, err)
-			}
+		decoded, err := decodeJSONResponse[Res](raw, httpResp.StatusCode, fullURL)
+		if err != nil {
+			sp.End(err)
+			return nil, err
 		}
 		sp.End(nil)
 		return &Response[Res]{
@@ -283,9 +315,54 @@ func DoJSON[Req any, Res any](ctx context.Context, c *Client, method, path strin
 	return nil, lastErr
 }
 
+func decodeJSONResponse[Res any](raw []byte, status int, fullURL string) (Res, error) {
+	var decoded Res
+	if len(raw) > 0 && status != http.StatusNoContent {
+		if err := json.Unmarshal(raw, &decoded); err != nil {
+			return decoded, fmt.Errorf("httpclient: decode response from %s: %w", fullURL, err)
+		}
+	}
+	return decoded, nil
+}
+
+func (c *Client) prepareRequest(ctx context.Context, method, fullURL string, body io.Reader, defaultContentType string, opt callOptions) (*http.Request, error) {
+	req, err := http.NewRequestWithContext(ctx, method, fullURL, body)
+	if err != nil {
+		return nil, err
+	}
+	for k, v := range c.headers {
+		req.Header.Set(k, v)
+	}
+	if defaultContentType != "" && req.Header.Get("Content-Type") == "" {
+		req.Header.Set("Content-Type", defaultContentType)
+	}
+	if opt.contentType != "" {
+		req.Header.Set("Content-Type", opt.contentType)
+	}
+	for k, v := range opt.headers {
+		req.Header.Set(k, v)
+	}
+	// Inject W3C traceparent for seamless distributed tracing
+	if tp := trace.TraceParent(ctx); tp != "" {
+		req.Header.Set(trace.TraceParentKey, tp)
+	}
+	for _, inter := range c.reqInter {
+		if err := inter(req); err != nil {
+			return nil, err
+		}
+	}
+	return req, nil
+}
+
+func (c *Client) streamingHTTPClient() *http.Client {
+	cloned := *c.httpClient
+	cloned.Timeout = 0
+	return &cloned
+}
+
 func (c *Client) resolveURL(path string, query url.Values) string {
 	target := path
-	if !strings.HasPrefix(path, "http://") && !strings.HasPrefix(path, "https://") {
+	if !hasURLScheme(path) {
 		if !strings.HasPrefix(path, "/") {
 			path = "/" + path
 		}
@@ -299,6 +376,13 @@ func (c *Client) resolveURL(path string, query url.Values) string {
 		target += sep + query.Encode()
 	}
 	return target
+}
+
+func hasURLScheme(raw string) bool {
+	return strings.HasPrefix(raw, "http://") ||
+		strings.HasPrefix(raw, "https://") ||
+		strings.HasPrefix(raw, "ws://") ||
+		strings.HasPrefix(raw, "wss://")
 }
 
 // Module registers a global *httpclient.Client in Forest DI (NestJS HttpModule.register).

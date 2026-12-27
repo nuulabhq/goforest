@@ -2,6 +2,7 @@ package forest_test
 
 import (
 	"errors"
+	"math"
 	"net/mail"
 	"slices"
 	"strings"
@@ -144,5 +145,146 @@ func TestValidateLengthsAndEmail(t *testing.T) {
 		if got := forest.Validate(input{Min: "abc", Email: email}) == nil; got != valid {
 			t.Errorf("%q accepted: %t, net/mail: %t", email, got, valid)
 		}
+	}
+}
+
+func BenchmarkValidateCollection(b *testing.B) {
+	type item struct {
+		SKU      string  `validate:"required,min=3,max=32"`
+		Quantity int     `validate:"required,min=1,max=1000"`
+		Price    float64 `validate:"required,gt=0"`
+	}
+	input := struct {
+		Items []item `validate:"required,min=1,max=100"`
+	}{Items: make([]item, 20)}
+	for i := range input.Items {
+		input.Items[i] = item{"cedar", i + 1, 3.5}
+	}
+	b.ReportAllocs()
+	for b.Loop() {
+		if err := forest.Validate(&input); err != nil {
+			b.Fatal(err)
+		}
+	}
+}
+
+func BenchmarkValidateNestedOrder(b *testing.B) {
+	type customer struct {
+		Name  string `json:"name" validate:"required,min=2,max=100"`
+		Email string `json:"email" validate:"required,email"`
+	}
+	type address struct {
+		Line1      string `json:"line1" validate:"required,max=200"`
+		City       string `json:"city" validate:"required,max=100"`
+		PostalCode string `json:"postal_code" validate:"required,min=3,max=12"`
+		Country    string `json:"country" validate:"required,oneof=US CA GB DE"`
+	}
+	type line struct {
+		SKU      string  `json:"sku" validate:"required,min=3,max=32"`
+		Quantity int     `json:"quantity" validate:"required,min=1,max=1000"`
+		Price    float64 `json:"price" validate:"required,gt=0"`
+	}
+	type order struct {
+		Customer customer `json:"customer"`
+		Address  address  `json:"address"`
+		Items    []line   `json:"items" validate:"required,min=1,max=100"`
+		Note     string   `json:"note" validate:"max=500"`
+	}
+	in := order{
+		Customer: customer{Name: "Pine Lumber", Email: "orders@example.com"},
+		Address:  address{Line1: "12 Forest Road", City: "Portland", PostalCode: "97201", Country: "US"},
+		Items:    make([]line, 20),
+		Note:     "Leave at the loading dock",
+	}
+	for i := range in.Items {
+		in.Items[i] = line{SKU: "SKU-0001", Quantity: i%5 + 1, Price: float64(i+10) + 0.25}
+	}
+	b.ReportAllocs()
+	for b.Loop() {
+		if err := forest.Validate(&in); err != nil {
+			b.Fatal(err)
+		}
+	}
+}
+
+type namedCode string
+
+func (n namedCode) String() string { return "CODE:" + string(n) }
+
+func TestValidateFastPathSemantics(t *testing.T) {
+	type nestedItem struct {
+		SKU      string  `json:"sku" validate:"required,min=3,max=8"`
+		Quantity int     `json:"quantity" validate:"required,min=1,max=100"`
+		Price    float64 `json:"price" validate:"required,gt=0,lte=999.5"`
+	}
+	type payload struct {
+		Email   string       `json:"email" validate:"required,email"`
+		Site    string       `json:"site" validate:"url"`
+		ID      string       `json:"id" validate:"uuid"`
+		Alpha   string       `json:"alpha" validate:"alpha"`
+		Alnum   string       `json:"alnum" validate:"alphanum"`
+		Country string       `json:"country" validate:"required,oneof=US CA GB DE"`
+		Code    namedCode    `json:"code" validate:"oneof=CODE:ok"`
+		Note    string       `json:"note" validate:"max=5"`
+		Items   []nestedItem `json:"items" validate:"required,min=1,max=3"`
+	}
+
+	valid := payload{
+		Email:   "orders@example.com",
+		Site:    "https://example.com/path",
+		ID:      "6f1c2a9e-3b7d-4c55-9a10-2f8e6d4b7c31",
+		Alpha:   "Cedar",
+		Alnum:   "Cedar42",
+		Country: "US",
+		Code:    "ok",
+		Note:    "   \u00a0 ", // Unicode blank is treated as empty optional
+		Items:   []nestedItem{{SKU: "ééé", Quantity: 1, Price: 0.01}},
+	}
+	if err := forest.Validate(&valid); err != nil {
+		t.Fatalf("expected valid payload, got %v", err)
+	}
+	if err := forest.Validate(valid); err != nil {
+		t.Fatalf("expected valid value payload, got %v", err)
+	}
+
+	// Verify pointer fast path and value slow path agree on edge failures.
+	cases := []struct {
+		name   string
+		mutate func(*payload)
+		field  string
+		rule   string
+	}{
+		{"blank_unicode_required", func(p *payload) { p.Items[0].SKU = "\u00a0" }, "items[0].sku", "required"},
+		{"short_multibyte", func(p *payload) { p.Items[0].SKU = "éé" }, "items[0].sku", "min"},
+		{"long_ascii", func(p *payload) { p.Items[0].SKU = "123456789" }, "items[0].sku", "max"},
+		{"price_zero", func(p *payload) { p.Items[0].Price = 0 }, "items[0].price", "required"},
+		{"price_nan_gt", func(p *payload) { p.Items[0].Price = math.NaN() }, "items[0].price", "gt"},
+		{"price_gt_fail", func(p *payload) { p.Items[0].Price = -1 }, "items[0].price", "gt"},
+		{"price_lte_fail", func(p *payload) { p.Items[0].Price = 999.6 }, "items[0].price", "lte"},
+		{"bad_uuid", func(p *payload) { p.ID = "6f1c2a9e-3b7d-4c55-9a10-2f8e6d4b7c3g" }, "id", "uuid"},
+		{"bad_oneof", func(p *payload) { p.Country = "FR" }, "country", "oneof"},
+		{"bad_named_oneof", func(p *payload) { p.Code = "nope" }, "code", "oneof"},
+		{"bad_alpha", func(p *payload) { p.Alpha = "abc1" }, "alpha", "alpha"},
+		{"bad_alnum", func(p *payload) { p.Alnum = "abc-1" }, "alnum", "alphanum"},
+		{"bad_url", func(p *payload) { p.Site = "not a url" }, "site", "url"},
+		{"too_many_items", func(p *payload) {
+			p.Items = append(p.Items, p.Items[0], p.Items[0], p.Items[0])
+		}, "items", "max"},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			p := valid
+			p.Items = slices.Clone(valid.Items)
+			tc.mutate(&p)
+			errPtr := forest.Validate(&p)
+			errVal := forest.Validate(p)
+			var gotPtr, gotVal forest.ValidationErrors
+			if !errors.As(errPtr, &gotPtr) || !errors.As(errVal, &gotVal) || !slices.Equal(gotPtr, gotVal) {
+				t.Fatalf("pointer vs value mismatch:\n ptr=%#v\n val=%#v", errPtr, errVal)
+			}
+			if len(gotPtr) == 0 || gotPtr[0].Field != tc.field || gotPtr[0].Rule != tc.rule {
+				t.Fatalf("got %#v, want field=%s rule=%s", gotPtr, tc.field, tc.rule)
+			}
+		})
 	}
 }

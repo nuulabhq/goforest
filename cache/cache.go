@@ -9,7 +9,10 @@ import (
 	"container/list"
 	"context"
 	"encoding/json"
+	"errors"
 	"net/http"
+	"reflect"
+	"strings"
 	"sync"
 	"sync/atomic"
 	"time"
@@ -23,6 +26,22 @@ type Store interface {
 	Set(ctx context.Context, key string, value []byte, ttl time.Duration) error
 	Delete(ctx context.Context, key string) error
 	Clear(ctx context.Context) error
+}
+
+// PrefixClearer is an optional Store capability for removing all keys with
+// a literal prefix. An empty prefix selects every key in the store.
+type PrefixClearer interface {
+	ClearPrefix(ctx context.Context, prefix string) error
+}
+
+// ErrPrefixClearUnsupported means a store cannot clear a namespace safely.
+var ErrPrefixClearUnsupported = errors.New("cache: store does not support clearing a key prefix")
+
+func clearPrefix(ctx context.Context, store Store, prefix string) error {
+	if c, ok := store.(PrefixClearer); ok {
+		return c.ClearPrefix(ctx, prefix)
+	}
+	return ErrPrefixClearUnsupported
 }
 
 // Tagger is an optional Store capability for tag-based group invalidation.
@@ -40,74 +59,86 @@ type Stats struct {
 	HitRatio  float64 `json:"hit_ratio"`
 }
 
-// singleflight group prevents cache stampedes (thundering herd) on hot keys.
+// A miss is shared only within one store instance and result type. In
+// particular, different tenant wrappers may use the same logical key.
+type flightKey struct {
+	store  Store
+	key    string
+	result reflect.Type
+}
 type flightCall struct {
-	wg  sync.WaitGroup
-	val []byte
-	err error
+	done chan struct{}
+	val  []byte
+	err  error
 }
 
 var (
-	flightMu sync.Mutex
-	flights  = make(map[string]*flightCall)
+	flightMu       sync.Mutex
+	flights        = make(map[flightKey]*flightCall)
+	errLoadAborted = errors.New("cache: loader aborted")
 )
 
-// Remember returns the cached value for key if present, otherwise computes it
-// via loader with built-in singleflight stampede protection (concurrent misses
-// on the same key coalesce into a single loader execution!), stores it with ttl,
-// and returns it.
+// Remember returns the cached value or loads and stores it with the given TTL.
+// Concurrent misses on the same store pointer, key and result type share a
+// loader. A caller waiting for that loader may cancel its own context.
 func Remember[T any](ctx context.Context, store Store, key string, ttl time.Duration, loader func(context.Context) (T, error)) (T, error) {
 	var zero T
 	if store != nil {
 		if raw, ok, err := store.Get(ctx, key); err == nil && ok {
 			var out T
-			if err := json.Unmarshal(raw, &out); err == nil {
+			if json.Unmarshal(raw, &out) == nil {
 				return out, nil
 			}
 		}
 	}
-
-	// Singleflight coalescing across concurrent misses on key
-	flightMu.Lock()
-	if call, running := flights[key]; running {
+	// Value-based stores may be non-comparable and have no stable identity.
+	// A nil store must not link otherwise unrelated callers.
+	var call *flightCall
+	if store != nil && reflect.TypeOf(store).Kind() == reflect.Pointer {
+		id := flightKey{store, key, reflect.TypeFor[T]()}
+		flightMu.Lock()
+		if running := flights[id]; running != nil {
+			flightMu.Unlock()
+			select {
+			case <-ctx.Done():
+				return zero, ctx.Err()
+			case <-running.done:
+				if running.err != nil {
+					return zero, running.err
+				}
+				var out T
+				if err := json.Unmarshal(running.val, &out); err != nil {
+					return zero, err
+				}
+				return out, nil
+			}
+		}
+		call = &flightCall{done: make(chan struct{}), err: errLoadAborted}
+		flights[id] = call
 		flightMu.Unlock()
-		call.wg.Wait()
-		if call.err != nil {
-			return zero, call.err
-		}
-		var out T
-		if err := json.Unmarshal(call.val, &out); err != nil {
-			return zero, err
-		}
-		return out, nil
+		// Always release waiters, including on a loader or store panic.
+		defer func() {
+			flightMu.Lock()
+			delete(flights, id)
+			close(call.done)
+			flightMu.Unlock()
+		}()
 	}
-	call := &flightCall{}
-	call.wg.Add(1)
-	flights[key] = call
-	flightMu.Unlock()
-
 	val, err := loader(ctx)
 	if err != nil {
-		call.err = err
-		flightMu.Lock()
-		delete(flights, key)
-		flightMu.Unlock()
-		call.wg.Done()
+		if call != nil {
+			call.err = err
+		}
 		return zero, err
 	}
-
-	data, mErr := json.Marshal(val)
-	call.val = data
-	call.err = mErr
-	if mErr == nil && store != nil {
+	data, err := json.Marshal(val)
+	if err == nil && store != nil {
 		_ = store.Set(ctx, key, data, ttl)
 	}
-
-	flightMu.Lock()
-	delete(flights, key)
-	flightMu.Unlock()
-	call.wg.Done()
-	return val, mErr
+	if call != nil {
+		call.val, call.err = data, err
+	}
+	return val, err
 }
 
 // RememberWithTags is like Remember but tags the cached entry for group invalidation.
@@ -272,6 +303,21 @@ func (m *MemoryStore) Clear(_ context.Context) error {
 	return nil
 }
 
+// ClearPrefix removes matching entries and their tag memberships.
+func (m *MemoryStore) ClearPrefix(ctx context.Context, prefix string) error {
+	if prefix == "" {
+		return m.Clear(ctx)
+	}
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	for key, el := range m.items {
+		if strings.HasPrefix(key, prefix) {
+			m.removeElementLocked(el)
+		}
+	}
+	return nil
+}
+
 // Stats returns cache hit, miss, eviction, and entry metrics.
 func (m *MemoryStore) Stats() Stats {
 	m.mu.Lock()
@@ -328,8 +374,16 @@ func (n *Namespaced) Set(ctx context.Context, key string, value []byte, ttl time
 func (n *Namespaced) Delete(ctx context.Context, key string) error {
 	return n.store.Delete(ctx, n.prefix+key)
 }
+
+// Clear removes only this namespace's keys. It returns ErrPrefixClearUnsupported
+// if the backing store cannot clear by prefix.
 func (n *Namespaced) Clear(ctx context.Context) error {
-	return n.store.Clear(ctx)
+	return n.ClearPrefix(ctx, "")
+}
+
+// ClearPrefix removes keys with a literal prefix within this namespace.
+func (n *Namespaced) ClearPrefix(ctx context.Context, prefix string) error {
+	return clearPrefix(ctx, n.store, n.prefix+prefix)
 }
 
 /* ───────────────────────── HTTP CacheInterceptor ───────────────────────── */

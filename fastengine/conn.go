@@ -1,11 +1,15 @@
 package fastengine
 
 import (
+	"errors"
 	"io"
 	"net"
+	"net/http"
 	"sync"
 	"sync/atomic"
 	"time"
+
+	"github.com/valyala/fasthttp"
 )
 
 // conn answers ordinary requests while fasthttp waits for the first byte of
@@ -16,13 +20,17 @@ import (
 type conn struct {
 	net.Conn
 	server      *server
+	socket      *socket // nil unless it can wait without a read buffer
 	read, write deadline
 	state       atomic.Int32
 	boundary    bool // the next byte read starts a request
 	served      bool // a request finished, so waiting is idle time
-	size        int  // length of fasthttp's empty read buffer
+	large       bool // a message or batch outgrew the small buffer
 	host        string
-	err         error // follows the bytes already returned
+	rest        []byte    // bytes fasthttp must read before the socket's
+	lent        *[]byte   // the buffer holding rest
+	limit       time.Time // read deadline of the message being handed over
+	err         error     // follows rest
 }
 
 const (
@@ -33,7 +41,10 @@ const (
 )
 
 func (s *server) track(c net.Conn) net.Conn {
-	fc := &conn{Conn: c, server: s, boundary: true}
+	fc := &conn{Conn: c, server: s, boundary: true, large: s.readSize <= smallBuffer}
+	if s.app != nil {
+		fc.socket = newSocket(s, c)
+	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if s.conns == nil {
@@ -77,13 +88,24 @@ func (c *conn) Close() error {
 	return c.Conn.Close()
 }
 
+// Read hands fasthttp the messages that serve leaves to it.
 func (c *conn) Read(p []byte) (int, error) {
-	if c.boundary && (c.size == 0 || len(p) == c.size) && c.server.app != nil {
-		c.size, c.boundary = len(p), false
-		n, err := c.serve(p)
+	if c.boundary && c.server.app != nil && len(c.rest) == 0 && len(p) > 0 {
+		c.boundary = false
+		err := c.serve()
 		c.state.CompareAndSwap(stateIdle, stateOpen)
 		c.state.CompareAndSwap(stateServing, stateOpen)
-		return n, err
+		if err != nil {
+			return 0, err
+		}
+	}
+	if len(c.rest) > 0 {
+		n := copy(p, c.rest)
+		if c.rest = c.rest[n:]; len(c.rest) == 0 {
+			c.server.putBuffer(c.lent)
+			c.rest, c.lent = nil, nil
+		}
+		return n, nil
 	}
 	if c.err != nil {
 		return 0, c.err
@@ -91,11 +113,41 @@ func (c *conn) Read(p []byte) (int, error) {
 	return c.receive(p)
 }
 
+// connState follows fasthttp's view of the connection. Only a read between these
+// two states starts a request. Any other read continues one, even if fasthttp
+// had it buffered behind an earlier request.
+func (s *server) connState(nc net.Conn, state fasthttp.ConnState) {
+	c, ok := nc.(*conn)
+	if !ok {
+		return
+	}
+	switch state {
+	case fasthttp.StateIdle:
+		c.boundary, c.served, c.limit = true, true, time.Time{}
+	case fasthttp.StateActive:
+		c.boundary = false
+	}
+}
+
 func (c *conn) receive(p []byte) (int, error) {
 	if err := c.read.arm(c.server.slack, c.Conn.SetReadDeadline); err != nil {
 		return 0, err
 	}
 	return c.Conn.Read(p)
+}
+
+// await waits for the start of a message and returns the buffer it is in, which
+// can be nil after an error.
+func (c *conn) await() (*[]byte, int, error) {
+	if c.socket == nil {
+		in := c.server.getBuffer(c.large)
+		n, err := c.receive(*in)
+		return in, n, err
+	}
+	if err := c.read.arm(c.server.slack, c.Conn.SetReadDeadline); err != nil {
+		return nil, 0, err
+	}
+	return c.socket.read(c.large)
 }
 
 func (c *conn) Write(p []byte) (int, error) {
@@ -109,28 +161,74 @@ func (c *conn) Write(p []byte) (int, error) {
 // or when they reach this size.
 const flushSize = 64 << 10
 
-var outputs = sync.Pool{New: func() any { return new([]byte) }}
+// Only a connection with a response in progress holds an output.
+var outputs = sync.Pool{New: func() any { return new(output) }}
 
-// serve uses p, fasthttp's empty read buffer, as its own. It returns when a
-// message needs fasthttp or the connection ends.
-func (c *conn) serve(p []byte) (int, error) {
+// recycle drops everything that refers to a request or its connection, so an
+// idle connection does not keep its last request alive.
+func (o *output) recycle() {
+	clear(o.fields)
+	o.dropBody()
+	giveBack(o.outBuffer, o.out)
+	*o = output{fields: o.fields[:0]}
+	outputs.Put(o)
+}
+
+// Most requests fit in this much, so a connection reads into a buffer of
+// ReadBufferSize only once it needs one, and then keeps using that size.
+const smallBuffer = 4 << 10
+
+// getBuffer returns a read buffer. No request refers to it, since answer and
+// fasthttp both copy what they keep.
+func (s *server) getBuffer(large bool) *[]byte {
+	pool, size := &s.small, smallBuffer
+	if large {
+		pool, size = &s.large, s.readSize
+	}
+	if v, ok := pool.Get().(*[]byte); ok {
+		return v
+	}
+	b := make([]byte, size)
+	return &b
+}
+
+func (s *server) putBuffer(b *[]byte) {
+	if len(*b) == s.readSize {
+		s.large.Put(b)
+	} else {
+		s.small.Put(b)
+	}
+}
+
+// serve returns nil when a message needs fasthttp, with its bytes in c.rest, or
+// an error when the connection ends.
+func (c *conn) serve() error {
 	s := c.server
+	var in *[]byte // nil while nothing is buffered
+	var p []byte   // *in
+	defer func() {
+		if c.lent == nil && in != nil {
+			s.putBuffer(in)
+		}
+	}()
+	// handOver lends fasthttp the buffer until it has read b.
+	handOver := func(b []byte) {
+		c.rest, c.lent, c.limit = b, in, c.read.want
+	}
 	var (
 		r      request
 		off, n int
-		o      = output{server: s}
-		buf    *[]byte // o.out is borrowed while a response is pending
+		o      *output // borrowed while a response is pending
 	)
 	release := func() {
-		if buf != nil && cap(o.out) <= 2*flushSize {
-			*buf = o.out[:0]
-			outputs.Put(buf)
+		if o != nil {
+			o.recycle()
+			o = nil
 		}
-		buf, o.out = nil, nil
 	}
 	defer release()
 	flush := func() error {
-		if len(o.out) == 0 {
+		if o == nil {
 			return nil
 		}
 		now := time.Now()
@@ -152,7 +250,7 @@ func (c *conn) serve(p []byte) (int, error) {
 		found := incomplete
 		if off < n && n-off >= need {
 			if found = r.parse(p[off:n], c.host); found == ordinary {
-				if need = r.end + r.length; need > len(p) || r.length > s.config.MaxRequestBodySize {
+				if need = r.end + r.length; need > s.readSize || r.length > s.config.MaxRequestBodySize {
 					found = unusual
 				} else if n-off < need {
 					found = incomplete
@@ -160,55 +258,90 @@ func (c *conn) serve(p []byte) (int, error) {
 			}
 		}
 		if found == ordinary && !s.closed.Load() {
-			if buf == nil {
-				buf = outputs.Get().(*[]byte)
-				o.out = *buf
+			if o == nil {
+				o = outputs.Get().(*output)
+				o.server = s
 			}
-			keep := s.answer(c, p[off:off+need], &r, &o)
+			message := p[off : off+need]
 			off, need = off+need, 0
+			var spent *[]byte
+			if off == n {
+				// answer returns the buffer before it runs the handler.
+				spent, in, p, off, n = in, nil, nil, 0, 0
+			}
+			keep := s.answer(c, message, spent, &r, o)
 			timed, c.served = false, true
 			if !keep {
 				_ = flush()
-				return 0, io.EOF
+				return io.EOF
 			}
 			if len(o.out) >= flushSize {
 				if flush() != nil {
-					return 0, io.EOF
+					return io.EOF
 				}
 			}
 			continue
 		}
 		if flush() != nil {
-			return 0, io.EOF
+			return io.EOF
 		}
-		n = copy(p, p[off:n])
-		off = 0
-		if found != incomplete || n == len(p) {
+		if found != incomplete || n-off == s.readSize {
 			reading()
-			return n, nil
+			handOver(p[off:n])
+			return nil
 		}
-		if n > 0 {
-			reading()
-		} else if c.served {
-			c.state.Store(stateIdle)
-			if s.closed.Load() {
-				return 0, io.EOF
+		var m int
+		var err error
+		if n == off { // in is nil here
+			off, n = 0, 0
+			if c.served {
+				c.state.Store(stateIdle)
+				if s.closed.Load() {
+					return io.EOF
+				}
 			}
+			in, m, err = c.await()
+			if in != nil {
+				p = *in
+			}
+		} else {
+			if !c.large && (n == len(p) || need > len(p)) {
+				// This message or a batch of them needs more room.
+				c.large = true
+				next := s.getBuffer(true)
+				n = copy(*next, p[off:n])
+				s.putBuffer(in)
+				in, p = next, *next
+			} else {
+				n = copy(p, p[off:n])
+			}
+			off = 0
+			reading()
+			m, err = c.receive(p[n:])
 		}
-		m, err := c.receive(p[n:])
 		if state := c.state.Load(); state == stateClosed || !c.state.CompareAndSwap(state, stateServing) {
-			return 0, io.EOF
+			return io.EOF
 		}
 		n += m
 		if err != nil {
 			if n == 0 && c.served {
-				return 0, io.EOF // close quietly between requests
+				return io.EOF // close quietly between requests
 			}
 			if n == 0 {
-				return 0, err
+				var timeout net.Error
+				if errors.As(err, &timeout) && timeout.Timeout() {
+					// fasthttp cannot tell this from a closed connection.
+					o = outputs.Get().(*output)
+					o.server = s
+					o.reset()
+					(&response{o}).fail(http.StatusRequestTimeout)
+					_ = flush()
+				}
+				return err
 			}
+			handOver(p[:n])
 			c.err = err
-			return n, nil
+			return nil
 		}
 	}
 }
@@ -242,10 +375,19 @@ func (d *deadline) arm(slack time.Duration, apply func(time.Time) error) error {
 	return nil
 }
 
-func (c *conn) SetReadDeadline(t time.Time) error  { c.read.want = t; return nil }
+// SetReadDeadline never extends the deadline of a message that serve began to
+// read. fasthttp starts its own timeout when it receives the first byte.
+func (c *conn) SetReadDeadline(t time.Time) error {
+	if !c.limit.IsZero() && t.After(c.limit) {
+		t = c.limit
+	}
+	c.read.want = t
+	return nil
+}
+
 func (c *conn) SetWriteDeadline(t time.Time) error { c.write.want = t; return nil }
 
 func (c *conn) SetDeadline(t time.Time) error {
-	c.read.want, c.write.want = t, t
-	return nil
+	c.write.want = t
+	return c.SetReadDeadline(t)
 }

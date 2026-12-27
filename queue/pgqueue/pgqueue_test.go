@@ -145,7 +145,9 @@ func TestQueueOrderingAndDelay(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	if err := queue.EnqueueDelayed(ctx, q, later, 300*time.Millisecond); err != nil {
+	// The ordering assertions make several round trips. On a busy database
+	// the delay must not elapse while those assertions are still running.
+	if err := queue.EnqueueDelayed(ctx, q, later, time.Hour); err != nil {
 		t.Fatal(err)
 	}
 	if n, _ := q.Len(ctx); n != 3 {
@@ -174,12 +176,20 @@ func TestQueueOrderingAndDelay(t *testing.T) {
 	if got[0] != high.ID || got[1] != low.ID || got[2] != low2.ID {
 		t.Fatal("not priority then FIFO")
 	}
-	if j, _ := q.Dequeue(ctx, 50*time.Millisecond); j != nil {
-		t.Fatal("a delayed job ran early")
+	if j, err := q.Dequeue(ctx, 50*time.Millisecond); err != nil || j != nil {
+		t.Fatalf("expected no job while delayed: %+v %v", j, err)
+	}
+	// Reschedule the same ID and verify actual delivery against its deadline.
+	due := time.Now().Add(100 * time.Millisecond)
+	if err := q.EnqueueAt(ctx, later, due); err != nil {
+		t.Fatal(err)
 	}
 	j, err := q.Dequeue(ctx, 2*time.Second)
 	if err != nil || j == nil || j.ID != later.ID {
 		t.Fatalf("delayed: %+v %v", j, err)
+	}
+	if time.Now().Before(due) {
+		t.Fatal("a delayed job ran early")
 	}
 	var v int
 	_ = json.Unmarshal(j.Payload, &v)

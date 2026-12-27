@@ -40,6 +40,13 @@ type Engine struct {
 	WriteBufferSize int
 	// Concurrency caps simultaneously served connections. Default 4096.
 	Concurrency int
+	// MaxActiveHandlers limits simultaneous calls into the application across
+	// all routes. Zero allows every connection to run its own handler.
+	MaxActiveHandlers int
+	// QueueTimeout bounds the wait for a handler slot after the request has
+	// been read. Expiry returns 503 without invoking the handler. Zero waits
+	// until a slot opens or shutdown begins. Requires MaxActiveHandlers.
+	QueueTimeout time.Duration
 	// IdleTimeout limits the wait for a subsequent request. Default 60s.
 	IdleTimeout time.Duration
 	// WriteTimeout bounds writing a response to the socket. Default 30s.
@@ -70,8 +77,12 @@ func (e Engine) NewServer(cfg forest.HTTPServerConfig) (forest.HTTPServer, error
 		return nil, errors.New("fastengine: missing HTTP handler")
 	}
 	if e.MaxRequestBodySize < 0 || e.MaxResponseBodySize < 0 || e.ReadBufferSize < 0 || e.WriteBufferSize < 0 || e.Concurrency < 0 ||
-		cfg.ReadHeaderTimeout < 0 || e.IdleTimeout < 0 || e.WriteTimeout < 0 || e.HandlerTimeout < 0 {
+		cfg.ReadHeaderTimeout < 0 || e.IdleTimeout < 0 || e.WriteTimeout < 0 || e.HandlerTimeout < 0 ||
+		e.MaxActiveHandlers < 0 || e.QueueTimeout < 0 {
 		return nil, errors.New("fastengine: negative limit or timeout")
+	}
+	if e.MaxActiveHandlers == 0 && e.QueueTimeout > 0 {
+		return nil, errors.New("fastengine: QueueTimeout requires MaxActiveHandlers")
 	}
 	if e.MaxRequestBodySize == 0 {
 		e.MaxRequestBodySize = fasthttp.DefaultMaxRequestBodySize
@@ -99,6 +110,10 @@ func (e Engine) NewServer(cfg forest.HTTPServerConfig) (forest.HTTPServer, error
 	}
 	base, cancel := context.WithCancel(context.Background())
 	s := &server{base: base, cancel: cancel, config: e, handler: cfg.Handler, log: cfg.Logger}
+	if e.MaxActiveHandlers > 0 && e.MaxActiveHandlers < e.Concurrency {
+		s.slots = make(chan struct{}, e.MaxActiveHandlers)
+		s.stopping = make(chan struct{})
+	}
 	s.app, _ = cfg.Handler.(bufferedHandler)
 	s.setDate(time.Now())
 	s.slack = time.Second
@@ -124,6 +139,10 @@ func (e Engine) NewServer(cfg forest.HTTPServerConfig) (forest.HTTPServer, error
 		NoDefaultContentType:         true,
 		LazyRequestTime:              true, // Forest never reads fasthttp's request time
 	}
+	if s.app != nil {
+		s.readSize = max(e.ReadBufferSize, 16) // bufio's own minimum
+		s.http.ConnState = s.connState
+	}
 	return s, nil
 }
 
@@ -142,20 +161,61 @@ type server struct {
 	date            atomic.Pointer[string]
 	mu              sync.Mutex
 	conns           map[*conn]struct{}
+	readSize        int
+	small, large    sync.Pool // read buffers for connections
 	log             *slog.Logger
 	base            context.Context
 	cancel          context.CancelFunc
 	started, closed atomic.Bool
+	slots, stopping chan struct{}
 }
+
+// acquire runs after message framing, before starting the handler deadline.
+// Each waiter owns a connection, so Concurrency also bounds the queue.
+func (s *server) acquire() bool {
+	select {
+	case s.slots <- struct{}{}:
+	default:
+		var deadline time.Time
+		var timeout <-chan time.Time
+		if d := s.config.QueueTimeout; d > 0 {
+			deadline = time.Now().Add(d)
+			timer := fasthttp.AcquireTimer(d)
+			defer fasthttp.ReleaseTimer(timer)
+			timeout = timer.C
+		}
+		select {
+		case s.slots <- struct{}{}:
+		case <-s.stopping:
+			return false
+		case <-timeout:
+			return false
+		}
+		// A slot can become available at the same time as the timer.
+		if !deadline.IsZero() && !time.Now().Before(deadline) {
+			s.release()
+			return false
+		}
+	}
+	// A release and a shutdown can wake the same waiter.
+	if s.closed.Load() {
+		s.release()
+		return false
+	}
+	return true
+}
+
+func (s *server) release() { <-s.slots }
 
 // ShutdownWithContext only closes registered listeners. If shutdown races
 // with registration, the first Accept must refuse work even on a live socket.
 type listener struct {
 	net.Listener
 	server *server
+	used   bool
 }
 
-func (l listener) Accept() (net.Conn, error) {
+func (l *listener) Accept() (net.Conn, error) {
 	if l.server.closed.Load() {
 		return nil, io.EOF
 	}
@@ -163,7 +223,14 @@ func (l listener) Accept() (net.Conn, error) {
 	if err != nil {
 		return nil, err
 	}
-	if _, secure := c.(interface{ Handshake() error }); secure {
+	_, secure := c.(interface{ Handshake() error })
+	if !l.used {
+		// A plain connection to a Forest app reads through its own buffer, so
+		// fasthttp need not hold one and a request context while it waits.
+		// fasthttp starts using this setting after the first Accept returns.
+		l.used, l.server.http.ReduceMemoryUsage = true, l.server.app != nil && !secure
+	}
+	if secure {
 		return c, nil // fasthttp needs to see a TLS connection itself
 	}
 	return l.server.track(c), nil
@@ -182,11 +249,13 @@ func (s *server) Serve(ln net.Listener) error {
 		s.log.Info("fastengine: garbage collector target set", "gc_percent", percent)
 	}
 	go s.keepDate()
-	return s.http.Serve(listener{ln, s})
+	return s.http.Serve(&listener{Listener: ln, server: s})
 }
 
 func (s *server) Shutdown(ctx context.Context) error {
-	s.closed.Store(true)
+	if !s.closed.Swap(true) && s.stopping != nil {
+		close(s.stopping)
+	}
 	// Let in-flight handlers finish before cancelling their contexts, or
 	// notify them when the shutdown budget expires.
 	defer s.cancel()
@@ -199,11 +268,6 @@ func (s *server) Shutdown(ctx context.Context) error {
 }
 
 func (s *server) handle(fc *fasthttp.RequestCtx) {
-	// fasthttp has the entire request, so the connection's next read with an
-	// empty buffer starts another one.
-	if c, ok := fc.Conn().(*conn); ok {
-		c.boundary, c.served = true, true
-	}
 	// An existing keep-alive connection can outlive a timed-out shutdown.
 	// Never dispatch a subsequent request against destroyed providers.
 	if s.closed.Load() {
@@ -267,6 +331,13 @@ func (s *server) handle(fc *fasthttp.RequestCtx) {
 	}
 	if len(req.TransferEncoding) != 0 {
 		req.ContentLength = -1
+	}
+	if s.slots != nil {
+		if !s.acquire() {
+			fail(fc, http.StatusServiceUnavailable)
+			return
+		}
+		defer s.release()
 	}
 	var ctx context.Context
 	var cancel context.CancelFunc

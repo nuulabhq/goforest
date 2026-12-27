@@ -1,6 +1,6 @@
 # Accept multipart uploads
 
-Handle a text field report as an uploaded file. Bound the whole request, validate individual files, and test the difference between a missing upload and a rejected file.
+Handle a text field report as an uploaded file, or declare a typed multipart or URL-encoded form contract with per-field limits and a downloadable response. Bound the whole request, validate individual fields and files, and test the difference between a missing upload, a rejected field, and an oversized request.
 
 ## Set three limits
 
@@ -77,6 +77,115 @@ The default per-file size limit is 10 MiB. Zero `MaxCount` permits multiple file
 `UploadedFile.Bytes()` reads the whole file. Use `Open` and close the returned reader when you can process it incrementally. Multipart parsing may use temporary files, so persist the required contents before returning a response. Send a durable object key to a [background worker](/docs/ai-workflows-mcp/workers) when later processing might take a long time.
 
 For a larger transfer, `StreamFiles` skips non-file parts and hands the callback a reader valid for that part. The callback must enforce any required name, count, size and format rules itself. Copy to a temporary destination and only publish a completed object after the final checks. A late failure should also remove abandoned partial data.
+
+## Declare typed multipart uploads and URL-encoded forms
+
+In the checkout after v0.8.0, declare a combined metadata and file upload once with `forest.Multipart[T]` or `forest.Form[T]` inside `forest.Handle`. Forest enforces per-field limits while streaming parts, runs active pipes such as `TrimStringsPipe`, validates `validate:"..."` tags and `Validatable.Validate()`, cleans up spilled temporary files when the handler returns, and generates matching OpenAPI 3.1 media types and binary schemas.
+
+```go
+// Requires Forest after v0.8.0.
+package example
+
+import (
+	"fmt"
+
+	"github.com/nuulabhq/goforest"
+)
+
+type ReportMeta struct {
+	Region string `json:"region" validate:"required" example:"cascades"`
+}
+
+type ReportUpload struct {
+	Title  string                `form:"title" validate:"required,min=3,max=80" limit:"max_bytes=128"`
+	Meta   ReportMeta            `form:"metadata,json" limit:"max_bytes=4KiB"`
+	Report *forest.MultipartFile `form:"report" validate:"required" limit:"max_bytes=2MiB,mime=text/plain,ext=.txt,sniff"`
+}
+
+func (ReportUpload) MultipartLimits() forest.MultipartLimits {
+	return forest.MultipartLimits{
+		MaxBodyBytes:   3 << 20,
+		MaxMemoryBytes: 256 << 10,
+		MaxParts:       8,
+		RejectUnknown:  true,
+	}
+}
+
+type ExportReportRequest struct {
+	Project string                       `path:"project" validate:"required"`
+	Upload  forest.Multipart[ReportUpload]
+}
+
+func MountTypedExports(r *forest.Router) {
+	r.POST("/projects/:project/reports/export", forest.Handle(
+		func(c *forest.Ctx, req ExportReportRequest) (forest.DownloadAs[forest.MediaCSV], error) {
+			raw, err := req.Upload.Value.Report.Bytes()
+			if err != nil {
+				return forest.DownloadAs[forest.MediaCSV]{}, err
+			}
+			csv := fmt.Sprintf("project,region,title,bytes\n%s,%s,%s,%d\n",
+				req.Project, req.Upload.Value.Meta.Region, req.Upload.Value.Title, len(raw))
+			return forest.DownloadAs[forest.MediaCSV]{
+				DownloadResponse: forest.DownloadResponse{
+					Filename: req.Project + "-summary.csv",
+					Data:     []byte(csv),
+				},
+			}, nil
+		},
+	)).Use(forest.BodyLimit(3 << 20)).Pipes(forest.TrimStringsPipe())
+}
+```
+
+Test it with `curl` to send text fields, a JSON metadata part, and a file in one request:
+
+```bash
+printf 'dry' > cedar.txt
+curl -i -F 'title=Cedar Ridge' \
+  -F 'metadata={"region":"cascades"};type=application/json' \
+  -F 'report=@cedar.txt' \
+  http://127.0.0.1:8080/projects/pnw/reports/export
+```
+
+### Send the form from a browser
+
+This route uses a handwritten Go handler. The Forest SDK generator reads saved blueprints. For this route, use the generated OpenAPI document or call the server with `fetch`. A browser sets the multipart boundary for you. The response is a file, so read a blob and release its URL after saving it.
+
+```ts
+export async function exportReport(file: File, signal?: AbortSignal) {
+  const form = new FormData()
+  form.set('title', 'Cedar Ridge')
+  form.set('metadata', JSON.stringify({ region: 'cascades' }))
+  form.set('report', file)
+  const response = await fetch('/projects/pnw/reports/export', {
+    method: 'POST', body: form, signal
+  })
+  if (!response.ok) throw new Error(await response.text())
+  const url = URL.createObjectURL(await response.blob())
+  const link = document.createElement('a')
+  link.href = url
+  link.download = 'pnw-summary.csv'
+  link.click()
+  setTimeout(() => URL.revokeObjectURL(url), 60_000)
+}
+```
+
+Pass a plain-text `.txt` file from a file picker. Expect a CSV download with the project, region, title and byte count. The example uses fixed sample data. In a public export, use a CSV writer and validate fields against your spreadsheet import policy.
+
+### Per-field limit tags and status codes
+
+| Tag directive | Applies to | Behavior |
+| --- | --- | --- |
+| `max_bytes=2MiB` (`max_size=...`) | Text, JSON, and file fields | Caps each part value or file (`B`, `KB`/`KiB`, `MB`/`MiB`, `GB`/`GiB`). Exceeding returns `422` with field details. |
+| `max_count=3` | Slice or repeated fields | Caps occurrences per field. Single `*MultipartFile` fields default to `1`. Exceeding returns `422`. |
+| `mime=image/png\|image/jpeg` | File fields | Checks the media type (supports wildcards such as `image/*`). Disallowed types return `422`. |
+| `ext=.txt\|.pdf` | File fields | Case-insensitive extension check with leading dot. Disallowed extensions return `422`. |
+| `sniff` | File fields | Sniffs the first 512 bytes with `http.DetectContentType` instead of trusting the part header. |
+
+Use `forest.Form[T]` (and optional `FormConfigurer`) for `application/x-www-form-urlencoded` bodies with the same `form:"..."`, `default:"..."`, `validate:"..."`, and `limit:"..."` tags. Wrong `Content-Type` headers return `415 Unsupported Media Type`, whole-body caps (`BodyLimit` or `MaxBodyBytes`) return `413 Payload Too Large`, malformed syntax returns `400 Bad Request`, and per-field limits or validation rules return `422 Unprocessable Entity` with structured `details`.
+
+The checkout rejects repeated scalar fields with `422`. Use a slice for multi-value fields. The standalone `JSONBody[T]` extractor limits input to 1 MiB. When using legacy `*UploadedFile` bindings, the multipart parser can spill to disk within the overall request limit before validating individual parts. Prefer `*MultipartFile` for streaming per-part limits.
+
+Each typed request allows **at most one body consumer** (an explicit `BodyExtractor` such as `Form[T]`, `Multipart[T]`, `JSONBody[T]`, `TextBody`, `BytesBody`, or implicit JSON fields). Mixing two body consumers in the same request struct—or leaving an anonymous embedded `RequestExtractor` alongside sibling fields—panics at route registration time. Give reusable extractors a field name (for example `Tenant TenantHeader`) when composing them with path, query, header, cookie, or body fields.
 
 ## Diagnose an unexpected rejection
 

@@ -54,7 +54,7 @@ func (a *App) ServeBuffered(w http.ResponseWriter, r *BufferedRequest) {
 			_ = r.MultipartForm.RemoveAll()
 		}
 	}()
-	a.serve(w, ctx)
+	a.serve(w, ctx, r.Method, r.path())
 }
 
 // directWriter is implemented by engines which can respond without a header
@@ -67,7 +67,7 @@ type directWriter interface {
 // Request returns the underlying *http.Request. On a matched route,
 // Request().PathValue(name) exposes the same captures as [Ctx.Param].
 func (c *Ctx) Request() *http.Request {
-	if r := c.req.Load(); r != nil || c.direct == nil {
+	if r := c.req.Load(); r != nil || (c.direct == nil && c.managed == nil) {
 		return r
 	}
 	// Handlers may share a Ctx between goroutines. Build one request for all.
@@ -76,12 +76,27 @@ func (c *Ctx) Request() *http.Request {
 	if r := c.req.Load(); r != nil {
 		return r
 	}
-	r := c.direct.httpRequest(c.bodyUsed)
+	r := c.managed
+	if r == nil {
+		r = c.direct.httpRequest(c.bodyUsed)
+	}
 	if c.route != nil {
 		c.route.eachPathValue(c, r.SetPathValue)
 	}
 	c.req.Store(r)
 	return r
+}
+
+// Internal getters read only the existing request fields. Exposing the
+// request to handlers or copying it must always go through Request instead.
+func (c *Ctx) httpRequest() *http.Request {
+	if r := c.req.Load(); r != nil {
+		return r
+	}
+	if c.managed != nil {
+		return c.managed
+	}
+	return c.Request()
 }
 
 // unbuilt returns the direct request until something needs the full
@@ -165,13 +180,27 @@ func (b *BufferedRequest) header(key string) string {
 			rest = ""
 		}
 		if n := len(key); len(line) > n && line[n] == ':' && equalASCII(line[:n], key) {
-			return strings.Trim(line[n+1:], " \t\r")
+			// The common wire format has one space after the colon and
+			// no other padding. Keep the same OWS rules for other inputs.
+			v := line[n+1:]
+			for len(v) > 0 && headerSpace(v[0]) {
+				v = v[1:]
+			}
+			for len(v) > 0 && headerSpace(v[len(v)-1]) {
+				v = v[:len(v)-1]
+			}
+			return v
 		}
 	}
 	return ""
 }
 
+func headerSpace(c byte) bool { return c == ' ' || c == '\t' || c == '\r' }
+
 func equalASCII(a, b string) bool {
+	if a == b {
+		return true
+	}
 	if len(a) != len(b) {
 		return false
 	}
@@ -226,44 +255,63 @@ func (c *Ctx) rawQuery() string {
 		_, query, _ := strings.Cut(b.Target, "?")
 		return query
 	}
-	return c.Request().URL.RawQuery
+	return c.httpRequest().URL.RawQuery
 }
 
 // decodeBody decodes the first JSON value in the request body, with the
 // results and errors of json.NewDecoder(body).Decode(dst).
 func (c *Ctx) decodeBody(dst any) error {
-	if b := c.unbuilt(); b != nil && !c.bodyUsed {
-		if len(b.Body) == 0 {
-			return io.EOF
-		}
-		if fastjson.Decode(b.Body, dst) {
-			c.directMu.Lock()
+	if c.direct != nil && c.req.Load() == nil {
+		c.directMu.Lock()
+		if b := c.unbuilt(); b != nil && !c.bodyUsed && fastjson.Decode(b.Body, dst) {
 			c.bodyUsed = true
 			c.directMu.Unlock()
 			return nil
 		}
+		c.directMu.Unlock()
 	}
-	r := c.Request()
-	const limit = 64 << 10
-	if r.ContentLength <= 0 || r.ContentLength > limit {
+	r := c.httpRequest()
+	if r.ContentLength <= 0 || r.ContentLength > pooledBodyLimit {
 		return json.NewDecoder(r.Body).Decode(dst)
 	}
 	// Middleware may have replaced the body, so its length is only a hint.
-	buf := bodyBuffers.Get().(*bytes.Buffer)
-	defer bodyBuffers.Put(buf)
-	buf.Reset()
-	_, err := buf.ReadFrom(io.LimitReader(r.Body, limit))
-	if err == nil && buf.Len() < limit && fastjson.Decode(buf.Bytes(), dst) {
+	bp := bodyBuffers.Get().(*[]byte)
+	defer bodyBuffers.Put(bp)
+	b, err := readBodyUpTo(r.Body, (*bp)[:0], pooledBodyLimit)
+	*bp = b
+	if err == nil && len(b) < pooledBodyLimit && fastjson.Decode(b, dst) {
 		return nil
 	}
 	var rest io.Reader = r.Body
 	if err != nil {
 		rest = failedReader{err}
 	}
-	return json.NewDecoder(io.MultiReader(bytes.NewReader(buf.Bytes()), rest)).Decode(dst)
+	return json.NewDecoder(io.MultiReader(bytes.NewReader(b), rest)).Decode(dst)
 }
 
-var bodyBuffers = sync.Pool{New: func() any { return new(bytes.Buffer) }}
+const pooledBodyLimit = 64 << 10
+
+func readBodyUpTo(r io.Reader, b []byte, limit int) ([]byte, error) {
+	for len(b) < limit {
+		if len(b) == cap(b) {
+			grown := make([]byte, len(b), min(limit, max(4096, 2*cap(b))))
+			copy(grown, b)
+			b = grown
+		}
+		end := min(cap(b), limit)
+		n, err := r.Read(b[len(b):end])
+		b = b[:len(b)+n]
+		if err != nil {
+			if err == io.EOF {
+				return b, nil
+			}
+			return b, err
+		}
+	}
+	return b, nil
+}
+
+var bodyBuffers = sync.Pool{New: func() any { b := make([]byte, 0, 4096); return &b }}
 
 type failedReader struct{ err error }
 
@@ -274,14 +322,14 @@ func (c *Ctx) hasBody() bool {
 	if b := c.unbuilt(); b != nil {
 		return true // an empty body reads as EOF, like http.NoBody
 	}
-	return c.Request().Body != nil
+	return c.httpRequest().Body != nil
 }
 
 func (c *Ctx) contentLength() int64 {
 	if b := c.unbuilt(); b != nil {
 		return int64(len(b.Body))
 	}
-	return c.Request().ContentLength
+	return c.httpRequest().ContentLength
 }
 
 func unmarshalJSON(data []byte, dst any) error {
@@ -291,12 +339,16 @@ func unmarshalJSON(data []byte, dst any) error {
 	return json.Unmarshal(data, dst)
 }
 
-func (c *Ctx) readBody() ([]byte, error) {
-	if b := c.unbuilt(); b != nil && !c.bodyUsed {
-		c.directMu.Lock()
-		c.bodyUsed = true
-		c.directMu.Unlock()
-		return b.Body, nil
+// takeBufferedBody consumes an unmaterialized request exactly once.
+func (c *Ctx) takeBufferedBody() ([]byte, bool) {
+	if c.direct == nil {
+		return nil, false
 	}
-	return io.ReadAll(c.Request().Body)
+	c.directMu.Lock()
+	defer c.directMu.Unlock()
+	if b := c.unbuilt(); b != nil && !c.bodyUsed {
+		c.bodyUsed = true
+		return b.Body, true
+	}
+	return nil, false
 }

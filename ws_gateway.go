@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"strings"
 	"sync"
+	"time"
 )
 
 // WSMessage is the structured JSON frame exchanged with a WSGateway
@@ -112,6 +113,14 @@ func (c *WSClient) Rooms() []string {
 	return out
 }
 
+// Subprotocol returns the negotiated WebSocket subprotocol for this client, or "".
+func (c *WSClient) Subprotocol() string {
+	if c == nil || c.Conn == nil {
+		return ""
+	}
+	return c.Conn.Subprotocol()
+}
+
 type wsEventHandler struct {
 	fn     WSHandlerFunc
 	guards []WSGuard
@@ -131,6 +140,9 @@ type WSGateway struct {
 	adapter      WSAdapter
 	onConnect    func(*WSClient)
 	onDisconnect func(*WSClient)
+	upgradeOpts  WSUpgradeOptions
+	drained      chan struct{} // non-nil once shutdown starts
+	pending      int           // upgrades, handlers and socket closers, protected by mu
 }
 
 // WSGatewayOption configures a WSGateway.
@@ -154,6 +166,46 @@ func WithWSOnConnect(fn func(*WSClient)) WSGatewayOption {
 // WithWSOnDisconnect registers a lifecycle callback when a client disconnects.
 func WithWSOnDisconnect(fn func(*WSClient)) WSGatewayOption {
 	return func(g *WSGateway) { g.onDisconnect = fn }
+}
+
+// WithWSUpgradeOptions configures WebSocket upgrade behavior (subprotocols,
+// frame/message limits, timeouts, and heartbeat) for all connections handled
+// by the gateway.
+func WithWSUpgradeOptions(opts WSUpgradeOptions) WSGatewayOption {
+	return func(g *WSGateway) { g.upgradeOpts = opts }
+}
+
+// WithWSSubprotocols configures server-preferred WebSocket subprotocols on the gateway.
+func WithWSSubprotocols(protocols ...string) WSGatewayOption {
+	return func(g *WSGateway) {
+		g.upgradeOpts.Subprotocols = append([]string(nil), protocols...)
+	}
+}
+
+// WithWSLimits configures separate per-frame and per-message payload limits on the gateway.
+func WithWSLimits(maxFrameSize, maxMessageSize int64) WSGatewayOption {
+	return func(g *WSGateway) {
+		g.upgradeOpts.MaxFrameSize = maxFrameSize
+		g.upgradeOpts.MaxMessageSize = maxMessageSize
+	}
+}
+
+// WithWSHeartbeat enables automatic ping/pong heartbeats for gateway connections.
+func WithWSHeartbeat(interval, pongTimeout time.Duration) WSGatewayOption {
+	return func(g *WSGateway) {
+		g.upgradeOpts.PingInterval = interval
+		g.upgradeOpts.PongTimeout = pongTimeout
+	}
+}
+
+// WithWSReadTimeout configures per-frame read deadlines for gateway connections.
+func WithWSReadTimeout(d time.Duration) WSGatewayOption {
+	return func(g *WSGateway) { g.upgradeOpts.ReadTimeout = d }
+}
+
+// WithWSWriteTimeout configures per-frame write deadlines for gateway connections.
+func WithWSWriteTimeout(d time.Duration) WSGatewayOption {
+	return func(g *WSGateway) { g.upgradeOpts.WriteTimeout = d }
 }
 
 // NewWSGateway constructs a new WebSocket Gateway.
@@ -381,16 +433,75 @@ func (g *WSGateway) disconnectClient(client *WSClient) {
 	}
 }
 
+// Shutdown rejects new upgrades and attempts a Going Away close on each client.
+// A stalled writer or expired shutdown budget forces a transport close.
+// The context bounds the wait for handlers and disconnect callbacks. Calling
+// Shutdown again waits for the same drain, including any outstanding callbacks.
+func (g *WSGateway) Shutdown(ctx context.Context) error {
+	if ctx == nil {
+		ctx = context.Background()
+	}
+	g.mu.Lock()
+	if g.drained == nil {
+		g.drained = make(chan struct{})
+		for _, client := range g.clients {
+			g.pending++
+			go func(conn *WSConn) {
+				defer g.finished()
+				interrupt := context.AfterFunc(ctx, func() { _ = conn.conn.Close() })
+				defer interrupt()
+				_ = conn.CloseWithCode(WSCloseGoingAway, "server shutting down")
+			}(client.Conn)
+		}
+		if g.pending == 0 {
+			close(g.drained)
+		}
+	}
+	drained := g.drained
+	g.mu.Unlock()
+
+	select {
+	case <-drained:
+		return nil
+	case <-ctx.Done():
+		return ctx.Err()
+	}
+}
+
+// finished releases one admission. No extra waiter goroutine survives a
+// Shutdown deadline, even if user code never returns from a callback.
+func (g *WSGateway) finished() {
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	g.pending--
+	if g.drained != nil && g.pending == 0 {
+		close(g.drained)
+	}
+}
+
+// Close shuts down the gateway and waits for active connections to drain.
+func (g *WSGateway) Close() error {
+	return g.Shutdown(context.Background())
+}
+
 // Handler returns a Forest HandlerFunc that upgrades HTTP requests to WebSockets
 // and drives the WSGateway message loop.
 func (g *WSGateway) Handler() HandlerFunc {
 	return func(ctx *Ctx) error {
-		conn, err := ctx.UpgradeWebSocket()
+		g.mu.Lock()
+		if g.drained != nil {
+			g.mu.Unlock()
+			return ServiceUnavailable("websocket gateway is shutting down")
+		}
+		g.pending++
+		upgradeOpts := g.upgradeOpts
+		g.mu.Unlock()
+		defer g.finished()
+
+		conn, err := ctx.UpgradeWebSocketWith(upgradeOpts)
 		if err != nil {
 			return err
 		}
-		defer conn.Close()
-
 		var idBytes [8]byte
 		_, _ = rand.Read(idBytes[:])
 		client := &WSClient{
@@ -402,30 +513,41 @@ func (g *WSGateway) Handler() HandlerFunc {
 		}
 
 		g.mu.Lock()
+		if g.drained != nil {
+			g.mu.Unlock()
+			_ = conn.CloseWithCode(WSCloseGoingAway, "server shutting down")
+			return nil
+		}
 		g.clients[client.ID] = client
 		onConn := g.onConnect
 		g.mu.Unlock()
 		defer g.disconnectClient(client)
+		defer conn.Close()
 
 		if onConn != nil {
+			conn.dispatch.Add(1)
 			onConn(client)
+			conn.dispatch.Add(1)
 		}
 
-		for {
+		for !conn.closed.Load() {
 			op, raw, err := conn.ReadMessage()
-			if err != nil {
+			if err != nil || conn.closed.Load() {
 				return nil
 			}
 			if op != WSText && op != WSBinary {
 				continue
 			}
+			conn.dispatch.Add(1)
 			var msg WSMessage
 			if err := json.Unmarshal(raw, &msg); err != nil {
 				_ = conn.WriteJSON(WSReply{Event: "error", Error: fmt.Sprintf("invalid JSON frame: %v", err)})
-				continue
+			} else {
+				g.dispatchMessage(client, msg)
 			}
-			g.dispatchMessage(client, msg)
+			conn.dispatch.Add(1)
 		}
+		return nil
 	}
 }
 

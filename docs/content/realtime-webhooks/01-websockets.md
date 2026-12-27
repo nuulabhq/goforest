@@ -69,15 +69,75 @@ The gateway receives an authenticated HTTP request before upgrading. It checks t
 - Built-in actions run before the gateway's global event guards. For registered application events the global guards run first, followed by the event's guards, then decoding and validation for typed handlers. Check permission to publish separately from permission to join.
 - Disconnect removes the client from local rooms. A new connection gets a new client ID. Rejoin rooms and rebuild any local presence display on reconnect.
 
+## Negotiate subprotocols and bound fragmented messages
+
+In the checkout after v0.8.0, use gateway options or [WSUpgradeOptions](/reference/forest#WSUpgradeOptions) on a direct `ctx.UpgradeWebSocketWith` call. Upgrades require the standard Go HTTP engine. Use the browser's page origin in the allowlist, including the port for local development.
+
+```go
+gw := forest.NewWSGateway(
+	forest.WithWSUpgradeOptions(forest.WSUpgradeOptions{
+		CheckOrigin: func(r *http.Request) bool {
+			values := r.Header.Values("Origin")
+			return len(values) == 1 && values[0] == "https://app.example.org"
+		},
+		MaxFragments: 64,
+	}),
+	forest.WithWSSubprotocols("forest.v2", "forest.v1"),
+	forest.WithWSLimits(64<<10, 1<<20), // 64 KiB max frame, 1 MiB max reassembled message
+	forest.WithWSHeartbeat(30*time.Second, 10*time.Second),
+	forest.WithWSWriteTimeout(5*time.Second),
+)
+```
+
+This example requires a browser origin. A missing or disallowed origin returns `403` before the upgrade. The callback is optional. A Go client may omit `Origin`, so decide which clients are allowed and keep the authentication guard in place. The server requires WebSocket version 13 and a valid 16-byte handshake nonce encoded in base64.
+
+Use `WithWSSubprotocols` to list server preferences. Set `RequireSubprotocol: true` in the upgrade options to reject a request with no shared token. Read the chosen token from `client.Subprotocol()` or `conn.Subprotocol()`.
+
+By default, the frame and reassembled message limits are 16 MiB each. A message may contain up to 1,024 data frames, including empty continuations. This example lowers the limits to 64 KiB per frame, 1 MiB per message and 64 fragments. Forest handles interleaved ping and pong frames while assembling the message. A valid fragmented JSON event reaches its handler once.
+
+## Drain a gateway on shutdown
+
+The gateway handles one event at a time per connection. During a synchronous callback, the reader cannot process a queued pong. The gateway gives the reader time to resume before declaring a heartbeat timeout. Bound handler work separately and set a write timeout for peers that stop reading. With a direct `WSConn`, keep calling `ReadMessage` to process control frames.
+
+Call `gw.Shutdown(ctx)` from a shutdown hook with a deadline. Forest rejects new upgrades with `503`, attempts a `1001 Going Away` close on each connection concurrently, and waits for handlers and disconnect callbacks. A stalled writer may see a transport close instead of a close frame. An expired deadline ends the wait. A subsequent shutdown call can wait for remaining callbacks to finish.
+
 ## Diagnose missing broadcasts
 
 With a [WSAdapter](/reference/forest#WSAdapter) configured, `To(room).Emit` publishes through the adapter. Call `StartAdapter` with a lifecycle context on each node and ensure the subscription also receives that node's own messages. Local delivery happens through the subscription callback. Instrument publish failures inside the adapter because `Emit` has no error return. Presence snapshots remain local.
 
 ```bash
-go test . -run TestWSGatewayEventsRoomsPresenceAndGuards -v
+go test -race . -run TestWS -v
 ```
 
 Explore the [realtime chat example](/examples/09_realtime_chat) or use [server-sent events](/docs/realtime-webhooks/server-sent-events) for one-way updates.
+
+## Connect from a Go client
+
+Use [httpclient.Client.DialWebSocket](/reference/httpclient#Client.DialWebSocket) (backed by `github.com/coder/websocket`) to dial a Forest gateway with subprotocol negotiation, bearer authentication, request interceptors, and W3C trace propagation while keeping explicit ownership of the connection:
+
+```go
+client := httpclient.New(httpclient.Config{
+	BaseURL: "https://api.example.org",
+	Timeout: 5 * time.Second, // bounds the handshake only, not the open socket
+})
+conn, _, err := client.DialWebSocket(ctx, "/crew", &httpclient.WebSocketOptions{
+	Subprotocols: []string{"forest.v2", "forest.v1"},
+	ReadLimit:    1 << 20,
+}, httpclient.WithBearer(token))
+if err != nil {
+	return err
+}
+defer conn.CloseNow()
+
+if err := wsjson.Write(ctx, conn, forest.WSMessage{Event: "join", Room: "presence-crew", AckID: "j"}); err != nil {
+	return err
+}
+var reply forest.WSReply
+if err := wsjson.Read(ctx, conn, &reply); err != nil {
+	return err
+}
+_ = conn.Close(websocket.StatusNormalClosure, "done")
+```
 
 ## Exercise the complete handshake
 

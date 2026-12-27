@@ -16,6 +16,15 @@ Start with the version **your application builds against**. The installed CLI, t
 
 For an application with several services, [rehearse the upgrade and rollback](/docs/upgrading/rehearsal) with one producer and one consumer first. For a custom MCP server, [update the registration callback](/docs/upgrading/ai-mcp) and check what an existing client discovers.
 
+## Changes in the checkout after v0.8.0
+
+These changes apply when building Forest from source. Review them before replacing a deployed v0.8.0 module.
+
+- **Client IPs.** The default lookup now uses the immediate peer. Set `forest.WithTrustedProxies` to the addresses of your own proxies and check rate-limit keys and audit logs through the actual load balancer. See [proxy configuration](/docs/http-controllers/http-engines#configure-trusted-proxies-and-client-ip-resolution).
+- **Static sites.** `forest.Static` now hides dotfiles and disables directory listings. Check index pages and any required `.well-known` paths. [Configure static serving](/docs/http-controllers/frontends#serve-a-built-frontend-from-forest) to allow specific paths.
+- **Buffered HTTP.** The checkout corrects request framing when the fast engine hands a request to its fallback parser. Use the standard server on v0.8.0. Test pipelined uploads, timeouts and header limits when upgrading.
+- **Go configuration.** Use keyed fields in public configuration structs before refreshing dependencies. Recompile custom middleware and regenerate your OpenAPI document, then compare forms, file uploads and response media types with client expectations.
+
 ## Identify the current version
 
 In the application directory, capture the baseline and keep a clean copy of the working dependency files and deployment artifact.

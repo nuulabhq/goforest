@@ -2,6 +2,18 @@
 
 All notable changes to **Forest** (`github.com/nuulabhq/goforest`) are documented in this file.
 
+## Unreleased
+
+- Correct HTTP request framing across the fast engine's fallback path. Keep the standard Go server on v0.8.0. The optional engine also releases idle request buffers and delays borrowing response buffers until needed.
+- Manage several listeners, TLS, HTTP/2, optional h2c and Unix sockets. The standard managed idle timeout defaults to 120 seconds. Forwarded addresses require an explicitly trusted peer. Only enable the proxy headers your edge replaces.
+- Name routes, generate links, constrain parameters, select by media or host and scope fallbacks to a group. Keep access checks in guards.
+- Bind forms, multipart uploads and custom inputs to typed handlers. Review OpenAPI changes to embedded fields, named operations, media types and generic schema names. Repeated scalar fields are rejected.
+- Serve static files with dotfiles and directory listings disabled by default. Explicitly allow required paths. Add bounded request decompression, optional Brotli and Zstandard codecs and server-side browser sessions.
+- WebSockets require a version 13 GET upgrade and masked client frames. Set the origin policy and message limits for your application. The HTTP client now supports form submissions, streaming transfers and WebSocket connections.
+- Improve small JSON operations, middleware and database lookup admission. Add optional pipelined PostgreSQL and Redis reads. Namespaced cache clearing returns an error when a custom store lacks prefix clearing.
+
+Review [the migration guide](docs/content/19-upgrading.md) before deploying a checkout build.
+
 ## [v0.8.0] — 2026-12-26
 
 Install with `go install github.com/nuulabhq/goforest/cmd/forest@v0.8.0` or update an existing module with `go get github.com/nuulabhq/goforest@v0.8.0`. Both require Go 1.26.0 or later.

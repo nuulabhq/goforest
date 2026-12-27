@@ -24,8 +24,21 @@ type exchange struct {
 }
 
 // answer runs one ordinary request and appends its response to o. It reports
-// whether the connection can carry another request.
-func (s *server) answer(c *conn, message []byte, r *request, o *output) (keep bool) {
+// whether the connection can carry another request. spent is the read buffer if
+// message is the last in it. A slow handler must not hold on to that.
+func (s *server) answer(c *conn, message []byte, spent *[]byte, r *request, o *output) (keep bool) {
+	o.reset()
+	o.head = r.method == http.MethodHead
+	if s.slots != nil {
+		if !s.acquire() {
+			if spent != nil {
+				s.putBuffer(spent)
+			}
+			(&response{o}).fail(http.StatusServiceUnavailable)
+			return false
+		}
+		defer s.release()
+	}
 	// One owned copy holds every string and the body. The read buffer is
 	// reused for the next request, and nothing writes to the copy again.
 	owned := append([]byte(nil), message[r.target:]...)
@@ -40,8 +53,10 @@ func (s *server) answer(c *conn, message []byte, r *request, o *output) (keep bo
 	if c.host != x.req.Host {
 		c.host = string(message[r.host:r.hostEnd]) // do not pin the message
 	}
-	o.reset()
-	x.res.output, o.head = o, r.method == http.MethodHead
+	if spent != nil {
+		s.putBuffer(spent) // message is invalid from here
+	}
+	x.res.output = o
 	defer func() {
 		if v := recover(); v != nil {
 			if v != http.ErrAbortHandler {

@@ -5,6 +5,7 @@ import (
 	"errors"
 	"time"
 
+	"github.com/nuulabhq/goforest/cache/internal/rediskeys"
 	"github.com/redis/go-redis/v9"
 )
 
@@ -23,6 +24,7 @@ type RedisConfig struct {
 // RedisStore implements Store and Tagger over Redis / DragonflyDB.
 type RedisStore struct {
 	rdb        *redis.Client
+	get        func(context.Context, string) *redis.StringCmd
 	owned      bool
 	prefix     string
 	defaultTTL time.Duration
@@ -52,18 +54,33 @@ func NewRedis(cfg RedisConfig) *RedisStore {
 	if ttl <= 0 {
 		ttl = 5 * time.Minute
 	}
-	return &RedisStore{rdb: rdb, owned: owned, prefix: pfx, defaultTTL: ttl}
+	return &RedisStore{rdb: rdb, get: rdb.Get, owned: owned, prefix: pfx, defaultTTL: ttl}
+}
+
+// NewPipelinedRedis batches concurrent reads using go-redis's experimental
+// blocking AutoPipeline. Each Get still waits for its own Redis reply.
+// Writes and invalidation use the normal client. As with NewRedis, the
+// caller must close a supplied client, which owns the shared pipeline.
+func NewPipelinedRedis(cfg RedisConfig) (*RedisStore, error) {
+	store := NewRedis(cfg)
+	reader, err := store.rdb.AutoPipeline()
+	if err != nil {
+		_ = store.Close()
+		return nil, err
+	}
+	store.get = reader.Get
+	return store, nil
 }
 
 func (r *RedisStore) Get(ctx context.Context, key string) ([]byte, bool, error) {
-	b, err := r.rdb.Get(ctx, r.prefix+key).Bytes()
+	b, err := r.get(ctx, r.prefix+key).Result()
 	if errors.Is(err, redis.Nil) {
 		return nil, false, nil
 	}
 	if err != nil {
 		return nil, false, err
 	}
-	return b, true, nil
+	return []byte(b), true, nil
 }
 
 func (r *RedisStore) Set(ctx context.Context, key string, value []byte, ttl time.Duration) error {
@@ -77,40 +94,29 @@ func (r *RedisStore) SetWithTags(ctx context.Context, key string, value []byte, 
 	if ttl <= 0 {
 		ttl = r.defaultTTL
 	}
-	pipe := r.rdb.Pipeline()
-	pipe.Set(ctx, r.prefix+key, value, ttl)
-	for _, tag := range tags {
-		tKey := r.prefix + "tag:" + tag
-		pipe.SAdd(ctx, tKey, r.prefix+key)
-		pipe.Expire(ctx, tKey, ttl)
+	if len(tags) == 0 {
+		return r.Set(ctx, key, value, ttl)
 	}
-	_, err := pipe.Exec(ctx)
-	return err
+	keys := rediskeys.TaggedKeys(r.prefix, key, tags)
+	return r.rdb.Eval(ctx, rediskeys.SetTagged, keys, value, rediskeys.Milliseconds(ttl)).Err()
 }
 
 func (r *RedisStore) InvalidateTag(ctx context.Context, tag string) error {
-	tKey := r.prefix + "tag:" + tag
-	keys, err := r.rdb.SMembers(ctx, tKey).Result()
-	if err != nil {
-		return err
-	}
-	pipe := r.rdb.Pipeline()
-	if len(keys) > 0 {
-		pipe.Del(ctx, keys...)
-	}
-	pipe.Del(ctx, tKey)
-	_, err = pipe.Exec(ctx)
-	return err
+	return r.rdb.Eval(ctx, rediskeys.Invalidate, []string{r.prefix + "tag:" + tag}, r.prefix).Err()
 }
 
 func (r *RedisStore) Delete(ctx context.Context, key string) error {
 	return r.rdb.Del(ctx, r.prefix+key).Err()
 }
 
-func (r *RedisStore) Clear(ctx context.Context) error {
+func (r *RedisStore) Clear(ctx context.Context) error { return r.ClearPrefix(ctx, "") }
+
+// ClearPrefix removes keys starting with the literal prefix within this store.
+func (r *RedisStore) ClearPrefix(ctx context.Context, prefix string) error {
+	pattern := rediskeys.Pattern(r.prefix + prefix)
 	var cursor uint64
 	for {
-		keys, next, err := r.rdb.Scan(ctx, cursor, r.prefix+"*", 200).Result()
+		keys, next, err := r.rdb.Scan(ctx, cursor, pattern, 200).Result()
 		if err != nil {
 			return err
 		}
@@ -209,4 +215,15 @@ func (t *TieredStore) Delete(ctx context.Context, key string) error {
 func (t *TieredStore) Clear(ctx context.Context) error {
 	_ = t.l1.Clear(ctx)
 	return t.l2.Clear(ctx)
+}
+
+// ClearPrefix clears only the requested keys in each tier.
+func (t *TieredStore) ClearPrefix(ctx context.Context, prefix string) error {
+	if _, ok := t.l1.(PrefixClearer); !ok {
+		return ErrPrefixClearUnsupported
+	}
+	if _, ok := t.l2.(PrefixClearer); !ok {
+		return ErrPrefixClearUnsupported
+	}
+	return errors.Join(clearPrefix(ctx, t.l1, prefix), clearPrefix(ctx, t.l2, prefix))
 }
