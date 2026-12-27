@@ -1,6 +1,6 @@
 # Choose an HTTP engine
 
-Serve a bounded JSON API with Forest’s optional fasthttp engine, test its limits and switch back to the standard Go server without changing your routes.
+Choose between the standard Go server and the optional fast engine, run both in one application and verify which one handles each listener.
 
 ## Run a small API
 
@@ -58,6 +58,97 @@ curl -i http://127.0.0.1:8080/trails -H 'Content-Type: application/json' -d '{"n
 ```
 
 Expect HTTP 200 with `{"id":"cedar"}` and HTTP 201 with `{"name":"Cedar Loop"}`. A second JSON value or a missing name returns 400. An upload over 64 KiB returns 413 before the handler runs. The configured limits apply to this listener, including routes registered by modules.
+
+## Choose automatically or override the engine
+
+In the checkout after v0.8.0, add `.Buffered()` to each route whose entire pipeline works with a bounded request and response. Include middleware, guards, filters and any library the route calls in that decision. Replace the app construction above with these lines and import `os`.
+
+```go
+mode := forest.HTTPMode(os.Getenv("FOREST_HTTP_MODE"))
+app := forest.New(nil, forest.WithHTTPMode(mode, engine))
+```
+
+For example, a small read can declare its requirements at registration.
+
+```go
+app.Router().GET("/trails/:id", func(c *forest.Ctx) error {
+	return c.OK(map[string]string{"id": c.Param("id")})
+}).Buffered()
+```
+
+| Value your program passes to `WithHTTPMode` | What happens at startup |
+| --- | --- |
+| `auto` or empty | Forest uses the supplied engine for a compatible HTTP/1.1 listener when every available route and fallback is marked. Otherwise it chooses `net/http`. |
+| `default` | Force the standard Go server. |
+| `fast` | Force the supplied engine even for unmarked routes. A missing engine or incompatible server options cause a startup error. |
+
+An unknown value fails startup. Forest reads no environment variable on its own. Without either engine option, the default stays `net/http`. An existing `WithHTTPEngine(engine)` call pins that engine. If you supply both options, the last one wins.
+
+**Auto checks compatibility at startup.** Forest can see a declared route contract, TLS settings and server hooks. It cannot predict whether the handler will wait for a database, write a stream or be faster with a particular driver. TLS, h2c, standard-only settings and unmarked routes keep auto on the standard server. Built-in health and readiness routes are marked. The OpenAPI endpoints and ordinary Go handlers start unmarked.
+
+The listener owns parsing, connection reuse and writes. Forest never retries a handler on a different engine. A client could otherwise create an order twice. If the service must enforce an upload limit on both engines, use `forest.BodyLimit` in the route pipeline and configure the proxy. The engine's upload cap, queue limit and handler timeout only apply when that engine is running.
+
+## Use both engines in one process
+
+Replace `main.go` with the following program. It serves the full application on port 8080. The second listener on port 8081 exposes only the routes marked `.Buffered()`. Both listeners share providers, guards and shutdown hooks.
+
+```go
+// Requires Forest after v0.8.0.
+package main
+
+import (
+	"context"
+	"log"
+	"os"
+	"os/signal"
+	"syscall"
+
+	"github.com/nuulabhq/goforest"
+	"github.com/nuulabhq/goforest/fastengine"
+)
+
+func main() {
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	defer stop()
+
+	mode := forest.HTTPMode(os.Getenv("FOREST_HTTP_MODE"))
+	app := forest.New(nil, forest.WithHTTPMode(mode, fastengine.New()))
+	app.Router().GET("/trails/:id", func(c *forest.Ctx) error {
+		return c.OK(map[string]string{"id": c.Param("id")})
+	}).Buffered()
+	app.Router().GET("/events", func(c *forest.Ctx) error {
+		stream, err := c.SSE()
+		if err != nil {
+			return err
+		}
+		return stream.SendEvent(forest.SSEEvent{Data: "ready"})
+	})
+
+	err := app.ServeListeners(ctx,
+		forest.ListenerConfig{Name: "web", Addr: "127.0.0.1:8080", Mode: forest.HTTPDefault},
+		forest.ListenerConfig{Name: "api", Addr: "127.0.0.1:8081", BufferedOnly: true},
+	)
+	if err != nil {
+		log.Fatal(err)
+	}
+}
+```
+
+```bash
+FOREST_HTTP_MODE=auto go run .
+# In another terminal
+curl -i http://127.0.0.1:8081/trails/cedar
+curl -N http://127.0.0.1:8080/events
+curl -i http://127.0.0.1:8081/events
+```
+
+Expect JSON with status 200, a single `data: ready` event, then a 404. Stop and restart with `FOREST_HTTP_MODE=default go run .` to move the API back to the standard server. Its route restriction stays in effect. With `fast`, only the API switches because the web listener explicitly requests `HTTPDefault`.
+
+For one public URL, route `/trails/` at the reverse proxy to the API listener and send everything else to the web listener. Forward the original path. Keep both ports private. A listener without `BufferedOnly` exposes the full app. A restricted listener returns 404 for unmarked matches and method mismatches. A restricted listener never redirects a rejected request to a wildcard or a second engine. Authorization still belongs in the application.
+
+Check `engine`, `engine_reason` and `buffered_only` in startup logs or inspect `handle.Listeners()` after `app.Start`. A listener with an explicit `Engine` and no `Mode` pins that engine. A listener can also choose `HTTPAuto` or `HTTPFast` with its own `Engine`. Combining `HTTPDefault` with an explicit listener engine is an error.
+
+The fast engine changes garbage collection settings for the entire Go process, including work handled by the standard listener. Use separate processes for independent memory budgets.
 
 ## Pick limits for your workload
 
@@ -154,7 +245,7 @@ When the engine sets the default percentage it logs `gc_percent=400`. Run a repr
 
 Choose one engine per managed listener. Keep the default for WebSockets, server-sent events, flush-based NDJSON or chunks, large file streams, response trailers, and handlers that rely on disconnect notification. The buffered engine rejects upgrades and Forest’s flush-based stream helpers with 501. It does not automatically switch engines for a particular path. Other writes, including a file copied to the response, count against the response limit.
 
-To switch back, remove `forest.WithHTTPEngine(engine)` and the unused configuration, then restart the service. Go still honors `GOGC` and `GOMEMLIMIT` from the environment. If a separate HTTP server calls `app.ServeHTTP`, that server already owns the transport. For HTTP/2 use an appropriately configured standard Go server or terminate it at a proxy.
+To switch back from the first example, remove `forest.WithHTTPEngine(engine)` and the unused configuration, then restart the service. Go still honors `GOGC` and `GOMEMLIMIT` from the environment. If a separate HTTP server calls `app.ServeHTTP`, that server already owns the transport. For HTTP/2 use an appropriately configured standard Go server or terminate it at a proxy.
 
 ## Verify the change
 

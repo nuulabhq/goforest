@@ -154,6 +154,7 @@ type App struct {
 	notFoundFilters   []ExceptionFilter
 	hasGlobalPipeline bool
 	httpEngine        HTTPEngine
+	httpMode          HTTPMode
 	httpRun           *httpRun
 	serverCfg         *ServerConfig
 	serverConfigErr   error
@@ -546,7 +547,7 @@ func (a *App) ListenContext(ctx context.Context, addr string) error {
 
 // ServeHTTP implements http.Handler.
 func (a *App) ServeHTTP(w http.ResponseWriter, r *http.Request) {
-	a.serve(w, newCtx(w, r, a.container), r.Method, r.URL.Path)
+	a.serve(w, newCtx(w, r, a.container), r.Method, r.URL.Path, false)
 }
 
 // The default listener owns the request, so a Forest handler that only
@@ -555,10 +556,10 @@ func (a *App) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 func (a *App) serveManaged(w http.ResponseWriter, r *http.Request) {
 	c := newCtx(w, nil, a.container)
 	c.managed = r
-	a.serve(w, c, r.Method, r.URL.Path)
+	a.serve(w, c, r.Method, r.URL.Path, false)
 }
 
-func (a *App) serve(w http.ResponseWriter, ctx *Ctx, method, requestPath string) {
+func (a *App) serve(w http.ResponseWriter, ctx *Ctx, method, requestPath string, bufferedOnly bool) {
 	// Initialization belongs to the app. A disconnected first client must
 	// not cancel startup for every subsequent request.
 	if !a.initPhase.done.Load() {
@@ -580,6 +581,11 @@ func (a *App) serve(w http.ResponseWriter, ctx *Ctx, method, requestPath string)
 	entry, allowed := a.tree.match(method, path, reqVersion, ctx)
 	if entry == nil && len(allowed) == 0 && len(a.tree.fallbacks) > 0 {
 		entry = a.tree.matchFallback(method, path, reqVersion, ctx)
+	}
+	// Filter the winning match only. Skipping an unmarked route during
+	// lookup could select a less specific route with different guards.
+	if bufferedOnly && (entry == nil || !entry.info.Buffered) {
+		entry, allowed = nil, nil
 	}
 	if entry != nil {
 		ctx.route = entry
@@ -603,23 +609,28 @@ func (a *App) serve(w http.ResponseWriter, ctx *Ctx, method, requestPath string)
 		return
 	}
 
-	// Run global middleware + exception filters for 405 / 404 (so CORS, RequestID, Logger apply!)
-	notFoundHandler := func(c *Ctx) error {
-		if len(allowed) > 0 {
-			c.SetHeader("Allow", strings.Join(allowed, ", "))
-			return MethodNotAllowed("method %s not allowed on %s", method, requestPath)
-		}
-		return NotFound("route %s %s not found", method, requestPath)
+	// A miss still runs global middleware and filters. Only build a closure
+	// when a pipeline actually needs it. Keep the original request target
+	// even if middleware rewrites the request before invoking next.
+	var err error
+	if a.hasGlobalPipeline {
+		err = composeHandlers(a.pipeline, func(c *Ctx) error {
+			return unmatchedRoute(c, method, requestPath, allowed)
+		})(ctx)
+	} else {
+		err = unmatchedRoute(ctx, method, requestPath, allowed)
 	}
-	if !a.hasGlobalPipeline {
-		if err := notFoundHandler(ctx); err != nil {
-			catchRouteError(ctx, a.notFoundFilters, err)
-		}
-		return
-	}
-	if err := composeHandlers(a.pipeline, notFoundHandler)(ctx); err != nil {
+	if err != nil {
 		catchRouteError(ctx, a.notFoundFilters, err)
 	}
+}
+
+func unmatchedRoute(c *Ctx, method, path string, allowed []string) error {
+	if len(allowed) > 0 {
+		c.SetHeader("Allow", strings.Join(allowed, ", "))
+		return MethodNotAllowed("method %s not allowed on %s", method, path)
+	}
+	return NotFound("route %s %s not found", method, path)
 }
 
 func trimSlashes(p string) string {
@@ -667,7 +678,7 @@ func (a *App) mountHealthRoutes() {
 			"version":        a.version,
 			"uptime_seconds": int(time.Since(a.startedAt).Seconds()),
 		})
-	}).Version(VersionNeutral).Summary("Liveness health check")
+	}).Buffered().Version(VersionNeutral).Summary("Liveness health check")
 
 	r.GET("/ready", func(c *Ctx) error {
 		if a.IsShuttingDown() {
@@ -689,7 +700,7 @@ func (a *App) mountHealthRoutes() {
 			"status": state,
 			"checks": details,
 		})
-	}).Version(VersionNeutral).Summary("Readiness probe with health indicators")
+	}).Buffered().Version(VersionNeutral).Summary("Readiness probe with health indicators")
 }
 
 func (a *App) mountOpenAPIRoutes() {

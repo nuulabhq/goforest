@@ -97,7 +97,7 @@ func Logger(logger *slog.Logger) Middleware {
 
 // CORSConfig configures Cross-Origin Resource Sharing headers.
 type CORSConfig struct {
-	AllowOrigins     []string
+	AllowOrigins []string
 	// AllowOriginFunc dynamically evaluates origins (e.g. wildcard subdomains like *.forest.dev).
 	AllowOriginFunc  func(origin string) bool
 	AllowMethods     []string
@@ -183,12 +183,25 @@ func matchOrigin(origin string, allowed []string) string {
 
 // SecurityHeaders adds sensible default HTTP security response headers.
 func SecurityHeaders() Middleware {
+	const noSniff, deny, referrer, xss = "nosniff", "DENY", "strict-origin-when-cross-origin", "0"
 	return func(next HandlerFunc) HandlerFunc {
 		return func(ctx *Ctx) error {
-			ctx.SetHeader("X-Content-Type-Options", "nosniff")
-			ctx.SetHeader("X-Frame-Options", "DENY")
-			ctx.SetHeader("Referrer-Policy", "strict-origin-when-cross-origin")
-			ctx.SetHeader("X-XSS-Protection", "0")
+			// Ordinary writers need independent, mutable header slices. Keep
+			// the four values in one per-response allocation, with each
+			// slice capped so appends never overwrite an adjacent value.
+			if ctx.res.engine() == nil {
+				h := ctx.res.Header()
+				v := [4]string{noSniff, deny, referrer, xss}
+				h["X-Content-Type-Options"] = v[0:1:1]
+				h["X-Frame-Options"] = v[1:2:2]
+				h["Referrer-Policy"] = v[2:3:3]
+				h["X-Xss-Protection"] = v[3:4:4]
+			} else {
+				ctx.SetHeader("X-Content-Type-Options", noSniff)
+				ctx.SetHeader("X-Frame-Options", deny)
+				ctx.SetHeader("Referrer-Policy", referrer)
+				ctx.SetHeader("X-XSS-Protection", xss)
+			}
 			return next(ctx)
 		}
 	}

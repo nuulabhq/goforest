@@ -114,6 +114,9 @@ func (e Engine) NewServer(cfg forest.HTTPServerConfig) (forest.HTTPServer, error
 		s.slots = make(chan struct{}, e.MaxActiveHandlers)
 		s.stopping = make(chan struct{})
 	}
+	for i := range s.scopes {
+		s.scopes[i].server = s
+	}
 	s.app, _ = cfg.Handler.(bufferedHandler)
 	s.setDate(time.Now())
 	s.slack = time.Second
@@ -161,6 +164,8 @@ type server struct {
 	date            atomic.Pointer[string]
 	mu              sync.Mutex
 	conns           map[*conn]struct{}
+	tracked         uint64 // connections so far
+	scopes          [scopeCount]scope
 	readSize        int
 	small, large    sync.Pool // read buffers for connections
 	log             *slog.Logger
@@ -339,12 +344,13 @@ func (s *server) handle(fc *fasthttp.RequestCtx) {
 		}
 		defer s.release()
 	}
+	parent := s.scope(fc.ConnID()).context()
 	var ctx context.Context
 	var cancel context.CancelFunc
 	if s.config.HandlerTimeout > 0 {
-		ctx, cancel = context.WithTimeout(s.base, s.config.HandlerTimeout)
+		ctx, cancel = context.WithTimeout(parent, s.config.HandlerTimeout)
 	} else {
-		ctx, cancel = context.WithCancel(s.base)
+		ctx, cancel = context.WithCancel(parent)
 	}
 	r := req.WithContext(ctx)
 	defer func() {

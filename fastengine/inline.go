@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"net/http"
+	"sync"
 	"sync/atomic"
 	"time"
 	"unsafe"
@@ -66,12 +67,12 @@ func (s *server) answer(c *conn, message []byte, spent *[]byte, r *request, o *o
 		}
 		keep, x.res.output = !o.close, nil
 	}()
-	x.ctx.server = s
+	x.ctx.scope = c.scope
 	x.req.Context = &x.ctx
 	defer x.ctx.finish()
 	expired := func() bool { return false }
 	if s.config.HandlerTimeout > 0 {
-		ctx, cancel := context.WithTimeout(s.base, s.config.HandlerTimeout)
+		ctx, cancel := context.WithTimeout(c.scope.context(), s.config.HandlerTimeout)
 		defer cancel()
 		x.req.Context = ctx
 		// The application may replace the request's context, but not this one.
@@ -86,11 +87,36 @@ func (s *server) answer(c *conn, message []byte, spent *[]byte, r *request, o *o
 	return
 }
 
-// requestContext is cancelled when its request ends. Most handlers never wait
-// on it, so it registers with the server's context only when one does.
-type requestContext struct {
+// scope is a child of the server's context shared by some of the connections.
+// A cancelable context locks its parent when it starts and when it ends, so
+// registering every request with the server's context would make all of them
+// wait for one mutex. Cancelling the server's context still reaches each
+// request before the cancel function returns.
+type scope struct {
 	server *server
-	live   atomic.Pointer[liveContext] // nil, finished, or a registered context
+	once   sync.Once
+	ctx    context.Context
+	cancel context.CancelFunc // never needed, since the server's context ends it
+	_      [64]byte           // keep neighbours off this cache line
+}
+
+// The scopes of a server. More of them than processors makes it unlikely that
+// two busy connections share one.
+const scopeCount = 64
+
+func (s *server) scope(connection uint64) *scope { return &s.scopes[connection%scopeCount] }
+
+// context is called only while serving, once the server's context is final.
+func (p *scope) context() context.Context {
+	p.once.Do(func() { p.ctx, p.cancel = context.WithCancel(p.server.base) })
+	return p.ctx
+}
+
+// requestContext is cancelled when its request ends. Most handlers never wait
+// on it, so it registers with its scope only when one does.
+type requestContext struct {
+	scope *scope
+	live  atomic.Pointer[liveContext] // nil, finished, or a registered context
 }
 
 type liveContext struct {
@@ -105,9 +131,9 @@ var finished = new(liveContext)
 func (c *requestContext) current() (ctx context.Context, done bool) {
 	switch live := c.live.Load(); live {
 	case nil:
-		return c.server.base, false
+		return c.scope.server.base, false
 	case finished:
-		return c.server.base, true
+		return c.scope.server.base, true
 	default:
 		return live, false // it reports its own cancellation
 	}
@@ -119,7 +145,7 @@ func (c *requestContext) Done() <-chan struct{} {
 		if live != nil && live != finished {
 			return live.Done()
 		}
-		ctx, cancel := context.WithCancel(c.server.base)
+		ctx, cancel := context.WithCancel(c.scope.context())
 		if live == finished {
 			cancel()
 		}
@@ -136,7 +162,7 @@ func (c *requestContext) finish() {
 	}
 }
 
-func (c *requestContext) Deadline() (time.Time, bool) { return c.server.base.Deadline() }
+func (c *requestContext) Deadline() (time.Time, bool) { return c.scope.server.base.Deadline() }
 
 func (c *requestContext) Err() error {
 	ctx, done := c.current()

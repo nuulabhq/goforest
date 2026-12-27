@@ -11,6 +11,7 @@ import (
 
 // RouteInfo describes a registered route for introspection, CLI tables, and OpenAPI.
 type RouteInfo struct {
+	Buffered    bool // Declared safe for buffered HTTP/1.1 by RouteBuilder.Buffered.
 	Name        string
 	Method      string
 	Path        string
@@ -358,6 +359,8 @@ type constrainedChild struct {
 
 // routeNode is a segment trie node for fast HTTP path dispatch.
 type routeNode struct {
+	staticPrefix      string                // collapsed multi-segment single-child static chain
+	staticTarget      *routeNode            // destination node for staticPrefix
 	staticSlice       []staticChild         // small nodes avoid a map allocation
 	staticChildren    map[string]*routeNode // used only above maxStaticSlice
 	constrainedParams []constrainedChild    // checked after static, before unconstrained param
@@ -455,8 +458,58 @@ func (t *routeTree) rebuild() {
 	for _, fb := range t.fallbacks {
 		t.indexFallback(fb)
 	}
+	t.root.compressStaticChain()
 	t.rebuildNames()
 	t.dirty = false
+}
+
+// A prefix may skip only nodes with a single possible continuation.
+// Stop before every handler or alternative so ordinary backtracking and
+// method, version and predicate selection still run at the target.
+func (cur *routeNode) onlyStaticChild() bool {
+	return len(cur.handlers) == 0 && len(cur.constrainedParams) == 0 &&
+		cur.paramChild == nil && cur.wildcardChild == nil &&
+		len(cur.staticSlice) == 1 && len(cur.staticChildren) == 0
+}
+
+// A partial segment (e.g. /posts matching /postscript) is never a match.
+func cutStaticPrefix(path, prefix string) (string, bool) {
+	rest, ok := strings.CutPrefix(path, prefix)
+	if !ok || rest == "" {
+		return rest, ok
+	}
+	return strings.CutPrefix(rest, "/")
+}
+
+func (cur *routeNode) compressStaticChain() {
+	if cur.onlyStaticChild() && cur.staticSlice[0].node.onlyStaticChild() {
+		var prefix strings.Builder
+		prefix.WriteString(cur.staticSlice[0].seg)
+		target := cur.staticSlice[0].node
+		for target.onlyStaticChild() {
+			prefix.WriteByte('/')
+			prefix.WriteString(target.staticSlice[0].seg)
+			target = target.staticSlice[0].node
+		}
+		cur.staticPrefix, cur.staticTarget = prefix.String(), target
+		target.compressStaticChain()
+		return
+	}
+	for i := range cur.staticSlice {
+		cur.staticSlice[i].node.compressStaticChain()
+	}
+	for _, child := range cur.staticChildren {
+		child.compressStaticChain()
+	}
+	for i := range cur.constrainedParams {
+		cur.constrainedParams[i].node.compressStaticChain()
+	}
+	if cur.paramChild != nil {
+		cur.paramChild.compressStaticChain()
+	}
+	if cur.wildcardChild != nil {
+		cur.wildcardChild.compressStaticChain()
+	}
 }
 
 func (t *routeTree) finalize() error {
@@ -692,6 +745,8 @@ func (t *routeTree) indexEntry(entry *routeEntry) {
 	skip := 0
 	paramOrdinal := 0
 	for i, seg := range segs {
+		cur.staticPrefix = ""
+		cur.staticTarget = nil
 		if strings.HasPrefix(seg, "*") {
 			name := strings.TrimPrefix(seg, "*")
 			if name == "" {
@@ -739,6 +794,8 @@ func (t *routeTree) indexEntry(entry *routeEntry) {
 		}
 		cur = next
 	}
+	cur.staticPrefix = ""
+	cur.staticTarget = nil
 	if cur.handlers == nil {
 		cur.handlers = make(map[string][]*routeEntry)
 	}
@@ -842,8 +899,7 @@ func (t *routeTree) match(method, path, reqVersion string, ctx *Ctx) (*routeEntr
 }
 
 func (t *routeTree) matchAdvanced(method, path, reqVersion string, rm RouteMatch) (*routeEntry, []string) {
-	var allowed []string
-	entry, _ := t.matchNodeAdvanced(t.root, method, path, reqVersion, rm, &allowed)
+	entry, _, allowed := t.matchNodeAdvanced(t.root, method, path, reqVersion, rm)
 	if entry != nil {
 		return entry, nil
 	}
@@ -853,7 +909,7 @@ func (t *routeTree) matchAdvanced(method, path, reqVersion string, rm RouteMatch
 	return nil, allowed
 }
 
-func (t *routeTree) matchNodeAdvanced(cur *routeNode, method, path, reqVersion string, rm RouteMatch, allowed *[]string) (*routeEntry, bool) {
+func (t *routeTree) matchNodeAdvanced(cur *routeNode, method, path, reqVersion string, rm RouteMatch) (*routeEntry, bool, []string) {
 	for {
 		if path == "" {
 			if len(cur.handlers) > 0 {
@@ -861,65 +917,79 @@ func (t *routeTree) matchNodeAdvanced(cur *routeNode, method, path, reqVersion s
 					switch method {
 					case http.MethodGet:
 						if entry := cur.getEntry; entry != nil {
-							return entry, true
+							return entry, true, nil
 						}
 					case http.MethodPost:
 						if entry := cur.postEntry; entry != nil {
-							return entry, true
+							return entry, true, nil
 						}
 					case http.MethodPut:
 						if entry := cur.putEntry; entry != nil {
-							return entry, true
+							return entry, true, nil
 						}
 					case http.MethodPatch:
 						if entry := cur.patchEntry; entry != nil {
-							return entry, true
+							return entry, true, nil
 						}
 					case http.MethodDelete:
 						if entry := cur.deleteEntry; entry != nil {
-							return entry, true
+							return entry, true, nil
 						}
 					}
 				}
 				if list, ok := cur.handlers[method]; ok {
 					if entry := t.selectCandidateEntry(list, reqVersion, rm); entry != nil {
-						return entry, true
+						return entry, true, nil
 					}
 				}
 				if method == http.MethodHead {
 					if reqVersion == "" && cur.getEntry != nil {
-						return cur.getEntry, true
+						return cur.getEntry, true, nil
 					}
 					if list, ok := cur.handlers[http.MethodGet]; ok {
 						if entry := t.selectCandidateEntry(list, reqVersion, rm); entry != nil {
-							return entry, true
+							return entry, true, nil
 						}
 					}
 				}
+				var allowed []string
 				claimed := false
 				for m, list := range cur.handlers {
 					if hasPredicateMatch(list, rm) {
 						claimed = true
-						*allowed = appendUniqueString(*allowed, m)
+						allowed = appendUniqueString(allowed, m)
 					}
 				}
 				if claimed {
-					return nil, true
+					return nil, true, allowed
 				}
 			}
 			if cur.wildcardChild != nil && len(cur.wildcardChild.handlers) > 0 {
-				return t.matchNodeAdvanced(cur.wildcardChild, method, "", reqVersion, rm, allowed)
+				return t.matchNodeAdvanced(cur.wildcardChild, method, "", reqVersion, rm)
 			}
-			return nil, false
+			return nil, false, nil
 		}
 
-		seg, rest := splitRouteSegment(path)
+		if cur.staticPrefix != "" {
+			rest, ok := cutStaticPrefix(path, cur.staticPrefix)
+			if !ok {
+				return nil, false, nil
+			}
+			cur, path = cur.staticTarget, rest
+			continue
+		}
+		var seg, rest string
+		if i := strings.IndexByte(path, '/'); i >= 0 {
+			seg, rest = path[:i], path[i+1:]
+		} else {
+			seg = path
+		}
 
 		// Pure static chain fast path: no branching, no recursion.
 		if len(cur.constrainedParams) == 0 && cur.paramChild == nil && cur.wildcardChild == nil {
 			next := cur.findStatic(seg)
 			if next == nil {
-				return nil, false
+				return nil, false, nil
 			}
 			cur = next
 			path = rest
@@ -928,14 +998,10 @@ func (t *routeTree) matchNodeAdvanced(cur *routeNode, method, path, reqVersion s
 
 		// 1. Static match (highest precedence).
 		if next := cur.findStatic(seg); next != nil {
-			var staticAllowed []string
-			if entry, claimed := t.matchNodeAdvanced(next, method, rest, reqVersion, rm, &staticAllowed); entry != nil {
-				return entry, true
+			if entry, claimed, staticAllowed := t.matchNodeAdvanced(next, method, rest, reqVersion, rm); entry != nil {
+				return entry, true, nil
 			} else if claimed {
-				for _, m := range staticAllowed {
-					*allowed = appendUniqueString(*allowed, m)
-				}
-				return nil, true
+				return nil, true, staticAllowed
 			}
 		}
 
@@ -943,44 +1009,40 @@ func (t *routeTree) matchNodeAdvanced(cur *routeNode, method, path, reqVersion s
 		// Sibling constraints share this precedence tier; if any sibling claims
 		// the path & predicates (e.g. wrong method/version) and no sibling
 		// matches, stop before falling through to unconstrained param or wildcard.
+		var allowed []string
 		constrainedClaimed := false
 		for i := range cur.constrainedParams {
 			if !cur.constrainedParams[i].constraint.MatchParam(seg) {
 				continue
 			}
-			var branchAllowed []string
-			if entry, claimed := t.matchNodeAdvanced(cur.constrainedParams[i].node, method, rest, reqVersion, rm, &branchAllowed); entry != nil {
-				return entry, true
+			if entry, claimed, branchAllowed := t.matchNodeAdvanced(cur.constrainedParams[i].node, method, rest, reqVersion, rm); entry != nil {
+				return entry, true, nil
 			} else if claimed {
 				constrainedClaimed = true
 				for _, m := range branchAllowed {
-					*allowed = appendUniqueString(*allowed, m)
+					allowed = appendUniqueString(allowed, m)
 				}
 			}
 		}
 		if constrainedClaimed {
-			return nil, true
+			return nil, true, allowed
 		}
 
 		// 3. Unconstrained parameter match (:id or {id}).
 		if cur.paramChild != nil {
-			var paramAllowed []string
-			if entry, claimed := t.matchNodeAdvanced(cur.paramChild, method, rest, reqVersion, rm, &paramAllowed); entry != nil {
-				return entry, true
+			if entry, claimed, paramAllowed := t.matchNodeAdvanced(cur.paramChild, method, rest, reqVersion, rm); entry != nil {
+				return entry, true, nil
 			} else if claimed {
-				for _, m := range paramAllowed {
-					*allowed = appendUniqueString(*allowed, m)
-				}
-				return nil, true
+				return nil, true, paramAllowed
 			}
 		}
 
 		// 4. Wildcard match (*filepath).
 		if cur.wildcardChild != nil {
-			return t.matchNodeAdvanced(cur.wildcardChild, method, "", reqVersion, rm, allowed)
+			return t.matchNodeAdvanced(cur.wildcardChild, method, "", reqVersion, rm)
 		}
 
-		return nil, false
+		return nil, false, nil
 	}
 }
 
@@ -1203,7 +1265,20 @@ func (cur *routeNode) matchNode(path string) *routeNode {
 			}
 			return nil
 		}
-		seg, rest := splitRouteSegment(path)
+		if cur.staticPrefix != "" {
+			rest, ok := cutStaticPrefix(path, cur.staticPrefix)
+			if !ok {
+				return nil
+			}
+			cur, path = cur.staticTarget, rest
+			continue
+		}
+		var seg, rest string
+		if i := strings.IndexByte(path, '/'); i >= 0 {
+			seg, rest = path[:i], path[i+1:]
+		} else {
+			seg = path
+		}
 
 		// 1. Static match (highest precedence)
 		if next := cur.findStatic(seg); next != nil {

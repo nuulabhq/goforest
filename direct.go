@@ -45,6 +45,10 @@ type BufferedRequest struct {
 // [Ctx.Request] builds one on first use, so handlers and middleware see no
 // difference.
 func (a *App) ServeBuffered(w http.ResponseWriter, r *BufferedRequest) {
+	a.serveBuffered(w, r, false)
+}
+
+func (a *App) serveBuffered(w http.ResponseWriter, r *BufferedRequest, bufferedOnly bool) {
 	ctx := &r.ctx
 	ctx.init(w, a.container)
 	ctx.direct = r
@@ -54,7 +58,7 @@ func (a *App) ServeBuffered(w http.ResponseWriter, r *BufferedRequest) {
 			_ = r.MultipartForm.RemoveAll()
 		}
 	}()
-	a.serve(w, ctx, r.Method, r.path())
+	a.serve(w, ctx, r.Method, r.path(), bufferedOnly)
 }
 
 // directWriter is implemented by engines which can respond without a header
@@ -133,6 +137,10 @@ func (b *BufferedRequest) httpRequest(bodyUsed bool) *http.Request {
 		}
 		r.Body = io.NopCloser(bytes.NewReader(body))
 	}
+	if b.Header == "" {
+		r.Header = make(http.Header)
+		return r
+	}
 	n := strings.Count(b.Header, "\n")
 	r.Header = make(http.Header, n)
 	values := make([]string, n+1)
@@ -142,7 +150,7 @@ func (b *BufferedRequest) httpRequest(bodyUsed bool) *http.Request {
 		if name, value, rest, ok = nextHeader(rest); !ok {
 			break
 		}
-		name = http.CanonicalHeaderKey(name)
+		name = canonicalHeaderKey(name)
 		if name == "Host" {
 			continue // promoted to Request.Host
 		}
@@ -154,7 +162,9 @@ func (b *BufferedRequest) httpRequest(bodyUsed bool) *http.Request {
 		r.Header[name] = values[:1:1]
 		values = values[1:]
 	}
-	r.Close = httpguts.HeaderValuesContainsToken(r.Header["Connection"], "close")
+	if conn := r.Header["Connection"]; len(conn) > 0 {
+		r.Close = httpguts.HeaderValuesContainsToken(conn, "close")
+	}
 	return r
 }
 
@@ -169,7 +179,7 @@ func nextHeader(block string) (name, value, rest string, ok bool) {
 
 // header matches http.Header.Get on the request httpRequest builds.
 func (b *BufferedRequest) header(key string) string {
-	if key == "" || equalASCII(key, "Host") || strings.IndexByte(key, ':') >= 0 {
+	if b.Header == "" || key == "" || equalASCII(key, "Host") || strings.IndexByte(key, ':') >= 0 {
 		return ""
 	}
 	for rest := b.Header; rest != ""; {

@@ -236,17 +236,29 @@ type ListenerConfig struct {
 	// Engine optionally overrides the App's HTTPEngine for this listener only.
 	Engine HTTPEngine
 
+	// Mode overrides WithHTTPMode for this listener. An explicit Engine
+	// without a Mode pins that engine. HTTPDefault uses net/http even if
+	// the App has a custom engine.
+	Mode HTTPMode
+
+	// BufferedOnly exposes only routes marked with RouteBuilder.Buffered,
+	// even when HTTPAuto selects net/http. Other matches return 404.
+	BufferedOnly bool
+
 	// Server optionally overrides the App's ServerConfig for this listener only.
 	Server *ServerConfig
 }
 
 // ListenerInfo describes an active bound listener managed by a ServerHandle.
 type ListenerInfo struct {
-	Name    string
-	Network string
-	Addr    net.Addr
-	TLS     bool
-	H2C     bool
+	Name         string
+	Network      string
+	Addr         net.Addr
+	TLS          bool
+	H2C          bool
+	Engine       string // "net/http" or the concrete type of the selected engine.
+	EngineReason string // Startup decision, including any automatic fallback.
+	BufferedOnly bool
 }
 
 // ServerHandle controls one or more running managed listeners for an App.
@@ -470,6 +482,7 @@ func (a *App) Start(ctx context.Context, listeners ...ListenerConfig) (*ServerHa
 		}
 	}
 	for _, p := range prepared {
+		p.selectRoutes(a.tree)
 		ep, err := bindListener(ctx, p)
 		if err != nil {
 			closeOpened()
@@ -583,6 +596,7 @@ func (a *App) Start(ctx context.Context, listeners ...ListenerConfig) (*ServerHa
 			"addr", info.Addr.String(),
 			"tls", info.TLS,
 			"h2c", info.H2C,
+			"engine", info.Engine, "engine_reason", info.EngineReason, "buffered_only", info.BufferedOnly,
 			"routes", len(a.tree.routes),
 		)
 	}
@@ -644,14 +658,15 @@ func (a *App) configValidationError() error {
 }
 
 type preparedListener struct {
-	cfg       ListenerConfig
-	serverCfg ServerConfig
-	engine    HTTPEngine
-	tlsConfig *tls.Config
-	enableH2C bool
-	disableH2 bool
-	isTLS     bool
-	wrapTLS   bool
+	cfg          ListenerConfig
+	serverCfg    ServerConfig
+	engine       HTTPEngine
+	engineReason string
+	tlsConfig    *tls.Config
+	enableH2C    bool
+	disableH2    bool
+	isTLS        bool
+	wrapTLS      bool
 }
 
 func (a *App) prepareListenerConfig(cfg ListenerConfig) (preparedListener, error) {
@@ -684,14 +699,9 @@ func (a *App) prepareListenerConfig(cfg ListenerConfig) (preparedListener, error
 		sc = *cfg.Server
 	}
 
-	engine := a.httpEngine
-	if cfg.Engine != nil {
-		engine = cfg.Engine
-	}
-	if engine != nil {
-		if err := checkCustomEngineServerConfig(engine, sc); err != nil {
-			return preparedListener{}, err
-		}
+	engine, reason, err := a.listenerEngine(cfg, sc)
+	if err != nil {
+		return preparedListener{}, err
 	}
 
 	disableH2 := cfg.DisableHTTP2 || sc.DisableHTTP2
@@ -755,14 +765,15 @@ func (a *App) prepareListenerConfig(cfg ListenerConfig) (preparedListener, error
 	}
 
 	return preparedListener{
-		cfg:       cfg,
-		serverCfg: sc,
-		engine:    engine,
-		tlsConfig: tlsCfg,
-		enableH2C: enableH2C,
-		disableH2: disableH2,
-		isTLS:     isTLS,
-		wrapTLS:   wrapTLS,
+		cfg:          cfg,
+		serverCfg:    sc,
+		engine:       engine,
+		engineReason: reason,
+		tlsConfig:    tlsCfg,
+		enableH2C:    enableH2C,
+		disableH2:    disableH2,
+		isTLS:        isTLS,
+		wrapTLS:      wrapTLS,
 	}, nil
 }
 
@@ -873,12 +884,19 @@ func buildListenerInfos(endpoints []*managedEndpoint) []ListenerInfo {
 		if network == "" && addr != nil {
 			network = addr.Network()
 		}
+		engine := "net/http"
+		if ep.prepared.engine != nil {
+			engine = fmt.Sprintf("%T", ep.prepared.engine)
+		}
 		infos[i] = ListenerInfo{
-			Name:    name,
-			Network: network,
-			Addr:    addr,
-			TLS:     ep.prepared.isTLS,
-			H2C:     ep.prepared.enableH2C,
+			Engine:       engine,
+			EngineReason: ep.prepared.engineReason,
+			BufferedOnly: ep.prepared.cfg.BufferedOnly,
+			Name:         name,
+			Network:      network,
+			Addr:         addr,
+			TLS:          ep.prepared.isTLS,
+			H2C:          ep.prepared.enableH2C,
 		}
 	}
 	return infos

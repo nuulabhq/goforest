@@ -89,3 +89,23 @@ func TestBindJSONMatchesStandard(t *testing.T) {
 		}
 	}
 }
+
+// A buffered request must preserve RawPath too. Reverse proxies and URL
+// signers can use EscapedPath or RequestURI rather than the decoded Path.
+func TestBufferedRequestPreservesPathSpelling(t *testing.T) {
+	for ch := byte('!'); ch <= '~'; ch++ {
+		if ch == '#' || ch == '%' || ch == '?' {
+			continue // Not part of a simple, unescaped path.
+		}
+		raw := "/items/a" + string(ch) + "b?view=all"
+		want, err := url.ParseRequestURI(raw)
+		if err != nil {
+			t.Fatal(err)
+		}
+		b := BufferedRequest{Method: http.MethodGet, Target: raw, Host: "localhost", Context: t.Context()}
+		got := b.httpRequest(false).URL
+		if got.RawPath != want.RawPath || got.RequestURI() != want.RequestURI() {
+			t.Errorf("%q: got RawPath %q and target %q, want %q and %q", raw, got.RawPath, got.RequestURI(), want.RawPath, want.RequestURI())
+		}
+	}
+}

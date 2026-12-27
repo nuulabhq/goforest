@@ -20,6 +20,7 @@ import (
 type conn struct {
 	net.Conn
 	server      *server
+	scope       *scope
 	socket      *socket // nil unless it can wait without a read buffer
 	read, write deadline
 	state       atomic.Int32
@@ -51,6 +52,8 @@ func (s *server) track(c net.Conn) net.Conn {
 		s.conns = make(map[*conn]struct{})
 	}
 	s.conns[fc] = struct{}{}
+	fc.scope = s.scope(s.tracked)
+	s.tracked++
 	return fc
 }
 

@@ -11,6 +11,7 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"net/textproto"
 	"strconv"
 	"strings"
 	"sync"
@@ -479,21 +480,81 @@ func (c *Ctx) Header(name string) string {
 	if b := c.unbuilt(); b != nil {
 		return b.header(name)
 	}
-	return c.httpRequest().Header.Get(name)
+	h := c.httpRequest().Header
+	if h == nil {
+		return ""
+	}
+	if v := h[canonicalHeaderKey(name)]; len(v) > 0 {
+		return v[0]
+	}
+	return ""
 }
 
 // SetHeader sets a response header value.
 func (c *Ctx) SetHeader(name, value string) {
 	if w := c.res.engine(); w == nil || !w.ForestHeader(name, value, false) {
-		c.res.Header().Set(name, value)
+		c.res.Header()[canonicalHeaderKey(name)] = []string{value}
 	}
 }
 
 // AddHeader appends a response header value.
 func (c *Ctx) AddHeader(name, value string) {
 	if w := c.res.engine(); w == nil || !w.ForestHeader(name, value, true) {
-		c.res.Header().Add(name, value)
+		h := c.res.Header()
+		k := canonicalHeaderKey(name)
+		h[k] = append(h[k], value)
 	}
+}
+
+func canonicalHeaderKey(name string) string {
+	switch name {
+	case "Content-Type", "Content-Length", "Content-Encoding", "Content-Disposition",
+		"Content-Security-Policy", "Cache-Control", "Accept", "Accept-Encoding",
+		"Accept-Language", "Authorization", "Origin", "Referer", "Referrer-Policy",
+		"User-Agent", "Vary", "Location", "Allow", "Retry-After", "Cookie", "Set-Cookie",
+		"X-Content-Type-Options", "X-Frame-Options", "X-Forwarded-For", "X-Forwarded-Proto",
+		"X-Forwarded-Host", "X-Request-Id", "X-Trace-Id", "X-Api-Key", "X-Real-Ip",
+		"X-Xss-Protection", "X-Ratelimit-Limit", "X-Ratelimit-Remaining", "X-Ratelimit-Reset",
+		"Strict-Transport-Security", "Cross-Origin-Opener-Policy", "Cross-Origin-Resource-Policy",
+		"Cross-Origin-Embedder-Policy", "Permissions-Policy",
+		"Access-Control-Allow-Origin", "Access-Control-Allow-Methods",
+		"Access-Control-Allow-Headers", "Access-Control-Expose-Headers",
+		"Access-Control-Allow-Credentials", "Access-Control-Max-Age",
+		"If-None-Match", "If-Modified-Since", "Last-Modified", "Etag", "Www-Authenticate",
+		"X-Cache", "Pragma":
+		return name
+	case "X-Request-ID", "x-request-id":
+		return "X-Request-Id"
+	case "X-Trace-ID", "x-trace-id":
+		return "X-Trace-Id"
+	case "X-XSS-Protection", "x-xss-protection":
+		return "X-Xss-Protection"
+	case "X-API-Key", "x-api-key":
+		return "X-Api-Key"
+	case "X-Real-IP", "x-real-ip":
+		return "X-Real-Ip"
+	case "X-RateLimit-Limit":
+		return "X-Ratelimit-Limit"
+	case "X-RateLimit-Remaining":
+		return "X-Ratelimit-Remaining"
+	case "X-RateLimit-Reset":
+		return "X-Ratelimit-Reset"
+	case "X-DNS-Prefetch-Control":
+		return "X-Dns-Prefetch-Control"
+	case "ETag", "etag":
+		return "Etag"
+	case "WWW-Authenticate":
+		return "Www-Authenticate"
+	case "content-type":
+		return "Content-Type"
+	case "authorization":
+		return "Authorization"
+	case "accept":
+		return "Accept"
+	case "origin":
+		return "Origin"
+	}
+	return textproto.CanonicalMIMEHeaderKey(name)
 }
 
 // BearerToken extracts the token from "Authorization: Bearer <token>".
@@ -656,7 +717,10 @@ func (c *Ctx) decodeJSONStrict(dst any) error {
 		return decodeStrictJSONBytes(b, dst)
 	}
 	r := c.httpRequest()
-	if r.ContentLength >= 0 && r.ContentLength < pooledBodyLimit {
+	if r.Body == http.NoBody {
+		return BadRequest("request body is empty")
+	}
+	if r.ContentLength < pooledBodyLimit {
 		bp := bodyBuffers.Get().(*[]byte)
 		defer bodyBuffers.Put(bp)
 		var err error
@@ -667,7 +731,7 @@ func (c *Ctx) decodeJSONStrict(dst any) error {
 		if len(*bp) < pooledBodyLimit {
 			return decodeStrictJSONBytes(*bp, dst)
 		}
-		// A replacement body can be longer than the original Content-Length.
+		// A replacement or chunked body can be longer than pooledBodyLimit.
 		body, err := io.ReadAll(io.MultiReader(bytes.NewReader(*bp), r.Body))
 		if err != nil {
 			return BadRequest("cannot read JSON body").WithCause(err)
@@ -682,17 +746,26 @@ func (c *Ctx) decodeJSONStrict(dst any) error {
 }
 
 func decodeStrictJSONBytes(body []byte, dst any) error {
-	body = bytes.Trim(body, " \t\r\n")
+	for len(body) > 0 && isJSONSpace(body[0]) {
+		body = body[1:]
+	}
+	for len(body) > 0 && isJSONSpace(body[len(body)-1]) {
+		body = body[:len(body)-1]
+	}
 	if len(body) == 0 {
 		return BadRequest("request body is empty")
 	}
-	if bytes.Equal(body, []byte("null")) {
+	if len(body) == 4 && string(body) == "null" {
 		return BadRequest("JSON body must not be null")
 	}
 	if err := unmarshalJSON(body, dst); err != nil {
 		return BadRequest("invalid JSON body: %v", err)
 	}
 	return nil
+}
+
+func isJSONSpace(c byte) bool {
+	return c == ' ' || c == '\t' || c == '\r' || c == '\n'
 }
 
 func validateJSON(dst any) error {
@@ -716,34 +789,40 @@ func (c *Ctx) JSON(status int, payload any) error {
 
 func (c *Ctx) writeJSONRaw(status int, payload any) error {
 	const contentType = "application/json; charset=utf-8"
-	buf := jsonBuffers.Get().(*[]byte)
-	defer func() {
-		// Keep typical responses. Let the collector have unusual ones.
-		if cap(*buf) <= 64<<10 {
-			jsonBuffers.Put(buf)
+	if payload == nil {
+		if handled, err := c.writeDirect(status, contentType, nil); handled {
+			return err
 		}
-	}()
-	body, ok := (*buf)[:0], true
-	if payload != nil {
-		if body, ok = fastjson.Append(body, payload); ok {
-			body = append(body, '\n')
-		}
-		*buf = body
+		c.res.Header()["Content-Type"] = []string{contentType}
+		c.res.WriteHeader(status)
+		return nil
 	}
+	buf := jsonBuffers.Get().(*[]byte)
+	body, ok := fastjson.Append((*buf)[:0], payload)
+	if ok {
+		body = append(body, '\n')
+	}
+	*buf = body
 	if ok {
 		if handled, err := c.writeDirect(status, contentType, body); handled {
+			if cap(*buf) <= 64<<10 {
+				jsonBuffers.Put(buf)
+			}
 			return err
 		}
 	}
 	c.res.Header()["Content-Type"] = []string{contentType}
 	c.res.WriteHeader(status)
-	if payload == nil {
-		return nil
-	}
+	var err error
 	if !ok {
-		return json.NewEncoder(&c.res).Encode(payload)
+		err = json.NewEncoder(&c.res).Encode(payload)
+	} else {
+		_, err = c.res.Write(body)
 	}
-	_, err := c.res.Write(body)
+	// Keep typical responses. Let the collector have unusual ones.
+	if cap(*buf) <= 64<<10 {
+		jsonBuffers.Put(buf)
+	}
 	return err
 }
 
@@ -809,7 +888,7 @@ func (c *Ctx) Bytes(status int, contentType string, data []byte) error {
 		return err
 	}
 	if contentType != "" {
-		c.res.Header().Set("Content-Type", contentType)
+		c.res.Header()["Content-Type"] = []string{contentType}
 	}
 	c.res.WriteHeader(status)
 	_, err := c.res.Write(data)
@@ -833,7 +912,7 @@ func (c *Ctx) Status(code int) error {
 // Stream copies from r into the HTTP response with the given content type.
 func (c *Ctx) Stream(status int, contentType string, r io.Reader) error {
 	if contentType != "" {
-		c.res.Header().Set("Content-Type", contentType)
+		c.res.Header()["Content-Type"] = []string{contentType}
 	}
 	c.res.WriteHeader(status)
 	_, err := io.Copy(&c.res, r)

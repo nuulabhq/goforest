@@ -52,7 +52,7 @@ type HTTPServer interface {
 // The default (nil) uses [http.Server]. Calling [App.ServeHTTP] directly always
 // uses the caller's own HTTP server.
 func WithHTTPEngine(engine HTTPEngine) Option {
-	return func(a *App) { a.httpEngine = engine }
+	return func(a *App) { a.httpMode, a.httpEngine = "", engine }
 }
 
 func (a *App) newHTTPServer() (HTTPServer, error) {
@@ -60,6 +60,7 @@ func (a *App) newHTTPServer() (HTTPServer, error) {
 	if err != nil {
 		return nil, err
 	}
+	p.selectRoutes(a.tree)
 	return a.newHTTPServerFor(p)
 }
 
@@ -73,7 +74,14 @@ func (a *App) newHTTPServerFor(p preparedListener) (HTTPServer, error) {
 		idleTimeout = defaultIdleTimeout
 	}
 
+	var handler http.Handler = a
+	if p.cfg.BufferedOnly {
+		handler = bufferedRoutes{a}
+	}
 	if p.engine == nil {
+		if !p.cfg.BufferedOnly {
+			handler = http.HandlerFunc(a.serveManaged)
+		}
 		protocols := new(http.Protocols)
 		protocols.SetHTTP1(true)
 		if p.isTLS {
@@ -93,7 +101,7 @@ func (a *App) newHTTPServerFor(p preparedListener) (HTTPServer, error) {
 		}
 
 		srv := &http.Server{
-			Handler:                      http.HandlerFunc(a.serveManaged),
+			Handler:                      handler,
 			ReadHeaderTimeout:            readHeaderTimeout,
 			ReadTimeout:                  p.serverCfg.ReadTimeout,
 			WriteTimeout:                 p.serverCfg.WriteTimeout,
@@ -116,7 +124,7 @@ func (a *App) newHTTPServerFor(p preparedListener) (HTTPServer, error) {
 		engTLS = p.tlsConfig.Clone()
 	}
 	srv, err := p.engine.NewServer(HTTPServerConfig{
-		Handler:           a,
+		Handler:           handler,
 		ReadHeaderTimeout: readHeaderTimeout,
 		Logger:            a.logger,
 		ReadTimeout:       p.serverCfg.ReadTimeout,

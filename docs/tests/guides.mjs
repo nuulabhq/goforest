@@ -121,8 +121,10 @@ async function checkTrailApp(json) {
 
 // Have Go bind an ephemeral socket itself. Forest logs the actual address on
 // startup in either JSON or text. No port is reserved and released in between.
-async function run(name, source, check, extra = []) {
-  const local = source.replace(/\.Listen\("(?:127\.0\.0\.1)?:8080"\)/, '.Listen("127.0.0.1:0")')
+async function run(name, source, check, extra = [], dual = false) {
+  const local = dual
+    ? source.replaceAll(/Addr: "127\.0\.0\.1:808[01]"/g, 'Addr: "127.0.0.1:0"')
+    : source.replace(/\.Listen\("(?:127\.0\.0\.1)?:8080"\)/, '.Listen("127.0.0.1:0")')
   assert.notEqual(local, source, `${name}: expected an explicit Listen address`)
   const file = join(work, 'main.go')
   const binary = join(work, 'server')
@@ -130,12 +132,19 @@ async function run(name, source, check, extra = []) {
   execFileSync('go', ['build', '-mod=readonly', '-o', binary, file, ...extra], {
     cwd: root, timeout: 120_000, killSignal: 'SIGKILL', env: { ...process.env, GOWORK: 'off' },
   })
-  const child = spawn(binary, { cwd: work, stdio: ['ignore', 'pipe', 'pipe'] })
+  const env = dual ? { ...process.env, FOREST_HTTP_MODE: 'auto' } : process.env
+  const child = spawn(binary, { cwd: work, env, stdio: ['ignore', 'pipe', 'pipe'] })
   const closed = once(child, 'close')
   let log = ''
   const ready = new Promise((resolve, reject) => {
     function read(chunk) {
       log = (log + chunk).slice(-8192)
+      if (dual) {
+        const web = log.match(/listener=web .*?addr=(127\.0\.0\.1:\d+) .*?engine=net\/http /)
+        const api = log.match(/listener=api .*?addr=(127\.0\.0\.1:\d+) .*?engine=\*fastengine\.Engine /)
+        if (web && api) resolve(['http://' + web[1], 'http://' + api[1]])
+        return
+      }
       const address = log.match(/127\.0\.0\.1:[1-9]\d{0,4}(?=[\s",}])/)
       if (address) resolve('http://' + address[0])
     }
@@ -147,7 +156,18 @@ async function run(name, source, check, extra = []) {
   const watchdog = setTimeout(() => child.kill('SIGKILL'), 60_000).unref()
   try {
     const base = await ready
-    await check(async (path, status = 200, options = {}) => {
+    if (dual) {
+      const [web, api] = base
+      for (const address of [web, api]) {
+        const res = await fetch(address + '/trails/cedar', { signal: AbortSignal.timeout(3000) })
+        assert.deepEqual(await res.json(), { id: 'cedar' })
+      }
+      const events = await fetch(web + '/events', { signal: AbortSignal.timeout(3000) })
+      assert.match(await events.text(), /data: ready/)
+      const blocked = await fetch(api + '/events', { signal: AbortSignal.timeout(3000) })
+      assert.equal(blocked.status, 404)
+      await blocked.text()
+    } else await check(async (path, status = 200, options = {}) => {
       const res = await fetch(base + path, { ...options, redirect: 'error', signal: AbortSignal.timeout(3000) })
       const text = await res.text()
       assert.equal(res.status, status, `${name} ${path} returned ${res.status}: ${text.slice(0, 260)}`)
@@ -175,6 +195,14 @@ try {
       const programs = blocks.filter(code => /^package main$/m.test(code))
       assert.equal(programs.length, 2, 'Expected an MCP server and client')
       await run(file, programs[0], (json, base) => checks[file](json, base, programs[1]))
+      tested.add(file)
+      continue
+    }
+    if (file === 'http-controllers/11-http-engines.md') {
+      const programs = blocks.filter(code => /^package main$/m.test(code))
+      assert.equal(programs.length, 2, 'Expected a single listener and a dual listener example')
+      await run(file, programs[0], checks[file])
+      await run(file + ' (dual listeners)', programs[1], null, [], true)
       tested.add(file)
       continue
     }
