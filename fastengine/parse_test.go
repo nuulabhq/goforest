@@ -8,6 +8,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/nuulabhq/goforest"
 	"github.com/valyala/fasthttp"
 	"golang.org/x/net/http/httpguts"
 )
@@ -44,6 +45,23 @@ func checkAgainstStandard(t *testing.T, b []byte) verdict {
 	}
 	if path, _, _ := strings.Cut(std.RequestURI, "?"); std.URL.Path != path || std.URL.Host != "" || std.URL.Fragment != "" {
 		t.Fatalf("different path in %q: %+v", b, std.URL)
+	}
+	// Reusing the read buffer or mutating the body must never change a
+	// retained target, header or host. Exclude any pipelined next request.
+	var owned forest.BufferedRequest
+	wire := bytes.Clone(b[:r.end+r.length])
+	r.copyRequest(&owned, wire)
+	for i := range wire {
+		wire[i] ^= 0xff
+	}
+	if !bytes.Equal(owned.Body, body) {
+		t.Fatal("owned body differs from net/http")
+	}
+	for i := range owned.Body {
+		owned.Body[i] ^= 0xff
+	}
+	if owned.Method != std.Method || owned.Target != std.RequestURI || owned.Host != std.Host || owned.Header != string(b[r.fields:r.end]) {
+		t.Fatal("owned request differs from wire after buffer reuse")
 	}
 	var fast fasthttp.Request
 	reader := bufio.NewReaderSize(bytes.NewReader(b), len(b)+1) // fasthttp needs the header block to fit

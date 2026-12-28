@@ -5,7 +5,8 @@ All notable changes to **Forest** (`github.com/nuulabhq/goforest`) are documente
 ## Unreleased
 
 - Choose the [HTTP engine](docs/content/http-controllers/11-http-engines.md) at startup with `WithHTTPMode`. Mark bounded routes with `.Buffered()`, override the engine per listener and expose a buffered-only port alongside the standard server. Existing applications keep their current engine choice.
-
+- Reduce the fast engine's request copy and discard partial successes when a later write exceeds the response limit. Run [`make verify-fast-paths`](docs/content/observability-benchmarks/03-benchmarks.md#verify-optimized-behavior) to check routing, HTTP and JSON behavior.
+- Try [`rediscache.Config.SinglePipeline`](docs/content/batteries-ecosystem/02-cache.md#choose-one-or-two-pipelines) for concurrent reads of small values. Two pipelines remain the default. Single-key batches now use the individual read path.
 - Correct HTTP request framing across the fast engine's fallback path. Keep the standard Go server on v0.8.0. The optional engine also releases idle request buffers and delays borrowing response buffers until needed.
 - Manage several listeners, TLS, HTTP/2, optional h2c and Unix sockets. The standard managed idle timeout defaults to 120 seconds. Forwarded addresses require an explicitly trusted peer. Only enable the proxy headers your edge replaces.
 - Name routes, generate links, constrain parameters, select by media or host and scope fallbacks to a group. Keep access checks in guards.

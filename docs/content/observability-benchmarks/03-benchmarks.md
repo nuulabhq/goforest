@@ -128,6 +128,24 @@ go test -run '^$' -bench '^BenchmarkTrailRoute$' -benchmem -count=5 > after.txt
 
 The `-run '^$'` filter skips regular tests during measurement. If both files contain only a package success line, check the benchmark name, the `_test.go` suffix and the directory. An installed `benchstat` command can compare the two files with `benchstat before.txt after.txt`.
 
+## Verify optimized behavior
+
+In the Forest checkout, run the reference checks when changing a route matcher, the buffered HTTP engine or JSON decoding.
+
+```bash
+make verify-fast-paths FUZZTIME=30s
+```
+
+The duration applies to each of four Go fuzz targets. Routing compares handler selection and allowed methods against a segment-by-segment walk. Request tests compare the parsed method, target, host and body with established HTTP parsers, then reuse the input buffer. Response tests split a payload across writes and check the result against the body limit. JSON tests compare decoding with Go's standard library.
+
+Go can save a minimized failing input under the package's `testdata/fuzz` directory. Keep the regression case with the fix. Ordinary `go test` runs replay seeds. Fuzzing samples possible inputs and cannot establish formal equivalence.
+
+## Measure tail latency
+
+Run the same request mix against a real listener. Capture raw round-trip times from immediately before writing a request through the last response byte. At a fixed arrival rate, record the delay between the scheduled send and the actual write separately. A busy load generator can otherwise make a fast server look slow.
+
+Compare p50, p95, p99 and p99.9 at the same offered load. Then test saturation separately. Some tools adjust latency histograms to estimate requests a blocked client could have sent. Label adjusted values and compare them only with results from the same method. Keep errors, timeouts, throughput and memory alongside each latency sample.
+
 ## Read the result
 
 | Column | Meaning | Common misreading |

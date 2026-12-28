@@ -36,6 +36,10 @@ type Config struct {
 	// DisableTCPNoDelay allows TCP to combine small writes on owned
 	// connections. Measure both latency and throughput before enabling it.
 	DisableTCPNoDelay bool
+	// SinglePipeline sends all commands on one connection instead of two.
+	// Try it for many small concurrent reads. A large response or a slow
+	// operation can delay every caller on that socket. Ignored with Client.
+	SinglePipeline bool
 
 	// MaxActiveReads limits simultaneous GET commands, including commands
 	// draining after cancellation. Zero leaves admission to the driver.
@@ -64,7 +68,7 @@ var ErrReadBusy = errors.New("rediscache: active read limit reached")
 // New connects to Redis and returns a Store. Unlike cache.NewRedis it fails if
 // Redis is unreachable. Close releases a client created by New.
 //
-// The created client shares two pipelined connections and does not retry
+// By default the client shares two pipelined connections and does not retry
 // commands. Already queued commands can still run after cancellation. A full
 // driver queue can delay cancellation. Use MaxActiveReads to shed excess load.
 func New(cfg Config) (*Store, error) {
@@ -85,6 +89,12 @@ func New(cfg Config) (*Store, error) {
 	if addr == "" {
 		addr = "localhost:6379"
 	}
+	// rueidis uses powers of two for both the number of pipelines and
+	// their queue sizes. Keep the same total capacity in either mode.
+	multiplex, ringScale := 1, rueidis.DefaultRingScale
+	if cfg.SinglePipeline {
+		multiplex, ringScale = -1, ringScale+1 // zero would auto-size by GOMAXPROCS
+	}
 	client, err := rueidis.NewClient(rueidis.ClientOption{
 		InitAddress:         []string{addr},
 		Username:            cfg.Username,
@@ -96,7 +106,8 @@ func New(cfg Config) (*Store, error) {
 		DisableRetry:        true,
 		DisableTCPNoDelay:   cfg.DisableTCPNoDelay,
 		AlwaysPipelining:    true, // keeps reads cancellable at low concurrency
-		PipelineMultiplex:   1,    // 2^1 connections
+		PipelineMultiplex:   multiplex,
+		RingScaleEachConn:   ringScale,
 		YieldBeforeFlush:    true, // batches ready callers without a timer
 		ClientSetInfo:       rueidis.DisableClientSetInfo,
 		ReadBufferEachConn:  64 << 10,
@@ -191,6 +202,15 @@ type StringResult struct {
 func (s *Store) GetStrings(ctx context.Context, keys ...string) ([]StringResult, error) {
 	if err := ctx.Err(); err != nil || len(keys) == 0 {
 		return nil, err
+	}
+	// A one-key batch needs neither DoMulti's command and reply slices nor
+	// a private copy of the key slice when a bounded read outlives its caller.
+	if len(keys) == 1 {
+		value, found, err := s.GetString(ctx, keys[0])
+		if err != nil {
+			return nil, err
+		}
+		return []StringResult{{Value: value, Found: found}}, nil
 	}
 	batch := min(128, len(keys))
 	if s.maxReads > 0 {

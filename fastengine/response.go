@@ -383,7 +383,9 @@ func (w *response) finish(fc *fasthttp.RequestCtx) {
 // complete finishes a response in the connection's pending output.
 func (w *response) complete() {
 	s := w.server
-	if w.sealed > 0 {
+	// A later write can exceed the body limit before reopening a sealed
+	// response. In that case discard it through the normal failure path.
+	if w.sealed > 0 && w.err == nil {
 		if s.closed.Load() {
 			// Say so, or the client learns it from a failed request.
 			body := append([]byte(nil), w.out[w.tail:]...)

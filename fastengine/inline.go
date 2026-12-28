@@ -24,6 +24,24 @@ type exchange struct {
 	res response
 }
 
+// copyRequest owns the target, headers and body in one allocation. The parser
+// has already checked the HTTP version, so skip those wire-only bytes. Only
+// the body is exposed as mutable bytes, disjoint from the strings.
+func (r *request) copyRequest(dst *forest.BufferedRequest, message []byte) {
+	target := message[r.target:r.targetEnd]
+	fields := message[r.fields:]
+	owned := make([]byte, len(target)+len(fields))
+	copy(owned, target)
+	copy(owned[len(target):], fields)
+	end := len(owned) - r.length
+	text := unsafe.String(unsafe.SliceData(owned), end)
+	dst.Method = r.method
+	dst.Target = text[:len(target)]
+	dst.Header = text[len(target):]
+	dst.Host = dst.Header[r.host-r.fields : r.hostEnd-r.fields]
+	dst.Body = owned[end:]
+}
+
 // answer runs one ordinary request and appends its response to o. It reports
 // whether the connection can carry another request. spent is the read buffer if
 // message is the last in it. A slow handler must not hold on to that.
@@ -40,16 +58,8 @@ func (s *server) answer(c *conn, message []byte, spent *[]byte, r *request, o *o
 		}
 		defer s.release()
 	}
-	// One owned copy holds every string and the body. The read buffer is
-	// reused for the next request, and nothing writes to the copy again.
-	owned := append([]byte(nil), message[r.target:]...)
-	text := unsafe.String(unsafe.SliceData(owned), r.end-r.target)
 	x := &exchange{}
-	x.req.Method = r.method
-	x.req.Target = text[:r.targetEnd-r.target]
-	x.req.Header = text[r.fields-r.target:]
-	x.req.Host = text[r.host-r.target : r.hostEnd-r.target]
-	x.req.Body = owned[r.end-r.target:]
+	r.copyRequest(&x.req, message)
 	x.req.RemoteAddr = c.Conn.RemoteAddr()
 	if c.host != x.req.Host {
 		c.host = string(message[r.host:r.hostEnd]) // do not pin the message

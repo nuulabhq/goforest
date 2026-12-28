@@ -213,6 +213,21 @@ Run the example with a disposable Redis server on port 6379. Expect `open true <
 
 When a page needs several independent values, `store.GetStrings(ctx, "cedar", "fir", "cedar")` returns one `StringResult` per argument in order. Check `Found` before using `Value`, since a stored empty string is a hit. Each key still gets its own Redis command, including repeats. The store sends up to 128 reads together and returns no partial list on error. Use a transaction if you need a consistent snapshot.
 
+### Choose one or two pipelines
+
+Keep the default two pipelines when a large value or a slow command might delay other callers. If most reads return small values and arrive together, try adding `SinglePipeline: true` to the configuration above. One socket can combine more commands per write. The driver keeps the same total queue capacity. Every key still reaches Redis, and a supplied `Client` keeps its own connection settings.
+
+Measure with your actual mix of hits, misses and large values. Compare throughput, p99 and p99.9 separately. A faster median can hide a few requests waiting behind a large reply. The two modes share the same key format, so switching back only requires recreating the store.
+
+From a Forest checkout, run this comparison against a disposable Redis instance. The benchmark writes temporary keys, varies the key on each read and checks each result. With four Go processors it compares eight and 64 readers.
+
+```bash
+FOREST_TEST_REDIS_URL=redis://127.0.0.1:6379/6 \
+  go test ./cache/rediscache -run '^$' -bench '^BenchmarkGetStringPipelines$' -cpu=4 -benchmem -count=5
+```
+
+### Bound outstanding reads
+
 Set `MaxActiveReads` to limit outstanding GET commands per store. For example, with a limit of 64, a 65th simultaneous call returns `rediscache.ErrReadBusy` before contacting Redis. Batches use one slot per key, split at the configured limit and fail if the next batch cannot fit. Treat overload as a separate error from a missing key. For an authentication lookup, fail closed and return a temporary service error. Zero leaves admission to the driver. In bounded mode a canceled caller returns promptly. A worker holds the slots until the driver drains the reply. This adds a goroutine for a cancelable call. Set an I/O timeout on a supplied client. Other commands and writes share the driver and are outside this read limit.
 
 Leave `DisableTCPNoDelay` off initially. Setting it to true allows TCP to combine small writes. Measure p99 as well as throughput with your actual network and payload sizes. Delayed acknowledgments can slow down sparse traffic or larger requests.

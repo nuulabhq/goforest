@@ -241,6 +241,22 @@ A higher percentage lets Go collect less often at the cost of a larger heap. The
 
 When the engine sets the default percentage it logs `gc_percent=400`. Run a representative load test with `GODEBUG=gctrace=1` to see each collection and its heap goal. Compare peak container memory and request latency. If the live data alone fills the budget, reduce cache sizes or concurrency, or increase the container limit.
 
+### Test a lower p99 with a fixed memory budget
+
+When the slowest requests coincide with frequent collections, compare two fresh processes at the same arrival rate. Keep the same soft limit for both. For a small, dedicated API with room for a 128 MiB Go memory target plus overhead, start with the existing setting.
+
+```bash
+GOMEMLIMIT=128MiB GOGC=400 ./ranger-api
+```
+
+Stop the process, then try a higher growth target for the same traffic.
+
+```bash
+GOMEMLIMIT=128MiB GOGC=1600 ./ranger-api
+```
+
+The second run can spend less time collecting short-lived objects. It can also use substantially more memory or collect more aggressively near the limit. These settings affect every listener and background worker in the process. Choose a budget from the service's measured live heap and container headroom. Keep the higher target only if p99 improves repeatedly, p99.9 and errors stay within budget and peak memory fits. Test with the real database and Redis pool before rollout.
+
 ## Keep streaming routes on the standard server
 
 Choose one engine per managed listener. Keep the default for WebSockets, server-sent events, flush-based NDJSON or chunks, large file streams, response trailers, and handlers that rely on disconnect notification. The buffered engine rejects upgrades and Forest’s flush-based stream helpers with 501. It does not automatically switch engines for a particular path. Other writes, including a file copied to the response, count against the response limit.

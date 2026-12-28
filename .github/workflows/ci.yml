@@ -179,5 +179,7 @@ jobs:
         run: go test -race -count=1 -v ./integration
       - name: Test PostgreSQL snapshots, queues, memory and pagination
         run: go test -race -count=1 ./postgres ./queue/pgqueue ./memory/pgstore ./orm
+      - name: Test Redis pipelines, cancellation and batch results against Redis
+        run: go test -race -count=1 ./cache/rediscache
       - name: Round-trip Blueprint catalogs, migrations and APIs
         run: FOREST_TEST_MYSQL_URL="$FOREST_TEST_MYSQL_DSN" go test -race -count=1 ./blueprint/...

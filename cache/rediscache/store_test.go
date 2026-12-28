@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"net"
 	"os"
+	"slices"
 	"strconv"
 	"sync"
 	"sync/atomic"
@@ -34,11 +35,16 @@ func options(t testing.TB) *redis.Options {
 
 func open(t testing.TB, addr, prefix string) *rediscache.Store {
 	t.Helper()
+	return openMode(t, addr, prefix, false)
+}
+
+func openMode(t testing.TB, addr, prefix string, single bool) *rediscache.Store {
+	t.Helper()
 	opt := options(t)
 	if addr == "" {
 		addr = opt.Addr
 	}
-	s, err := rediscache.New(rediscache.Config{Address: addr, Username: opt.Username, Password: opt.Password, DB: opt.DB, TLSConfig: opt.TLSConfig, Prefix: prefix})
+	s, err := rediscache.New(rediscache.Config{Address: addr, Username: opt.Username, Password: opt.Password, DB: opt.DB, TLSConfig: opt.TLSConfig, Prefix: prefix, SinglePipeline: single})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -226,8 +232,13 @@ func (p *proxy) drop() {
 }
 
 func TestConcurrentReadsEachReachRedis(t *testing.T) {
+	t.Run("default", func(t *testing.T) { checkConcurrentReads(t, false) })
+	t.Run("single", func(t *testing.T) { checkConcurrentReads(t, true) })
+}
+
+func checkConcurrentReads(t *testing.T, single bool) {
 	p := newProxy(t, options(t).Addr)
-	s := open(t, p.Addr().String(), testPrefix())
+	s := openMode(t, p.Addr().String(), testPrefix(), single)
 	defer s.Clear(context.Background())
 	for i := range 16 {
 		must(t, s.Set(t.Context(), strconv.Itoa(i), []byte(strconv.Itoa(i)), time.Minute))
@@ -248,11 +259,24 @@ func TestConcurrentReadsEachReachRedis(t *testing.T) {
 	if n := p.gets.Load(); n != 6400 {
 		t.Fatalf("Redis received %d GETs, want 6400", n)
 	}
+	if single {
+		p.mu.Lock()
+		connections := len(p.open) / 2 // one inbound and one outbound socket per pair
+		p.mu.Unlock()
+		if connections != 1 {
+			t.Fatalf("single pipeline used %d connections", connections)
+		}
+	}
 }
 
 func TestCancelAndReconnect(t *testing.T) {
+	t.Run("default", func(t *testing.T) { checkCancelAndReconnect(t, false) })
+	t.Run("single", func(t *testing.T) { checkCancelAndReconnect(t, true) })
+}
+
+func checkCancelAndReconnect(t *testing.T, single bool) {
 	p := newProxy(t, options(t).Addr)
-	s := open(t, p.Addr().String(), testPrefix())
+	s := openMode(t, p.Addr().String(), testPrefix(), single)
 	defer s.Clear(context.Background())
 	for i := range 32 {
 		must(t, s.Set(t.Context(), strconv.Itoa(i), []byte(strconv.Itoa(i)), time.Minute))
@@ -336,7 +360,12 @@ func BenchmarkParallelGet(b *testing.B) {
 	for _, c := range []struct {
 		name  string
 		store cache.Store
-	}{{"direct", direct}, {"autopipeline", piped}, {"rediscache", open(b, "", prefix)}} {
+	}{
+		{"direct", direct},
+		{"autopipeline", piped},
+		{"rediscache", open(b, "", prefix)},
+		{"rediscache-single", openMode(b, "", prefix, true)},
+	} {
 		b.Run(c.name, func(b *testing.B) {
 			b.ReportAllocs()
 			b.SetParallelism(8)
@@ -349,6 +378,43 @@ func BenchmarkParallelGet(b *testing.B) {
 				}
 			})
 		})
+	}
+}
+
+// With -cpu=4, the two settings exercise 8 and 64 concurrent readers.
+// Both variants issue a distinct Redis GET for each iteration.
+func BenchmarkGetStringPipelines(b *testing.B) {
+	prefix := testPrefix()
+	dual, single := open(b, "", prefix), openMode(b, "", prefix, true)
+	defer dual.Clear(context.Background())
+	var keys [256]string
+	for i := range keys {
+		keys[i] = strconv.Itoa(i)
+		must(b, dual.Set(b.Context(), keys[i], []byte(keys[i]), time.Hour))
+	}
+	for _, factor := range []int{2, 16} {
+		for _, mode := range []struct {
+			name  string
+			store *rediscache.Store
+		}{{"default", dual}, {"single", single}} {
+			b.Run(fmt.Sprintf("%s/%dx", mode.name, factor), func(b *testing.B) {
+				b.SetParallelism(factor)
+				b.ReportAllocs()
+				var next atomic.Uint64
+				b.RunParallel(func(pb *testing.PB) {
+					start := next.Add(1)
+					for pb.Next() {
+						key := keys[start%uint64(len(keys))]
+						value, ok, err := mode.store.GetString(b.Context(), key)
+						if err != nil || !ok || value != key {
+							b.Errorf("GET %q = %q, hit=%t err=%v", key, value, ok, err)
+							return
+						}
+						start++
+					}
+				})
+			})
+		}
 	}
 }
 
@@ -451,9 +517,14 @@ func TestPreCanceledAndProtocolErrors(t *testing.T) {
 }
 
 func TestRedisBatchedReads(t *testing.T) {
+	t.Run("default", func(t *testing.T) { checkBatchedReads(t, false) })
+	t.Run("single", func(t *testing.T) { checkBatchedReads(t, true) })
+}
+
+func checkBatchedReads(t *testing.T, single bool) {
 	p := newProxy(t, options(t).Addr)
 	prefix := testPrefix()
-	s := open(t, p.Addr().String(), prefix)
+	s := openMode(t, p.Addr().String(), prefix, single)
 	defer s.Clear(context.Background())
 	ctx := t.Context()
 	must(t, s.Set(ctx, "empty", []byte{}, time.Minute))
@@ -487,8 +558,49 @@ func TestRedisBatchedReads(t *testing.T) {
 	native := redis.NewClient(options(t))
 	defer native.Close()
 	must(t, native.LPush(ctx, prefix+"list", "v").Err())
-	if partial, e := s.GetStrings(ctx, "fruit", "list"); e == nil || partial != nil {
-		t.Fatalf("expected whole read to fail, got %v, %v", partial, e)
+	for _, bad := range [][]string{{"list"}, {"fruit", "list"}, append(keys, "list")} {
+		if partial, e := s.GetStrings(ctx, bad...); e == nil || partial != nil {
+			t.Fatalf("expected whole read to fail, got %v, %v", partial, e)
+		}
+	}
+}
+
+// The result must depend only on the Redis values at rest and the caller's
+// key order, including misses and repeats at either side of a batch boundary.
+func TestRedisBatchReference(t *testing.T) {
+	ctx, opt := t.Context(), options(t)
+	for _, single := range []bool{false, true} {
+		for _, limit := range []int{0, 7} {
+			t.Run(fmt.Sprintf("single=%t/limit=%d", single, limit), func(t *testing.T) {
+				s, err := rediscache.New(rediscache.Config{
+					Address: opt.Addr, Username: opt.Username, Password: opt.Password, DB: opt.DB,
+					TLSConfig: opt.TLSConfig, Prefix: testPrefix(), SinglePipeline: single, MaxActiveReads: limit,
+				})
+				must(t, err)
+				defer s.Close()
+				defer s.Clear(context.Background())
+				model := map[string]string{"empty": "", "cedar": "green", "林": "🌲", "binary": "\x00\xff"}
+				for k, v := range model {
+					must(t, s.Set(ctx, k, []byte(v), time.Minute))
+				}
+				choices := []string{"missing", "empty", "cedar", "林", "binary", "cedar"}
+				for _, n := range []int{1, 6, 7, 8, 127, 128, 129, 257} {
+					for offset := range choices {
+						keys := make([]string, n)
+						want := make([]rediscache.StringResult, n)
+						for i := range keys {
+							keys[i] = choices[(i+offset)%len(choices)]
+							want[i].Value, want[i].Found = model[keys[i]]
+						}
+						got, err := s.GetStrings(ctx, keys...)
+						must(t, err)
+						if !slices.Equal(got, want) {
+							t.Fatalf("result differs from reference for %d keys at offset %d", n, offset)
+						}
+					}
+				}
+			})
+		}
 	}
 }
 
@@ -529,8 +641,10 @@ func TestRedisReadAdmission(t *testing.T) {
 	if _, _, e := s.Get(ctx, "x"); !errors.Is(e, rediscache.ErrReadBusy) {
 		t.Fatalf("excess read: %v", e)
 	}
-	if _, e := s.GetStrings(ctx, "x", "y"); !errors.Is(e, rediscache.ErrReadBusy) {
-		t.Fatalf("excess batch: %v", e)
+	for _, keys := range [][]string{{"x"}, {"x", "y"}} {
+		if result, e := s.GetStrings(ctx, keys...); !errors.Is(e, rediscache.ErrReadBusy) || result != nil {
+			t.Fatalf("excess batch of %d: %v %v", len(keys), result, e)
+		}
 	}
 	cancel()
 	if e := <-done; !errors.Is(e, context.Canceled) {
