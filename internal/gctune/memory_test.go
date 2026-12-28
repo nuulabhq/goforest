@@ -1,4 +1,4 @@
-package fastengine
+package gctune
 
 import (
 	"math"
@@ -88,18 +88,24 @@ func TestAutoMemoryLimit(t *testing.T) {
 	t.Cleanup(func() { debug.SetMemoryLimit(prev) })
 	for _, tc := range []struct {
 		name, env                        string
-		engine                           Engine
+		engine                           Config
 		current, detected, want, applied int64
 	}{
-		{"default", "", Engine{}, unlimited, capBytes, target, target},
-		{"no cap", "", Engine{}, unlimited, 0, unlimited, 0},
-		{"opt out", "", Engine{DisableAutoMemoryLimit: true}, unlimited, capBytes, unlimited, 0},
-		{"environment", "600MiB", Engine{}, 600 << 20, capBytes, 600 << 20, 0},
-		{"environment off", "off", Engine{}, unlimited, capBytes, unlimited, 0},
-		{"app lower", "", Engine{}, 512 << 20, capBytes, 512 << 20, 0},
-		{"app higher", "", Engine{}, 1 << 30, capBytes, 1 << 30, 0},
-		{"independent GC setting", "", Engine{GCPercent: -1}, unlimited, capBytes, target, target},
-		{"large finite cap", "", Engine{}, unlimited, 1 << 60, largeTarget, largeTarget},
+		{"default", "", Config{}, unlimited, capBytes, target, target},
+		{"explicit only", "", Config{MemoryLimit: 512 << 20}, unlimited, 0, 512 << 20, 512 << 20},
+		{"explicit smaller", "", Config{MemoryLimit: 512 << 20}, unlimited, capBytes, 512 << 20, 512 << 20},
+		{"container smaller", "", Config{MemoryLimit: 1 << 30}, unlimited, capBytes, target, target},
+		{"respect tighter runtime", "", Config{MemoryLimit: 512 << 20}, 128 << 20, capBytes, 128 << 20, 0},
+		{"tighten runtime", "", Config{MemoryLimit: 512 << 20}, 1 << 30, capBytes, 512 << 20, 512 << 20},
+		{"environment overrides explicit", "off", Config{MemoryLimit: 512 << 20}, unlimited, capBytes, unlimited, 0},
+		{"no cap", "", Config{}, unlimited, 0, unlimited, 0},
+		{"opt out", "", Config{DisableAutoMemoryLimit: true}, unlimited, capBytes, unlimited, 0},
+		{"environment", "600MiB", Config{}, 600 << 20, capBytes, 600 << 20, 0},
+		{"environment off", "off", Config{}, unlimited, capBytes, unlimited, 0},
+		{"app lower", "", Config{}, 512 << 20, capBytes, 512 << 20, 0},
+		{"app higher", "", Config{}, 1 << 30, capBytes, 1 << 30, 0},
+		{"independent GC setting", "", Config{GCPercent: -1}, unlimited, capBytes, target, target},
+		{"large finite cap", "", Config{}, unlimited, 1 << 60, largeTarget, largeTarget},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Setenv("GOMEMLIMIT", tc.env)

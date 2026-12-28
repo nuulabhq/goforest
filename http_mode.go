@@ -21,7 +21,7 @@ const (
 // WithHTTPMode selects a managed server policy. Supply fastengine.New() as
 // fast to enable the optional engine. An empty mode selects HTTPAuto, so a
 // deployment can use HTTPMode(os.Getenv("FOREST_HTTP_MODE")). Without this
-// option the standard server remains the default. The last of WithHTTPMode
+// option auto uses the standard server because no fast engine is supplied. The last of WithHTTPMode
 // and WithHTTPEngine wins. App.ServeHTTP always uses the caller's transport.
 func WithHTTPMode(mode HTTPMode, fast HTTPEngine) Option {
 	if mode == "" {

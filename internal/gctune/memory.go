@@ -1,4 +1,4 @@
-package fastengine
+package gctune
 
 import (
 	"io/fs"
@@ -11,9 +11,9 @@ import (
 	"strings"
 )
 
-// containerMemoryLimit returns the smallest visible hard limit in bytes.
+// ContainerMemoryLimit returns the smallest visible hard limit in bytes.
 // Missing or unreadable cgroup metadata is not a reason to refuse startup.
-func containerMemoryLimit() int64 {
+func ContainerMemoryLimit() int64 {
 	if runtime.GOOS != "linux" {
 		return 0
 	}

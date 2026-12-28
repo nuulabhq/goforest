@@ -579,6 +579,9 @@ func (a *App) Start(ctx context.Context, listeners ...ListenerConfig) (*ServerHa
 	run.serversReady = true
 	a.mu.Unlock()
 
+	if a.performance != (PerformanceConfig{}) {
+		a.performance.apply(a.logger)
+	}
 	infos := buildListenerInfos(endpoints)
 	h := &ServerHandle{
 		app:       a,
@@ -654,7 +657,7 @@ func (a *App) Start(ctx context.Context, listeners ...ListenerConfig) (*ServerHa
 }
 
 func (a *App) configValidationError() error {
-	return errors.Join(a.serverConfigErr, a.proxyConfigErr)
+	return errors.Join(a.serverConfigErr, a.proxyConfigErr, a.performance.validate())
 }
 
 type preparedListener struct {

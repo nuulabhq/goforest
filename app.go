@@ -155,6 +155,7 @@ type App struct {
 	hasGlobalPipeline bool
 	httpEngine        HTTPEngine
 	httpMode          HTTPMode
+	performance       PerformanceConfig
 	httpRun           *httpRun
 	serverCfg         *ServerConfig
 	serverConfigErr   error
@@ -173,6 +174,7 @@ type App struct {
 func New(rootModules []*Module, opts ...Option) *App {
 	app := &App{
 		name:            "forest-app",
+		httpMode:        HTTPAuto,
 		version:         version.String(),
 		logger:          slog.Default(),
 		healthEnabled:   true,

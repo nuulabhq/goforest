@@ -20,6 +20,7 @@ import (
 	"time"
 
 	"github.com/nuulabhq/goforest"
+	"github.com/nuulabhq/goforest/internal/gctune"
 	"github.com/valyala/fasthttp"
 	"github.com/valyala/fasthttp/fasthttpadaptor"
 	"golang.org/x/net/http/httpguts"
@@ -83,6 +84,12 @@ func (e Engine) NewServer(cfg forest.HTTPServerConfig) (forest.HTTPServer, error
 	}
 	if e.MaxActiveHandlers == 0 && e.QueueTimeout > 0 {
 		return nil, errors.New("fastengine: QueueTimeout requires MaxActiveHandlers")
+	}
+	if cfg.GCPercentManaged {
+		e.GCPercent = -1
+	}
+	if cfg.MemoryLimitManaged {
+		e.DisableAutoMemoryLimit = true
 	}
 	if e.MaxRequestBodySize == 0 {
 		e.MaxRequestBodySize = fasthttp.DefaultMaxRequestBodySize
@@ -247,11 +254,8 @@ func (s *server) Serve(ln net.Listener) error {
 		return http.ErrServerClosed
 	}
 	s.base = context.WithValue(s.base, http.LocalAddrContextKey, ln.Addr())
-	if container, target := s.config.tuneMemoryLimit(containerMemoryLimit); target != 0 {
-		s.log.Info("fastengine: Go memory limit set", "memory_limit_bytes", target, "cgroup_limit_bytes", container)
-	}
-	if percent := tuneGC(s.config.GCPercent); percent != 0 {
-		s.log.Info("fastengine: garbage collector target set", "gc_percent", percent)
+	if s.config.GCPercent >= 0 || !s.config.DisableAutoMemoryLimit {
+		gctune.Config{GCPercent: s.config.GCPercent, DisableAutoMemoryLimit: s.config.DisableAutoMemoryLimit}.Apply(s.log, "fastengine")
 	}
 	go s.keepDate()
 	return s.http.Serve(&listener{Listener: ln, server: s})

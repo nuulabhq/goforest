@@ -26,6 +26,10 @@ type HTTPServerConfig struct {
 	ReadHeaderTimeout time.Duration
 	Logger            *slog.Logger
 
+	// Engines should leave settings managed by the application unchanged.
+	GCPercentManaged   bool
+	MemoryLimitManaged bool
+
 	// Optional settings populated from ServerConfig / ListenerConfig.
 	ReadTimeout    time.Duration
 	WriteTimeout   time.Duration
@@ -124,17 +128,19 @@ func (a *App) newHTTPServerFor(p preparedListener) (HTTPServer, error) {
 		engTLS = p.tlsConfig.Clone()
 	}
 	srv, err := p.engine.NewServer(HTTPServerConfig{
-		Handler:           handler,
-		ReadHeaderTimeout: readHeaderTimeout,
-		Logger:            a.logger,
-		ReadTimeout:       p.serverCfg.ReadTimeout,
-		WriteTimeout:      p.serverCfg.WriteTimeout,
-		IdleTimeout:       p.serverCfg.IdleTimeout,
-		MaxHeaderBytes:    p.serverCfg.MaxHeaderBytes,
-		TLSConfig:         engTLS,
-		HTTP2:             p.serverCfg.HTTP2,
-		EnableH2C:         p.enableH2C,
-		DisableHTTP2:      p.disableH2,
+		Handler:            handler,
+		ReadHeaderTimeout:  readHeaderTimeout,
+		Logger:             a.logger,
+		GCPercentManaged:   a.performance.Profile != "" || a.performance.GCPercent != 0,
+		MemoryLimitManaged: a.performance != (PerformanceConfig{}),
+		ReadTimeout:        p.serverCfg.ReadTimeout,
+		WriteTimeout:       p.serverCfg.WriteTimeout,
+		IdleTimeout:        p.serverCfg.IdleTimeout,
+		MaxHeaderBytes:     p.serverCfg.MaxHeaderBytes,
+		TLSConfig:          engTLS,
+		HTTP2:              p.serverCfg.HTTP2,
+		EnableH2C:          p.enableH2C,
+		DisableHTTP2:       p.disableH2,
 	})
 	if err != nil {
 		return nil, fmt.Errorf("forest: create HTTP server: %w", err)

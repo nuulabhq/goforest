@@ -161,6 +161,9 @@ func TestShutdownCancelsEveryScope(t *testing.T) {
 			}
 			served := make(chan error, 1)
 			go func() { served <- s.Serve(ln) }()
+			defer ln.Close()
+			defer s.cancel()
+			deadline := time.After(10 * time.Second)
 			// fasthttp frames a message with an escaped path.
 			for _, target := range []string{"/wait", "/%77ait"} {
 				for range count {
@@ -172,13 +175,13 @@ func TestShutdownCancelsEveryScope(t *testing.T) {
 					if _, err := c.Write(activeMessage("GET", target, "")); err != nil {
 						t.Fatal(err)
 					}
-				}
-			}
-			for range 2 * count {
-				select {
-				case <-entered:
-				case <-time.After(10 * time.Second):
-					t.Fatal("a request did not start")
+					// Keep all handlers active for shutdown without overflowing the
+					// OS listen backlog when the accept goroutine is descheduled.
+					select {
+					case <-entered:
+					case <-deadline:
+						t.Fatal("a request did not start")
+					}
 				}
 			}
 			select {

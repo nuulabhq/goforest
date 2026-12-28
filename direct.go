@@ -137,14 +137,20 @@ func (b *BufferedRequest) httpRequest(bodyUsed bool) *http.Request {
 		}
 		r.Body = io.NopCloser(bytes.NewReader(body))
 	}
-	if b.Header == "" {
+	// The engine includes the final blank line and normally puts Host
+	// first. Neither occupies a Header map entry or needs a value slot.
+	block := strings.TrimRight(b.Header, "\r\n")
+	if len(block) >= 5 && block[4] == ':' && equalASCII(block[:4], "Host") {
+		_, block, _ = strings.Cut(block, "\n")
+	}
+	if block == "" {
 		r.Header = make(http.Header)
 		return r
 	}
-	n := strings.Count(b.Header, "\n")
+	n := strings.Count(block, "\n") + 1
 	r.Header = make(http.Header, n)
-	values := make([]string, n+1)
-	for rest := b.Header; ; {
+	values := make([]string, n)
+	for rest := block; ; {
 		var name, value string
 		var ok bool
 		if name, value, rest, ok = nextHeader(rest); !ok {
