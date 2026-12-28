@@ -2,20 +2,30 @@
 
 All notable changes to **Forest** (`github.com/nuulabhq/goforest`) are documented in this file.
 
-## Unreleased
+## [v0.9.0] — 2026-12-27
 
-- Choose the [HTTP engine](docs/content/http-controllers/11-http-engines.md) at startup with `WithHTTPMode`. Mark bounded routes with `.Buffered()`, override the engine per listener and expose a buffered-only port alongside the standard server. Existing applications keep their current engine choice.
-- Reduce the fast engine's request copy and discard partial successes when a later write exceeds the response limit. Run [`make verify-fast-paths`](docs/content/observability-benchmarks/03-benchmarks.md#verify-optimized-behavior) to check routing, HTTP and JSON behavior.
-- Try [`rediscache.Config.SinglePipeline`](docs/content/batteries-ecosystem/02-cache.md#choose-one-or-two-pipelines) for concurrent reads of small values. Two pipelines remain the default. Single-key batches now use the individual read path.
-- Correct HTTP request framing across the fast engine's fallback path. Keep the standard Go server on v0.8.0. The optional engine also releases idle request buffers and delays borrowing response buffers until needed.
-- Manage several listeners, TLS, HTTP/2, optional h2c and Unix sockets. The standard managed idle timeout defaults to 120 seconds. Forwarded addresses require an explicitly trusted peer. Only enable the proxy headers your edge replaces.
-- Name routes, generate links, constrain parameters, select by media or host and scope fallbacks to a group. Keep access checks in guards.
-- Bind forms, multipart uploads and custom inputs to typed handlers. Review OpenAPI changes to embedded fields, named operations, media types and generic schema names. Repeated scalar fields are rejected.
-- Serve static files with dotfiles and directory listings disabled by default. Explicitly allow required paths. Add bounded request decompression, optional Brotli and Zstandard codecs and server-side browser sessions.
-- WebSockets require a version 13 GET upgrade and masked client frames. Set the origin policy and message limits for your application. The HTTP client now supports form submissions, streaming transfers and WebSocket connections.
-- Improve small JSON operations, middleware and database lookup admission. Add optional pipelined PostgreSQL and Redis reads. Namespaced cache clearing returns an error when a custom store lacks prefix clearing.
+**Security fix for the optional HTTP engine.** In v0.8.0, after a request used the fallback parser, the fast engine could interpret part of a subsequent pipelined upload as another request. This release corrects the request framing when the body arrives in several reads. Use the standard Go server until you can rebuild and redeploy with v0.9.0. Applications using the default `net/http` engine are unaffected by this issue.
 
-Review [the migration guide](docs/content/19-upgrading.md) before deploying a checkout build.
+Install the CLI with `go install github.com/nuulabhq/goforest/cmd/forest@v0.9.0`. In an existing module run `go get github.com/nuulabhq/goforest@v0.9.0`. Both require Go 1.26.0 or later. Review the [migration guide](docs/content/19-upgrading.md#v090-http-servers-and-request-handling) before deploying.
+
+### HTTP engines and compatibility
+
+- Choose the [HTTP engine](docs/content/http-controllers/11-http-engines.md) at startup with `WithHTTPMode`. Mark bounded routes with `.Buffered()`, override the engine per listener or expose a buffered-only port alongside the standard server. Existing applications keep their engine choice.
+- Set a process-wide [performance profile](docs/content/http-controllers/11-http-engines.md#choose-an-application-performance-profile) with `forest.WithPerformance` in any managed HTTP mode. Keep the `auto` default or choose `memory`, `balanced` or `throughput`. You can also set a soft memory limit.
+- If a later write exceeds `MaxResponseBodySize`, the fast engine returns `ErrResponseTooLarge` to the writer and sends HTTP 500 in place of the partial response. It also releases idle request buffers and borrows response buffers on the first write.
+- Manage multiple listeners, TLS, HTTP/2, optional h2c and Unix sockets. The standard managed idle timeout defaults to 120 seconds. `ClientIP()` now uses the immediate peer unless you [configure trusted proxies](docs/content/http-controllers/11-http-engines.md#configure-trusted-proxies-and-client-ip-resolution).
+- [Static serving](docs/content/http-controllers/07-frontends.md#serve-a-built-frontend-from-forest) now accepts GET and HEAD, hides dotfiles and disables directory listings by default. Allow required paths such as `.well-known` explicitly.
+- [WebSockets](docs/content/realtime-webhooks/01-websockets.md) require a version 13 GET upgrade and masked client frames. Set an origin policy and message limits for your application.
+
+### Application development
+
+- [Name routes and generate URLs](docs/content/http-controllers/01-routing.md), constrain parameters, select by media type or host and scope fallbacks to a group.
+- Bind forms, multipart uploads and custom inputs to typed handlers. Use slices for repeated fields. Check [OpenAPI](docs/content/http-controllers/04-openapi.md) changes to embedded fields, named operations, media types and generic schema names.
+- Add bounded request decompression, optional Brotli and Zstandard codecs and [server-side browser sessions](docs/content/security-auth/05-sessions.md). The [HTTP client](docs/content/http-controllers/06-http-client.md) supports form submissions, streaming transfers and WebSocket connections.
+- Opt into pipelined [PostgreSQL](docs/content/databases-datalakes-nosql/05-postgres-pools.md) and [Redis](docs/content/batteries-ecosystem/02-cache.md#choose-one-or-two-pipelines) reads. `rediscache.Config.SinglePipeline` uses one pipeline for concurrent reads of small values. Two remain the default. Clearing a namespaced cache returns an error when a custom store lacks prefix clearing.
+- Run [`make verify-fast-paths`](docs/content/observability-benchmarks/03-benchmarks.md#verify-optimized-behavior) to compare optimized routing, HTTP and JSON behavior with the reference implementations.
+
+The release includes five CLI binaries, the TypeScript SDK preview archive (`0.1.0-dev.1`), an OCI archive and SHA-256 checksums. Run `docker run --rm ghcr.io/nuulabhq/goforest:v0.9.0 version` on Linux AMD64 or ARM64. The image contains the CLI. Compiling projects requires a Go toolchain.
 
 ## [v0.8.0] — 2026-12-26
 

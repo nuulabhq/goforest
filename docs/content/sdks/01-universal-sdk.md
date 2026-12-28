@@ -6,7 +6,7 @@ Forest generates the contract from a [reviewed blueprint](/docs/cli-deployment/b
 
 ## Generate and install the client
 
-Install the [v0.8.0 CLI](/docs/cli-deployment#1-installing-the-forest-cli) and create and migrate the [shop example](/docs/cli-deployment/generated-apis). From the shop directory, generate the public contract.
+Install the [v0.9.0 CLI](/docs/cli-deployment#1-installing-the-forest-cli) and create and migrate the [shop example](/docs/cli-deployment/generated-apis). From the shop directory, generate the public contract.
 
 ```bash
 forest generate sdk --dry-run
@@ -23,10 +23,10 @@ forest sdk inspect --model Order --json
 | `@forest/sdk/client` | Data client only. Bring a trusted token or use public endpoints. |
 | `@forest/sdk/auth`, `@forest/sdk/realtime`, `@forest/sdk/storage` | Load an individual service without the query client. |
 
-Install the TypeScript preview archive from the Forest v0.8.0 release in your frontend project. Its package version is `0.1.0-dev.1`. To build it from source, use the [shop tutorial](/docs/learn/shop#build-the-checkout-tools). The snippet assumes an adjacent `shop` directory. If your application uses a monorepo, import the generated file directly from the shared package. Copy only the generated public file into a separate frontend.
+Install the TypeScript preview archive from the Forest v0.9.0 release in your frontend project. Its package version is `0.1.0-dev.1`. To build it from source, use the [shop tutorial](/docs/learn/shop#build-the-checkout-tools). The snippet assumes an adjacent `shop` directory. If your application uses a monorepo, import the generated file directly from the shared package. Copy only the generated public file into a separate frontend.
 
 ```bash
-pnpm add https://github.com/nuulabhq/goforest/releases/download/v0.8.0/forest-sdk-0.1.0-dev.1.tgz
+pnpm add https://github.com/nuulabhq/goforest/releases/download/v0.9.0/forest-sdk-0.1.0-dev.1.tgz
 mkdir -p src/sdk
 cp ../shop/sdk/forest.generated.ts src/sdk/
 ```
@@ -144,7 +144,7 @@ A native `FOREST` resource lets a `.nox` component read a record or a collection
 
 These two operations read public data. The shop above requires sign-in and a tenant. Keep its policies intact. Use the [TypeScript client](#sign-in-and-fetch-related-records) for sign-in, mutations and queries that need the full page metadata. Keep tokens and service credentials out of the browser bundle.
 
-**Build a public catalog.** Use the [v0.8.0 CLI and a compiler with Forest support](/docs/cli-deployment/starter-options#build-a-noxid-app). In a new `parks` directory, save this as `forest.yaml`. Only the two public fields appear in the SDK contract.
+**Build a public catalog.** Use the [v0.9.0 CLI and a compiler with Forest support](/docs/cli-deployment/starter-options#build-a-noxid-app). In a new `parks` directory, save this as `forest.yaml`. Only the two public fields appear in the SDK contract.
 
 ```yaml
 version: 1

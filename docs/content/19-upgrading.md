@@ -1,6 +1,6 @@
 # Upgrading Forest
 
-Start with the version **your application builds against**. The installed CLI, the Forest release embedded in a scaffold and the code selected by a local Go workspace can all differ. These notes cover the [tagged releases](https://github.com/nuulabhq/goforest/tags) from v0.1.0 to v0.8.0. Each declares Go 1.26.0 as its minimum. Use the [version archive](/versions) to compare the guides and declarations shipped with each release.
+Start with the version **your application builds against**. The installed CLI, the Forest release embedded in a scaffold and the code selected by a local Go workspace can all differ. These notes cover the [tagged releases](https://github.com/nuulabhq/goforest/tags) from v0.1.0 to v0.9.0. Each declares Go 1.26.0 as its minimum. Use the [version archive](/versions) to compare the guides and declarations shipped with each release.
 
 | Target | Who needs to take action? | Main check |
 | --- | --- | --- |
@@ -13,17 +13,9 @@ Start with the version **your application builds against**. The installed CLI, t
 | [v0.6.1](#v061-windows-support) | Windows developers and teams building Windows binaries | Update the CLI and the application dependency, then check the generated project |
 | [v0.7.0](#v070-blueprint-and-sdks) | Applications using transactions, streaming or generated code | Check transaction boundaries, slow consumers and generator previews |
 | [v0.8.0](#v080-plugins-and-http-engines) | Teams adopting plugins, Noxid or the optional HTTP engine | Upgrade the CLI and module, review source and test request limits |
+| [v0.9.0](#v090-http-servers-and-request-handling) | All HTTP applications, especially those using the optional fast engine | Rebuild with corrected request framing and check proxy trust, static files and timeouts |
 
 For an application with several services, [rehearse the upgrade and rollback](/docs/upgrading/rehearsal) with one producer and one consumer first. For a custom MCP server, [update the registration callback](/docs/upgrading/ai-mcp) and check what an existing client discovers.
-
-## Changes in the checkout after v0.8.0
-
-These changes apply when building Forest from source. Review them before replacing a deployed v0.8.0 module.
-
-- **Client IPs.** The default lookup now uses the immediate peer. Set `forest.WithTrustedProxies` to the addresses of your own proxies and check rate-limit keys and audit logs through the actual load balancer. See [proxy configuration](/docs/http-controllers/http-engines#configure-trusted-proxies-and-client-ip-resolution).
-- **Static sites.** `forest.Static` now hides dotfiles and disables directory listings. Check index pages and any required `.well-known` paths. [Configure static serving](/docs/http-controllers/frontends#serve-a-built-frontend-from-forest) to allow specific paths.
-- **Buffered HTTP.** The checkout corrects request framing when the fast engine hands a request to its fallback parser. Use the standard server on v0.8.0. Test pipelined uploads, timeouts and header limits when upgrading.
-- **Go configuration.** Use keyed fields in public configuration structs before refreshing dependencies. Recompile custom middleware and regenerate your OpenAPI document, then compare forms, file uploads and response media types with client expectations.
 
 ## Identify the current version
 
@@ -246,15 +238,6 @@ Expect `v0.7.0` in both listings. If an earlier Blueprint preview added a local 
 - **Generators.** Run `forest generate resource Order --dry-run` before writing files. The CLI can now register a module in a minimal app using `forest.New(nil)`. Check the proposed edit to `main.go` or add `--no-register` to manage it yourself.
 - **Blueprint and SDKs.** Existing apps can keep their current routes. To adopt [Blueprint](/docs/cli-deployment/blueprints), preview `forest build --dry-run` in a separate directory and inspect the SQL and field permissions. For generated apps, run `forest sdk diff` before updating [clients](/docs/sdks). Check [session sharing](/docs/sdks/shared-sessions) and [account mail](/docs/sdks/account-mail) before a multi-server rollout.
 
-## Verify and roll back
-
-[Rehearse an upgrade and rollback](/docs/upgrading/rehearsal) with separate binaries and shared test data.
-
-1. Build the application in a clean environment and verify the selected module version again. Run the original successful and failing requests, then compare the relevant OpenAPI paths.
-2. For changes to readiness, check traffic drains before shutdown. For data changes, test reads and writes with both the previous and target application versions on disposable data.
-3. If a check fails, keep the logs and restore the known-good artifact, application source, configuration, `go.mod` and `go.sum` together. Confirm any workspace replacement points back to the expected source.
-4. A dependency rollback leaves persisted data and schemas in place. If the previous version cannot read the new schema, use the migration's tested recovery plan before directing traffic back to it.
-
 ## v0.8.0 Plugins and HTTP engines
 
 Install the CLI and update each application module that will use the new packages. Inspect any local replacement before changing it. Run these commands inside a trusted application.
@@ -273,6 +256,46 @@ Expect the CLI and application to report `v0.8.0`. If the module listing include
 
 - **Plugins.** [Scan a release](/docs/batteries-ecosystem/plugin-security) before installing it. On a host that already contains plugins, run `forest plugin scan --installed` and `forest plugin doctor`. Review registration, dependencies and SQL separately. The installer never applies migrations.
 - **SDK and Noxid.** Install the [TypeScript SDK archive](/docs/sdks/universal-sdk) at `0.1.0-dev.1` to call exported plugin actions. Existing web projects keep their frontend. Use `forest new camp --frontend noxid --dry-run` to preview the [Noxid starter](/docs/cli-deployment/starter-options#build-a-noxid-app).
-- **HTTP.** Existing applications keep `net/http`. If you enable [fastengine](/docs/http-controllers/http-engines), test body limits, deadlines and peak memory on the same requests you serve in production. Its garbage collector settings affect the entire process.
+- **HTTP.** Keep the default `net/http` server on v0.8.0. [Upgrade to v0.9.0](#v090-http-servers-and-request-handling) before enabling the optional fast engine.
 
-For the complete release history, see the [changelog](https://github.com/nuulabhq/goforest/blob/v0.8.0/CHANGELOG.md). To investigate a specific error, use [Troubleshooting](/docs/troubleshooting).
+<span id="changes-in-the-checkout-after-v080" class="legacy-anchor"></span>
+
+## v0.9.0 HTTP servers and request handling
+
+**If you use the optional fast engine on v0.8.0, switch to the standard server until you upgrade.** When a pipelined upload followed a request handled by the fallback parser, the fast engine could treat part of the upload as another request. The fix is in the server library. Updating the CLI alone leaves deployed applications unchanged.
+
+Run these commands inside each application module. Check that both version commands report `v0.9.0`, inspect any workspace or local replacements, then rebuild and redeploy the application.
+
+```bash
+go install github.com/nuulabhq/goforest/cmd/forest@v0.9.0
+go get github.com/nuulabhq/goforest@v0.9.0
+go mod tidy
+forest version
+go list -m github.com/nuulabhq/goforest
+go test -race ./...
+```
+
+### Check the deployment
+
+- **Client IPs.** By default `c.ClientIP()` uses the immediate peer. If all requests now share a rate-limit bucket, configure `forest.WithTrustedProxies` with the addresses of your own proxies. It reads `X-Forwarded-For`. Only trust headers your proxy replaces or sanitizes. Check rate-limit keys and audit logs through the real load balancer. See [proxy configuration](/docs/http-controllers/http-engines#configure-trusted-proxies-and-client-ip-resolution).
+- **Static sites.** `forest.Static` accepts GET and HEAD, hides dotfiles and disables directory listings by default. Verify index pages and any certificate or domain verification files under `.well-known`. [Allow the specific paths you need](/docs/http-controllers/frontends#serve-a-built-frontend-from-forest).
+- **Connections.** The standard managed server now closes idle connections after 120 seconds by default. Check connection reuse through your load balancer. Keep [streaming and WebSocket routes on the standard server](/docs/http-controllers/http-engines#keep-streaming-routes-on-the-standard-server).
+- **Buffered responses.** Test pipelined uploads, request limits and responses near `MaxResponseBodySize`. If any write exceeds the response limit, the writer returns `fastengine.ErrResponseTooLarge` and the client receives HTTP 500 instead of a partial success. Review [engine selection and overrides](/docs/http-controllers/http-engines#choose-automatically-or-override-the-engine) before opting in.
+
+### Check the application
+
+- **Go configuration.** Use keyed fields in public configuration structs so added fields do not break positional literals. Recompile custom middleware.
+- **Clients and uploads.** Regenerate the [OpenAPI document](/docs/http-controllers/openapi) and compare operation IDs, embedded fields, generic schema names and media types. In [typed forms and uploads](/docs/http-controllers/uploads), repeated scalar fields are rejected. Use a slice for multiple values.
+- **WebSockets.** Check that clients use a version 13 GET handshake with `Connection: Upgrade` and mask outgoing frames. Test the [origin policy and message limits](/docs/realtime-webhooks/websockets) with the browsers you support.
+- **Caches.** If a custom store backs a namespaced cache, implement `ClearPrefix` or handle the error returned by `Clear`. Verify that clearing one namespace preserves the others.
+
+## Verify and roll back
+
+[Rehearse an upgrade and rollback](/docs/upgrading/rehearsal) with separate binaries and shared test data.
+
+1. Build the application in a clean environment and verify the selected module version again. Run the original successful and failing requests, then compare the relevant OpenAPI paths.
+2. For changes to readiness, check traffic drains before shutdown. For data changes, test reads and writes with both the previous and target application versions on disposable data.
+3. If a check fails, keep the logs and restore the known-good artifact, application source, configuration, `go.mod` and `go.sum` together. Confirm any workspace replacement points back to the expected source.
+4. A dependency rollback leaves persisted data and schemas in place. If the previous version cannot read the new schema, use the migration's tested recovery plan before directing traffic back to it.
+
+For the complete release history, see the [changelog](https://github.com/nuulabhq/goforest/blob/v0.9.0/CHANGELOG.md). To investigate a specific error, use [Troubleshooting](/docs/troubleshooting).

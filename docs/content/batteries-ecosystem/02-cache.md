@@ -164,7 +164,6 @@ A [tiered read](/reference/cache#TieredStore.Get) copies bytes into memory for t
 When several requests read different Redis keys at the same time, [NewPipelinedRedis](/reference/cache#NewPipelinedRedis) can group those reads into fewer network round trips. Every caller still waits for a Redis reply. This option adds no local cache and leaves writes and invalidation on the normal client.
 
 ```go
-// Requires Forest after v0.8.0.
 shared, err := cache.NewPipelinedRedis(cache.RedisConfig{
     Client: redisClient, Prefix: "prod:directory:",
 })
@@ -180,7 +179,6 @@ This constructor uses the experimental blocking auto-pipeline in go-redis. A sup
 The optional `github.com/nuulabhq/goforest/cache/rediscache` package uses rueidis to share two pipelined connections to one Redis primary. Every read still reaches Redis. Create one store at startup, reuse it across requests and close it when the application stops.
 
 ```go
-// Requires Forest after v0.8.0.
 package main
 
 import (

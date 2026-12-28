@@ -4,7 +4,7 @@ Use [the project wizard](#start-with-the-project-wizard) or [script the same set
 
 [Connect Codex, Claude Code or Cursor](/docs/cli-deployment/editor-mcp) and [choose the CLI permissions for your coding assistant](/docs/cli-deployment/agent-cli). For releases, [deploy to Railway, Render or Better Stack Cloud](/docs/cli-deployment/cloud-deployments) from the terminal or after a push to GitHub.
 
-With the v0.8.0 CLI, [find the code for one change](/docs/cli-deployment/task-context), [diagnose an app before starting it](/docs/cli-deployment/doctor), [look up a signature and working example for the installed version](/docs/cli-deployment/api-lookup) or [measure an agent on eight Forest tasks and five cross-framework tasks](/docs/cli-deployment/coding-benchmark).
+With the v0.9.0 CLI, [find the code for one change](/docs/cli-deployment/task-context), [diagnose an app before starting it](/docs/cli-deployment/doctor), [look up a signature and working example for the installed version](/docs/cli-deployment/api-lookup) or [measure an agent on eight Forest tasks and five cross-framework tasks](/docs/cli-deployment/coding-benchmark).
 
 ## Build an application from a schema
 
@@ -16,17 +16,17 @@ Continue to [Client SDKs](/docs/sdks) to generate a web or native client, sign i
 
 ## 1. Installing the `forest` CLI
 
-Install the release that matches your target application. Forest v0.8.0 includes the wizard, automatic module registration and the application console.
+Install the release that matches your target application. Forest v0.9.0 includes the wizard, automatic module registration and the application console.
 
 ```bash
-go install github.com/nuulabhq/goforest/cmd/forest@v0.8.0
+go install github.com/nuulabhq/goforest/cmd/forest@v0.9.0
 command -v forest
 forest new --help
 ```
 
 Look for `new [name]` and the `--database` flag. Run `forest version` to confirm the installed release. If the binary is missing from your `PATH`, check [the installation steps](/docs/getting-started#installation).
 
-The v0.8.0 CLI pins Forest v0.8.0 in new projects. Installing the CLI leaves existing applications unchanged. If your project came from the v0.5.0 generator, check for its old v0.1.0 dependency and [review the upgrade steps](/docs/upgrading) before changing it.
+The v0.9.0 CLI pins Forest v0.9.0 in new projects. Installing the CLI leaves existing applications unchanged. If your project came from the v0.5.0 generator, check for its old v0.1.0 dependency and [review the upgrade steps](/docs/upgrading) before changing it.
 
 ### Start with the project wizard
 
@@ -95,7 +95,7 @@ With the default choices the HTTP application starts without a database. It incl
 
 ## 2. CLI Command Reference
 
-These commands describe Forest v0.8.0. Use `forest help` to see which commands your installed binary supports.
+These commands describe Forest v0.9.0. Use `forest help` to see which commands your installed binary supports.
 
 | Command | What it does | Key options |
 | --- | --- | --- |
@@ -225,29 +225,29 @@ When embedding Forest inside a custom server or test harness, call `app.Bootstra
 
 The repository image runs the Forest CLI. For an application image, choose [`--docker` during setup](/docs/cli-deployment/starter-options) to generate a dedicated Dockerfile and Compose file or [build and deploy your service binary](/docs/cli-deployment/deploy-a-service).
 
-The v0.8.0 CLI image supports Linux on AMD64 and ARM64. Run a version check without installing Go on the host.
+The v0.9.0 CLI image supports Linux on AMD64 and ARM64. Run a version check without installing Go on the host.
 
 ```bash
-docker run --rm ghcr.io/nuulabhq/goforest:v0.8.0 version
+docker run --rm ghcr.io/nuulabhq/goforest:v0.9.0 version
 ```
 
-Expect `Forest v0.8.0` in the output. If the registry requires authentication, sign in with a GitHub account that has package access or download the [multi-platform OCI archive](https://github.com/nuulabhq/goforest/releases/download/v0.8.0/goforest_v0.8.0_linux.oci.tar) from the [release](https://github.com/nuulabhq/goforest/releases/tag/v0.8.0). Use an OCI-compatible importer for the archive. The image contains the CLI and its runtime files. For commands that run Go builds or tests, install the CLI in an environment with Go.
+Expect `Forest v0.9.0` in the output. If the registry requires authentication, sign in with a GitHub account that has package access or download the [multi-platform OCI archive](https://github.com/nuulabhq/goforest/releases/download/v0.9.0/goforest_v0.9.0_linux.oci.tar) from the [release](https://github.com/nuulabhq/goforest/releases/tag/v0.9.0). Use an OCI-compatible importer for the archive. The image contains the CLI and its runtime files. For commands that run Go builds or tests, install the CLI in an environment with Go.
 
 ### Root `Dockerfile`
 
-To build the CLI yourself, start at the root of the [v0.8.0 source](https://github.com/nuulabhq/goforest/tree/v0.8.0). The [Dockerfile](https://github.com/nuulabhq/goforest/blob/v0.8.0/Dockerfile) compiles a static binary and copies it into a non-root runtime image.
+To build the CLI yourself, start at the root of the [v0.9.0 source](https://github.com/nuulabhq/goforest/tree/v0.9.0). The [Dockerfile](https://github.com/nuulabhq/goforest/blob/v0.9.0/Dockerfile) compiles a static binary and copies it into a non-root runtime image.
 
 ```bash
 docker build \
-  --build-arg VERSION=v0.8.0 \
+  --build-arg VERSION=v0.9.0 \
   --build-arg COMMIT=$(git rev-parse --short HEAD) \
-  -t forest-cli:v0.8.0 .
-docker run --rm forest-cli:v0.8.0 version
+  -t forest-cli:v0.9.0 .
+docker run --rm forest-cli:v0.9.0 version
 ```
 
 ### `.dockerignore`
 
-The [repository exclusions](https://github.com/nuulabhq/goforest/blob/v0.8.0/.dockerignore) keep documentation, example projects and local build output out of the CLI build context. Review the exclusions for your own project before sending a build context to a remote builder. Keep credentials, local databases and environment files out of the image.
+The [repository exclusions](https://github.com/nuulabhq/goforest/blob/v0.9.0/.dockerignore) keep documentation, example projects and local build output out of the CLI build context. Review the exclusions for your own project before sending a build context to a remote builder. Keep credentials, local databases and environment files out of the image.
 
 ---
 
@@ -269,7 +269,7 @@ The repository `Makefile` standardizes common build, test, benchmark, CLI, and d
 
 ### Release Versioning (`version/`)
 
-The `version` package declares the source version in `version.Release` (currently `"0.8.0"`). Use `version.String()` for display or `version.Get()` for build metadata, including the version and commit injected by the Makefile.
+The `version` package declares the source version in `version.Release` (currently `"0.9.0"`). Use `version.String()` for display or `version.Get()` for build metadata, including the version and commit injected by the Makefile.
 
 Check which release your service uses before upgrading.
 

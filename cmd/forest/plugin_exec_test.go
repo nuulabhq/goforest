@@ -9,6 +9,7 @@ import (
 
 	"github.com/nuulabhq/goforest/plugin/registry"
 	"github.com/nuulabhq/goforest/plugin/scaffold"
+	"github.com/nuulabhq/goforest/version"
 )
 
 func TestPluginExecChecksSnapshotBeforeBuilding(t *testing.T) {
@@ -59,7 +60,11 @@ func TestPluginExecUsesOnlySnapshotAndSelectedCheckout(t *testing.T) {
 		t.Fatal(err)
 	}
 	// Deliberately select a version which cannot exist in the module cache.
-	files["go.mod"] = strings.Replace(files["go.mod"], frameworkPath+" v0.8.0", frameworkPath+" v0.8.0-offline-check", 1)
+	dep := frameworkPath + " v" + version.Dependency()
+	if !strings.Contains(files["go.mod"], dep) {
+		t.Fatalf("missing %q in scaffold go.mod", dep)
+	}
+	files["go.mod"] = strings.Replace(files["go.mod"], dep, dep+"-offline-check", 1)
 	files["go.mod"] += "\nreplace " + frameworkPath + " => ../unused-author-checkout\n"
 	files["isolation_test.go"] = `package plugin
 import ("os"; "testing")

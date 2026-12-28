@@ -1,6 +1,6 @@
 # Forest client SDKs
 
-This workspace builds a local ESM package for browsers, servers, workers and React Native. It also holds the integration tests for the Go-generated contract. Forest v0.8.0 includes typed plugin actions in the SDK preview. Download [the packaged SDK](https://github.com/nuulabhq/goforest/releases/download/v0.8.0/forest-sdk-0.1.0-dev.1.tgz) or build it locally.
+This workspace builds a local ESM package for browsers, servers, workers and React Native. It also holds the integration tests for the Go-generated contract. Forest v0.9.0 includes typed plugin actions in the SDK preview. Download [the packaged SDK](https://github.com/nuulabhq/goforest/releases/download/v0.9.0/forest-sdk-0.1.0-dev.1.tgz) or build it locally.
 
 ## Build and test
 
@@ -21,7 +21,7 @@ Install the resulting `forest-sdk-0.1.0-dev.1.tgz` in a frontend project. The ar
 To install the published archive directly in a frontend, run the following command from the frontend project.
 
 ```sh
-pnpm add https://github.com/nuulabhq/goforest/releases/download/v0.8.0/forest-sdk-0.1.0-dev.1.tgz
+pnpm add https://github.com/nuulabhq/goforest/releases/download/v0.9.0/forest-sdk-0.1.0-dev.1.tgz
 ```
 
 Use [the plugin client](../docs/content/batteries-ecosystem/11-plugin-clients.md) to bind a reviewed `sdk/actions.ts` contract with `createPlugin` from `@forest/sdk/plugins`. The host application checks permissions for each action.

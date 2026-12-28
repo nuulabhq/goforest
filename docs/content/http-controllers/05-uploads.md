@@ -80,10 +80,9 @@ For a larger transfer, `StreamFiles` skips non-file parts and hands the callback
 
 ## Declare typed multipart uploads and URL-encoded forms
 
-In the checkout after v0.8.0, declare a combined metadata and file upload once with `forest.Multipart[T]` or `forest.Form[T]` inside `forest.Handle`. Forest enforces per-field limits while streaming parts, runs active pipes such as `TrimStringsPipe`, validates `validate:"..."` tags and `Validatable.Validate()`, cleans up spilled temporary files when the handler returns, and generates matching OpenAPI 3.1 media types and binary schemas.
+In Forest v0.9.0, declare a combined metadata and file upload once with `forest.Multipart[T]` or `forest.Form[T]` inside `forest.Handle`. Forest enforces per-field limits while streaming parts, runs active pipes such as `TrimStringsPipe`, validates `validate:"..."` tags and `Validatable.Validate()`, cleans up spilled temporary files when the handler returns, and generates matching OpenAPI 3.1 media types and binary schemas.
 
 ```go
-// Requires Forest after v0.8.0.
 package example
 
 import (
@@ -183,7 +182,7 @@ Pass a plain-text `.txt` file from a file picker. Expect a CSV download with the
 
 Use `forest.Form[T]` (and optional `FormConfigurer`) for `application/x-www-form-urlencoded` bodies with the same `form:"..."`, `default:"..."`, `validate:"..."`, and `limit:"..."` tags. Wrong `Content-Type` headers return `415 Unsupported Media Type`, whole-body caps (`BodyLimit` or `MaxBodyBytes`) return `413 Payload Too Large`, malformed syntax returns `400 Bad Request`, and per-field limits or validation rules return `422 Unprocessable Entity` with structured `details`.
 
-The checkout rejects repeated scalar fields with `422`. Use a slice for multi-value fields. The standalone `JSONBody[T]` extractor limits input to 1 MiB. When using legacy `*UploadedFile` bindings, the multipart parser can spill to disk within the overall request limit before validating individual parts. Prefer `*MultipartFile` for streaming per-part limits.
+Forest v0.9.0 rejects repeated scalar fields with `422`. Use a slice for multi-value fields. The standalone `JSONBody[T]` extractor limits input to 1 MiB. When using legacy `*UploadedFile` bindings, the multipart parser can spill to disk within the overall request limit before validating individual parts. Prefer `*MultipartFile` for streaming per-part limits.
 
 Each typed request allows **at most one body consumer** (an explicit `BodyExtractor` such as `Form[T]`, `Multipart[T]`, `JSONBody[T]`, `TextBody`, `BytesBody`, or implicit JSON fields). Mixing two body consumers in the same request struct—or leaving an anonymous embedded `RequestExtractor` alongside sibling fields—panics at route registration time. Give reusable extractors a field name (for example `Tenant TenantHeader`) when composing them with path, query, header, cookie, or body fields.
 

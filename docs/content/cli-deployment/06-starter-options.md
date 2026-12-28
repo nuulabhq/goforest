@@ -4,7 +4,7 @@ Build a small trail directory with SQLite and a Vue greeting form. Sign in as it
 
 ## Start with net/http
 
-With the v0.8.0 CLI, use the third wizard option or create the smallest starter directly.
+With the v0.9.0 CLI, use the third wizard option or create the smallest starter directly.
 
 ```bash
 forest new cedar --starter minimal --module example.org/cedar --verify
@@ -20,7 +20,7 @@ Run `forest new ../cedar-next --starter minimal --forest-dir "$PWD" --verify` fr
 
 ## Create a working service
 
-Use the [v0.8.0 CLI](/docs/cli-deployment#1-installing-the-forest-cli). A v0.5.0 CLI only accepts the project name and Go module path.
+Use the [v0.9.0 CLI](/docs/cli-deployment#1-installing-the-forest-cli). A v0.5.0 CLI only accepts the project name and Go module path.
 
 ```bash
 forest new trail-guide --module example.org/team/trail-guide \
@@ -56,7 +56,7 @@ After changing a component, run `(cd web && pnpm build)` and restart the Go appl
 
 ## Build a Noxid app
 
-Install the [Forest v0.8.0 CLI](/docs/cli-deployment#1-installing-the-forest-cli), Go 1.26+, Node.js 24+ and pnpm 12. Use a Noxid compiler that supports `FOREST` resources. This example builds it from source with stable Rust and Cargo. Start in the parent directory of your trusted `noxid` checkout.
+Install the [Forest v0.9.0 CLI](/docs/cli-deployment#1-installing-the-forest-cli), Go 1.26+, Node.js 24+ and pnpm 12. Use a Noxid compiler that supports `FOREST` resources. This example builds it from source with stable Rust and Cargo. Start in the parent directory of your trusted `noxid` checkout.
 
 ```bash
 export NOXID_DIR="$PWD/noxid"

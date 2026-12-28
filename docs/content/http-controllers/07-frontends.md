@@ -6,7 +6,7 @@ For a generated API, [install the universal TypeScript SDK](/docs/sdks/universal
 
 ## Start the API
 
-Use the [v0.8.0 CLI](/docs/cli-deployment#start-with-the-project-wizard) in a directory where you can create a project. Leave this terminal running.
+Use the [v0.9.0 CLI](/docs/cli-deployment#start-with-the-project-wizard) in a directory where you can create a project. Leave this terminal running.
 
 ```bash
 forest new trail-api
@@ -161,7 +161,7 @@ For the embedded Vue version, run `forest new trail-ui --frontend vue` and edit 
 
 ## Noxid
 
-Use the [v0.8.0 CLI and a Noxid compiler](/docs/cli-deployment/starter-options#build-a-noxid-app). The starter creates its own API, so stop the earlier server or choose another port. Run these commands from the parent directory for the new project.
+Use the [v0.9.0 CLI and a Noxid compiler](/docs/cli-deployment/starter-options#build-a-noxid-app). The starter creates its own API, so stop the earlier server or choose another port. Run these commands from the parent directory for the new project.
 
 ```bash
 forest new camp --frontend noxid --verify
@@ -312,12 +312,11 @@ For a browser-only Svelte app, put the [shared helper](#typescript) beside `App.
 
 ## Serve a built frontend from Forest
 
-The checkout defaults to an 8 MiB copy limit for non-seekable files. Use `StaticConfig.MaxBufferedBytes` to adjust that limit. Files supporting `Seek` can stream directly. Embedded files served from an `embed.FS` reuse their computed digest. The Zstandard request decoder limits its window to 8 MiB independently of the middleware's wire and output limits.
+Forest v0.9.0 defaults to an 8 MiB copy limit for non-seekable files. Use `StaticConfig.MaxBufferedBytes` to adjust that limit. Files supporting `Seek` can stream directly. Embedded files served from an `embed.FS` reuse their computed digest. The Zstandard request decoder limits its window to 8 MiB independently of the middleware's wire and output limits.
 
 When the Go server hosts your compiled SPA bundle alongside `/api`, mount the build output with `forest.MountStatic` and `forest.StaticConfig`. Safe defaults disable directory listings, block dot-prefixed paths such as `.env` and `.git`, resolve `index.html`, generate ETags for `304 Not Modified` checks and serve HTTP byte ranges. Configure `SPAPolicy.ExcludePrefixes` so unmatched API paths still return JSON `404` errors instead of `index.html`.
 
 ```go
-// Requires Forest after v0.8.0.
 package example
 
 import (

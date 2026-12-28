@@ -4,14 +4,14 @@ Choose between the standard Go server and the optional fast engine, run both in 
 
 ## Run a small API
 
-The default server uses `net/http`. If your application mostly reads and writes small JSON documents over HTTP/1.1, try [fastengine](/reference/fastengine) on a copy of the service. It reads the complete body, runs the same Forest handler pipeline and writes one buffered response. Middleware, guards, validation and request-scoped services still run. The engine answers ordinary requests from its own read buffer and passes anything unusual, such as a chunked upload or an escaped path, to fasthttp. Your handler sees the same request either way, and `c.Request()` still returns a standard `*http.Request`.
+The default HTTP mode is `auto`. Without a buffered engine, Forest uses `net/http`. If your application mostly reads and writes small JSON documents over HTTP/1.1, try [fastengine](/reference/fastengine) on a copy of the service. It reads the complete body, runs the same Forest handler pipeline and writes one buffered response. Middleware, guards, validation and request-scoped services still run. The engine answers ordinary requests from its own read buffer and passes anything unusual, such as a chunked upload or an escaped path, to fasthttp. Your handler sees the same request either way, and `c.Request()` still returns a standard `*http.Request`.
 
-Use the default server on v0.8.0. The checkout includes a request framing fix for the optional engine. To try it locally, create a module next to your Forest checkout and save this program as `main.go`.
+Use **Forest v0.9.0 or later** for the optional engine. It fixes how the server finds the next request when a pipelined upload arrives in several parts. On v0.8.0, keep the default server until you upgrade. Create a module and save the program below as `main.go`.
 
 ```bash
 mkdir ranger-api && cd ranger-api
 go mod init example.com/ranger-api
-go mod edit -replace github.com/nuulabhq/goforest=../goforest
+go get github.com/nuulabhq/goforest@v0.9.0
 ```
 
 ```go
@@ -61,7 +61,7 @@ Expect HTTP 200 with `{"id":"cedar"}` and HTTP 201 with `{"name":"Cedar Loop"}`.
 
 ## Choose automatically or override the engine
 
-In the checkout after v0.8.0, add `.Buffered()` to each route whose entire pipeline works with a bounded request and response. Include middleware, guards, filters and any library the route calls in that decision. Replace the app construction above with these lines and import `os`.
+In Forest v0.9.0, add `.Buffered()` to each route whose entire pipeline works with a bounded request and response. Include middleware, guards, filters and any library the route calls in that decision. Replace the app construction above with these lines and import `os`.
 
 ```go
 mode := forest.HTTPMode(os.Getenv("FOREST_HTTP_MODE"))
@@ -82,7 +82,7 @@ app.Router().GET("/trails/:id", func(c *forest.Ctx) error {
 | `default` | Force the standard Go server. |
 | `fast` | Force the supplied engine even for unmarked routes. A missing engine or incompatible server options cause a startup error. |
 
-An unknown value fails startup. Forest reads no environment variable on its own. Without either engine option, the default stays `net/http`. An existing `WithHTTPEngine(engine)` call pins that engine. If you supply both options, the last one wins.
+An unknown value fails startup. Forest reads no environment variable on its own. With neither option, `auto` selects `net/http` because no buffered engine is linked to the app. An existing `WithHTTPEngine(engine)` call pins that engine. If you supply both options, the last one wins.
 
 **Auto checks compatibility at startup.** Forest can see a declared route contract, TLS settings and server hooks. It cannot predict whether the handler will wait for a database, write a stream or be faster with a particular driver. TLS, h2c, standard-only settings and unmarked routes keep auto on the standard server. Built-in health and readiness routes are marked. The OpenAPI endpoints and ordinary Go handlers start unmarked.
 
@@ -93,7 +93,6 @@ The listener owns parsing, connection reuse and writes. Forest never retries a h
 Replace `main.go` with the following program. It serves the full application on port 8080. The second listener on port 8081 exposes only the routes marked `.Buffered()`. Both listeners share providers, guards and shutdown hooks.
 
 ```go
-// Requires Forest after v0.8.0.
 package main
 
 import (
@@ -112,7 +111,11 @@ func main() {
 	defer stop()
 
 	mode := forest.HTTPMode(os.Getenv("FOREST_HTTP_MODE"))
-	app := forest.New(nil, forest.WithHTTPMode(mode, fastengine.New()))
+	profile := forest.PerformanceProfile(os.Getenv("FOREST_PROFILE"))
+	app := forest.New(nil,
+		forest.WithHTTPMode(mode, fastengine.New()),
+		forest.WithPerformance(forest.PerformanceConfig{Profile: profile}),
+	)
 	app.Router().GET("/trails/:id", func(c *forest.Ctx) error {
 		return c.OK(map[string]string{"id": c.Param("id")})
 	}).Buffered()
@@ -135,20 +138,20 @@ func main() {
 ```
 
 ```bash
-FOREST_HTTP_MODE=auto go run .
+FOREST_HTTP_MODE=auto FOREST_PROFILE=auto go run .
 # In another terminal
 curl -i http://127.0.0.1:8081/trails/cedar
 curl -N http://127.0.0.1:8080/events
 curl -i http://127.0.0.1:8081/events
 ```
 
-Expect JSON with status 200, a single `data: ready` event, then a 404. Stop and restart with `FOREST_HTTP_MODE=default go run .` to move the API back to the standard server. Its route restriction stays in effect. With `fast`, only the API switches because the web listener explicitly requests `HTTPDefault`.
+Both variables can be omitted to keep `auto`. Expect JSON with status 200, a single `data: ready` event, then a 404. Stop and restart with `FOREST_HTTP_MODE=default go run .` to move the API back to the standard server. Its route restriction stays in effect. With `fast`, only the API switches because the web listener explicitly requests `HTTPDefault`.
 
 For one public URL, route `/trails/` at the reverse proxy to the API listener and send everything else to the web listener. Forward the original path. Keep both ports private. A listener without `BufferedOnly` exposes the full app. A restricted listener returns 404 for unmarked matches and method mismatches. A restricted listener never redirects a rejected request to a wildcard or a second engine. Authorization still belongs in the application.
 
 Check `engine`, `engine_reason` and `buffered_only` in startup logs or inspect `handle.Listeners()` after `app.Start`. A listener with an explicit `Engine` and no `Mode` pins that engine. A listener can also choose `HTTPAuto` or `HTTPFast` with its own `Engine`. Combining `HTTPDefault` with an explicit listener engine is an error.
 
-The fast engine changes garbage collection settings for the entire Go process, including work handled by the standard listener. Use separate processes for independent memory budgets.
+Both listeners share the Go runtime. [Choose one performance profile](#choose-an-application-performance-profile) for the process or use separate processes for independent memory budgets.
 
 ## Pick limits for your workload
 
@@ -157,7 +160,7 @@ The defaults below apply when you call `fastengine.New()`. The example overrides
 | Setting | Default | What it controls |
 | --- | --- | --- |
 | `MaxRequestBodySize` | 4 MiB | Upload limit before middleware. A stricter route limit still runs afterward. |
-| `MaxResponseBodySize` | 8 MiB | Buffered output per response. An oversized write returns `ErrResponseTooLarge`, discards partial output and sends 500. |
+| `MaxResponseBodySize` | 8 MiB | Total buffered output per response across all writes. If a write exceeds the limit, it returns `ErrResponseTooLarge`. The client receives HTTP 500 even if earlier writes succeeded. |
 | `ReadBufferSize` | 16 KiB | Space for the request line and headers. Allow room for cookies and authorization. |
 | `WriteBufferSize` | 16 KiB | Buffer for responses that fasthttp sends. |
 | `Concurrency` | 4,096 | Simultaneous connections. Excess connections can receive 503. |
@@ -176,7 +179,7 @@ Pass `c.Context()` to database calls and other downstream operations so they can
 
 Each concurrent request can hold an upload and a response at the same time. Choose limits together, then measure peak memory under load. Set an upstream body limit as well if your proxy buffers requests.
 
-The checkout after v0.8.0 releases response state after each flush. On Unix systems a plain TCP or Unix socket can wait for the next request without holding a read buffer. TLS, wrapped connections and Windows use the normal connection reader. Partially read messages and pipelined requests still need buffer space. Measure memory with both idle keep-alive connections and active uploads at the connection count your proxy maintains.
+Forest v0.9.0 releases response state after each flush. On Unix systems a plain TCP or Unix socket can wait for the next request without holding a read buffer. TLS, wrapped connections and Windows use the normal connection reader. Partially read messages and pipelined requests still need buffer space. Measure memory with both idle keep-alive connections and active uploads at the connection count your proxy maintains.
 
 On a Forest-managed standard listener, `c.Param("id")` can read a captured value without creating a Go path-value map. Calling `c.Request()` exposes the matched values to standard Go handlers. Applications that wrap `app.ServeHTTP` in their own middleware also receive those values on the original request.
 
@@ -187,7 +190,6 @@ A service can keep hundreds of HTTP connections open while admitting a smaller n
 Try this change before you pass the engine to `forest.New`. These are starting values for a four-core service.
 
 ```go
-// Requires Forest after v0.8.0.
 engine.MaxActiveHandlers = 8
 engine.QueueTimeout = 50 * time.Millisecond
 ```
@@ -198,13 +200,46 @@ Replay the same traffic with the limit disabled and enabled. Compare completed r
 
 ## Manage garbage collection
 
-When `fastengine` starts serving, it checks the Linux memory limit before raising the default heap growth target from 100 to 400. Both settings apply to the whole Go process and stay in effect after the listener shuts down. Forest’s default `net/http` server changes neither setting.
+The default performance profile is **auto**. A standard-only app keeps Go’s current settings. If a fast listener starts, it checks the Linux memory limit before raising the default heap growth target from 100 to 400. Every listener and worker in the process shares those settings.
+
+### Choose an application performance profile
+
+Use `forest.WithPerformance` to tell Forest which tradeoff matters for your service. The profile controls garbage collection independently of the [HTTP mode](#choose-automatically-or-override-the-engine). Both default to `auto`.
+
+| Profile | Go constant | When to choose it |
+| --- | --- | --- |
+| `auto` or empty | `forest.ProfileAuto` | Start here. Keep the selected engine’s policy, including its explicit GC settings. |
+| `memory` | `forest.ProfileMemory` | Start at 100% heap growth when RAM is tight. More frequent collections may reduce request throughput and raise p99. |
+| `balanced` | `forest.ProfileBalanced` | Use 400% growth on either engine for a middle ground. |
+| `throughput` | `forest.ProfileThroughput` | Try 1600% growth if the service allocates heavily and has memory to spare. Check peak memory and tail latency under load. |
+
+To switch profiles without rebuilding, import `os` and pass the environment value in your app. This example also sets a 128 MiB Go memory target. Choose a budget that fits your service.
+
+```go
+app := forest.New(nil, forest.WithPerformance(forest.PerformanceConfig{
+	Profile:     forest.PerformanceProfile(os.Getenv("FOREST_PROFILE")),
+	MemoryLimit: 128 << 20,
+}))
+```
+
+```bash
+FOREST_PROFILE=throughput ./ranger-api
+FOREST_PROFILE=memory ./ranger-api
+FOREST_PROFILE=auto ./ranger-api
+```
+
+The app reads `FOREST_PROFILE` explicitly. You can pass `forest.ProfileThroughput` directly in code instead. Unknown names and negative memory limits fail initialization. An empty profile with a memory budget keeps automatic GC selection.
+
+Forest applies overrides once, after managed listeners are ready. They stay in effect after shutdown. Use one policy per process. Constructing the app or calling `ServeHTTP` directly leaves Go’s settings alone.
+
+- A positive `GCPercent` overrides the profile. A negative value keeps the current target. An explicit `GOGC` takes precedence over both.
+- `MemoryLimit` is a soft target in bytes. Forest preserves a tighter existing runtime limit. It also caps an explicit budget at 90% of the detected Linux cgroup limit unless you set `DisableAutoMemoryLimit: true`. An explicit `GOMEMLIMIT` takes precedence.
 
 ### Check the automatic memory limit
 
-On Linux the engine reads the current cgroup and its visible parents. It uses **90% of the smallest finite hard limit** it finds in `memory.max` (v2) or `memory.limit_in_bytes` (v1). If no limit is readable, the group is unlimited or the process runs outside Linux, the engine leaves Go’s memory limit alone. Restart the process after changing the container limit to pick up the new value.
+On Linux Forest reads the current cgroup and its visible parents. It uses **90% of the smallest finite hard limit** it finds in `memory.max` (v2) or `memory.limit_in_bytes` (v1). If no limit is readable, the group is unlimited or the process runs outside Linux, Forest skips the cgroup cap. Restart the process after changing the container limit to pick up the new value.
 
-For a 768 MiB container the automatic target is about 691.2 MiB. Look for both values in bytes in the startup log when Forest applies the setting.
+For a 768 MiB container the automatic target is about 691.2 MiB. When the fast engine applies its own automatic limit, look for both values in bytes in its startup log.
 
 ```text
 fastengine: Go memory limit set memory_limit_bytes=724775731 cgroup_limit_bytes=805306368
@@ -220,7 +255,7 @@ Set `GOMEMLIMIT` at deployment to cover startup work before the listener opens, 
 GOMEMLIMIT=600MiB ./ranger-api
 ```
 
-Forest respects an explicit `GOMEMLIMIT`, including `off`, and any finite limit already set with `debug.SetMemoryLimit`. To skip detection in code, set `engine.DisableAutoMemoryLimit = true` before creating the server. This preserves the current runtime limit.
+Forest respects an explicit `GOMEMLIMIT`, including `off`. When the fast engine manages its own settings, it preserves any finite limit already set with `debug.SetMemoryLimit`. To skip detection in that case, set `engine.DisableAutoMemoryLimit = true` before creating the server.
 
 ### Tune heap growth independently
 
@@ -230,6 +265,8 @@ A higher percentage lets Go collect less often at the cost of a larger heap. The
 | --- | --- | --- |
 | 10 MB | About 20 MB | About 50 MB |
 | 200 MB | About 400 MB | About 1 GB |
+
+The following options apply when the fast engine manages its own settings.
 
 | To | Use |
 | --- | --- |
@@ -355,12 +392,12 @@ For Unix-socket reverse proxies (such as local nginx or Envoy), RFC 7239 `Forwar
 ```go
 app := forest.New(modules,
 	forest.WithTrustedProxyConfig(forest.TrustedProxyConfig{
-		Networks:       []string{"10.0.0.0/8", "fd00::/8"},
-		TrustUnixPeer:  true,
-		Headers:        []string{"Forwarded"},
-  TrustForwardedHost: true,
-  TrustForwardedProto: true,
-		MaxTrustedHops: 2,
+		Networks:            []string{"10.0.0.0/8", "fd00::/8"},
+		TrustUnixPeer:       true,
+		Headers:             []string{"Forwarded"},
+		TrustForwardedHost:  true,
+		TrustForwardedProto: true,
+		MaxTrustedHops:      2,
 	}),
 )
 ```

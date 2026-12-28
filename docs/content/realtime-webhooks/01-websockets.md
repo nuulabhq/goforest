@@ -71,7 +71,7 @@ The gateway receives an authenticated HTTP request before upgrading. It checks t
 
 ## Negotiate subprotocols and bound fragmented messages
 
-In the checkout after v0.8.0, use gateway options or [WSUpgradeOptions](/reference/forest#WSUpgradeOptions) on a direct `ctx.UpgradeWebSocketWith` call. Upgrades require the standard Go HTTP engine. Use the browser's page origin in the allowlist, including the port for local development.
+In Forest v0.9.0, use gateway options or [WSUpgradeOptions](/reference/forest#WSUpgradeOptions) on a direct `ctx.UpgradeWebSocketWith` call. Upgrades require the standard Go HTTP engine. Use the browser's page origin in the allowlist, including the port for local development.
 
 ```go
 gw := forest.NewWSGateway(

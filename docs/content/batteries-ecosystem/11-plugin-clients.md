@@ -17,10 +17,10 @@ The examples assume the host uses the starter's global `/api` prefix. Use an abs
 
 ## Call a typed action
 
-Use the TypeScript SDK from Forest v0.8.0. Run the following command from the frontend project and copy the descriptor as shown in [the registry guide](/docs/batteries-ecosystem/plugin-registry#call-the-action-from-a-frontend).
+Use the TypeScript SDK from Forest v0.9.0. Run the following command from the frontend project and copy the descriptor as shown in [the registry guide](/docs/batteries-ecosystem/plugin-registry#call-the-action-from-a-frontend).
 
 ```bash
-pnpm add https://github.com/nuulabhq/goforest/releases/download/v0.8.0/forest-sdk-0.1.0-dev.1.tgz
+pnpm add https://github.com/nuulabhq/goforest/releases/download/v0.9.0/forest-sdk-0.1.0-dev.1.tgz
 ```
 
 ```ts
@@ -84,7 +84,7 @@ The [scan tools](/docs/batteries-ecosystem/plugin-security) are read-only. They 
 
 Start with `forest mcp serve --root "$LAB" --read-only`. With `--allow-write`, the operator can permit scaffolding and applying reviewed changes. To use external releases, set `--plugin-registry` and pin the approved versions with `--plugin-trust` using the [registry guide](/docs/batteries-ecosystem/plugin-registry). An agent cannot choose an arbitrary registry URL or supply a trust file. Review the actual source before adding a pin. A matching plan digest prevents stale edits and never replaces review.
 
-Start the server with the v0.8.0 CLI for published modules. When developing against a local SDK, the operator can add `--plugin-sdk-dir /path/to/goforest`. This supplies a local Go module replacement for new plugins and includes the path in host installation previews for projects without a replacement.
+Start the server with the v0.9.0 CLI for published modules. When developing against a local SDK, the operator can add `--plugin-sdk-dir /path/to/goforest`. This supplies a local Go module replacement for new plugins and includes the path in host installation previews for projects without a replacement.
 
 ```bash
 forest mcp serve --root "$LAB" --allow-write

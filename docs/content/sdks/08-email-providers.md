@@ -4,7 +4,7 @@ Send a verification code from a generated shop, then reuse the same mailer for r
 
 ## Connect Resend
 
-Use Forest v0.8.0. Verify a sending domain with [Resend](https://resend.com/docs/api-reference/emails/send-email). Put a sending API key in the server’s secret manager as `RESEND_API_KEY`. Replace the example address with a sender on that domain.
+Use Forest v0.9.0. Verify a sending domain with [Resend](https://resend.com/docs/api-reference/emails/send-email). Put a sending API key in the server’s secret manager as `RESEND_API_KEY`. Replace the example address with a sender on that domain.
 
 ```bash
 export FOREST_MAIL_PROVIDER=resend

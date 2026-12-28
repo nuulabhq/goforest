@@ -74,7 +74,7 @@ Add `WeatherModule("https://weather.example.org/api")` to your app, substituting
 
 This policy allows two attempts of 350 milliseconds plus one wait of 75 milliseconds. A parent deadline can stop it sooner. Forest retries transport failures, read failures, 429 and server errors. Most other non-success statuses immediately return a [StatusError](/reference/httpclient#StatusError). Its text includes the URL and upstream body, so translate it before exposing an error to the caller.
 
-In the checkout after v0.8.0, a positive `httpclient.WithTimeout(d)` replaces the configured timeout for a single call. It can shorten or extend the budget and includes any retries and backoff. An earlier deadline on the caller’s context still wins.
+In Forest v0.9.0, a positive `httpclient.WithTimeout(d)` replaces the configured timeout for a single call. It can shorten or extend the budget and includes any retries and backoff. An earlier deadline on the caller’s context still wins.
 
 The retry setting applies to writes too. Use a separate client with retries disabled for operations where sending the same request twice would be harmful. A receiver that supports [idempotency keys](/docs/reliability-standalone/idempotency) can recognize a repeated submission.
 

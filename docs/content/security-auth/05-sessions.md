@@ -4,10 +4,9 @@ Save a trip draft across browser requests, rotate its cookie when the traveler c
 
 ## Attach typed session middleware
 
-The optional `session` package is available in the checkout after v0.8.0. The browser receives a random 256-bit identifier. The server uses a SHA-256 digest of that identifier to find the state. Build one manager at startup. The example accepts a `session.Store` so you can select the backend independently of your routes.
+Forest v0.9.0 includes the optional `session` package. The browser receives a random 256-bit identifier. The server uses a SHA-256 digest of that identifier to find the state. Build one manager at startup. The example accepts a `session.Store` so you can select the backend independently of your routes.
 
 ```go
-// Requires Forest after v0.8.0.
 package example
 
 import (
@@ -87,7 +86,6 @@ Plain cache stores require strongly consistent reads and a single writer process
 For SQL, create the table once during deployment and connect each replica to that database. Pass the returned store to `NewTripPlanner`.
 
 ```go
-// Requires Forest after v0.8.0.
 package example
 
 import (
@@ -156,7 +154,6 @@ Browser session state holds temporary UI data such as wizard steps or flash noti
 Save this test as `session_flow_test.go` and run `go test -race -v session_flow_test.go`. It runs against an in-memory store with no external services.
 
 ```go
-// Requires Forest after v0.8.0.
 package example_test
 
 import (

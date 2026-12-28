@@ -4,7 +4,7 @@ Check a release before it enters your application, pin its source after review a
 
 ## Start with a local scan
 
-Install the [Forest v0.8.0 CLI](/docs/cli-deployment#1-installing-the-forest-cli). A **plugin** is a Forest package with a manifest and a registration entry point. A **package** can also be an ordinary Go module or JavaScript library. Choose the scan that matches what you will ship.
+Install the [Forest v0.9.0 CLI](/docs/cli-deployment#1-installing-the-forest-cli). A **plugin** is a Forest package with a manifest and a registration entry point. A **package** can also be an ordinary Go module or JavaScript library. Choose the scan that matches what you will ship.
 
 ```bash
 forest plugin scan forest/collections --strict --json

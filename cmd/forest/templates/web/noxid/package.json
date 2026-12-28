@@ -9,7 +9,7 @@
     "dev": "vite"
   },
   "dependencies": {
-    "@forest/sdk": "https://github.com/nuulabhq/goforest/releases/download/v0.8.0/forest-sdk-0.1.0-dev.1.tgz"
+    "@forest/sdk": "https://github.com/nuulabhq/goforest/releases/download/v0.9.0/forest-sdk-0.1.0-dev.1.tgz"
   },
   "devDependencies": {
     "vite": "8.4.6"

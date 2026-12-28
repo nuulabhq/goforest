@@ -4,7 +4,7 @@ Publish a local release of the trails plugin, inspect exactly what will run in a
 
 ## Explore the bundled plugins
 
-Use the [Forest v0.8.0 CLI](/docs/cli-deployment#1-installing-the-forest-cli). These examples work offline without a registry server.
+Use the [Forest v0.9.0 CLI](/docs/cli-deployment#1-installing-the-forest-cli). These examples work offline without a registry server.
 
 ```bash
 forest plugin search
@@ -89,10 +89,10 @@ The installer places the source under `internal/forestplugins/acme/trails/`. It 
 
 ## Call the action from a frontend
 
-From a frontend project with Node 24 or later and pnpm, install the TypeScript SDK from the Forest v0.8.0 release and copy the generated action descriptor into the project's `sdk` directory.
+From a frontend project with Node 24 or later and pnpm, install the TypeScript SDK from the Forest v0.9.0 release and copy the generated action descriptor into the project's `sdk` directory.
 
 ```bash
-pnpm add https://github.com/nuulabhq/goforest/releases/download/v0.8.0/forest-sdk-0.1.0-dev.1.tgz
+pnpm add https://github.com/nuulabhq/goforest/releases/download/v0.9.0/forest-sdk-0.1.0-dev.1.tgz
 mkdir -p sdk
 cp "$LAB/camp/internal/forestplugins/acme/trails/sdk/actions.ts" sdk/
 ```

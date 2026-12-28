@@ -132,7 +132,7 @@ async function run(name, source, check, extra = [], dual = false) {
   execFileSync('go', ['build', '-mod=readonly', '-o', binary, file, ...extra], {
     cwd: root, timeout: 120_000, killSignal: 'SIGKILL', env: { ...process.env, GOWORK: 'off' },
   })
-  const env = dual ? { ...process.env, FOREST_HTTP_MODE: 'auto' } : process.env
+  const env = dual ? { ...process.env, FOREST_HTTP_MODE: 'auto', FOREST_PROFILE: 'auto' } : process.env
   const child = spawn(binary, { cwd: work, env, stdio: ['ignore', 'pipe', 'pipe'] })
   const closed = once(child, 'close')
   let log = ''

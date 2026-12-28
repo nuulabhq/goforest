@@ -4,7 +4,7 @@ Give two park services the same visitor lookup. Write the Go handler once, choos
 
 ## Create the first release
 
-Install Go 1.26 or later and the [Forest v0.8.0 CLI](/docs/cli-deployment#1-installing-the-forest-cli). The CLI generates a standalone module that depends on the published Forest Go module. Keep this terminal open for the [registry walkthrough](/docs/batteries-ecosystem/plugin-registry).
+Install Go 1.26 or later and the [Forest v0.9.0 CLI](/docs/cli-deployment#1-installing-the-forest-cli). The CLI generates a standalone module that depends on the published Forest Go module. Keep this terminal open for the [registry walkthrough](/docs/batteries-ecosystem/plugin-registry).
 
 ```bash
 export LAB="$(mktemp -d)"

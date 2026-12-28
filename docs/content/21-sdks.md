@@ -19,7 +19,7 @@ For an API you wrote by hand, see [connect any frontend](/docs/http-controllers/
 
 ## Generate a client from the shop
 
-Use the [v0.8.0 CLI](/docs/cli-deployment#1-installing-the-forest-cli). Follow [the shop setup](/docs/cli-deployment/generated-apis) through the migration step. From the application directory containing `forest.yaml`, inspect the order fields and preview the TypeScript client.
+Use the [v0.9.0 CLI](/docs/cli-deployment#1-installing-the-forest-cli). Follow [the shop setup](/docs/cli-deployment/generated-apis) through the migration step. From the application directory containing `forest.yaml`, inspect the order fields and preview the TypeScript client.
 
 ```bash
 forest sdk inspect --model Order --json

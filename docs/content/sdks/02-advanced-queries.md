@@ -1,6 +1,6 @@
 # Filter orders, load relations and retry writes
 
-Build on the shop from the generated API guide. Use Forest v0.8.0, run the server as an admin for tenant `north` and keep the bearer token in `FOREST_API_TOKEN`. The examples use the same two models from that guide, `Customer` and `Order`.
+Build on the shop from the generated API guide. Use Forest v0.9.0, run the server as an admin for tenant `north` and keep the bearer token in `FOREST_API_TOKEN`. The examples use the same two models from that guide, `Customer` and `Order`.
 
 ## Find orders in a price range
 

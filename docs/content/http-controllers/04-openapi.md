@@ -121,7 +121,7 @@ The same distinction applies to `Security`. A declared security scheme describes
 
 ## Share a reviewable artifact
 
-The checkout adds a unique route name as `operationId`. For handlers sharing the same HTTP method and path, OpenAPI permits one operation. Forest uses the first registration for shared fields, combines the media types and keeps each complete contract in `x-forest-variants`. Check each variant's `security` and `x-forest-constraints` when building a client. The explorer displays each variant separately. Describe runtime status or media overrides with a typed response if the generated contract needs to express them.
+Forest v0.9.0 uses a unique route name as `operationId`. For handlers sharing the same HTTP method and path, OpenAPI permits one operation. Forest uses the first registration for shared fields, combines the media types and keeps each complete contract in `x-forest-variants`. Check each variant's `security` and `x-forest-constraints` when building a client. The explorer displays each variant separately. Describe runtime status or media overrides with a typed response if the generated contract needs to express them.
 
 After `app.Init(ctx)` succeeds, [App.OpenAPISpec](/reference/forest#App.OpenAPISpec) returns the assembled specification. You can serialize it during a build or fetch the public path from a running test deployment. Compare removed paths, new required fields and narrower accepted ranges before merging a change.
 

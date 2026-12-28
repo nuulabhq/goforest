@@ -95,7 +95,7 @@ Zero values in these Forest fields leave the parsed pool configuration in force.
 
 ## Prepare for a burst
 
-In the checkout after v0.8.0, set `MinIdleConns` to ask pgx to maintain idle capacity within your connection budget. `MinConns` counts both busy and idle connections. Both targets can dip while the pool replenishes. If the first requests after a rollout cannot afford a new connection, set `WaitForMinConns: true`. Startup then waits for the larger of the two minimums. Bound it with a deadline and leave room for both versions during a rollout. The default startup check is a single ping.
+In Forest v0.9.0, set `MinIdleConns` to ask pgx to maintain idle capacity within your connection budget. `MinConns` counts both busy and idle connections. Both targets can dip while the pool replenishes. If the first requests after a rollout cannot afford a new connection, set `WaitForMinConns: true`. Startup then waits for the larger of the two minimums. Bound it with a deadline and leave room for both versions during a rollout. The default startup check is a single ping.
 
 For example, try `MaxConns: 8, MinIdleConns: 2, WaitForMinConns: true` in `OpenData`. If many connections open at once, a `MaxConnLifetimeJitter` of one minute spreads their retirement across the minute after their configured lifetime. These settings change when connections open and close. For writes, also time the commit and check disk and lock waits. Increasing the pool size can increase contention.
 
@@ -103,10 +103,9 @@ Two settings help when a quiet period precedes a burst. `HealthCheckPeriod` sets
 
 ## Pipeline concurrent single-row reads
 
-When many callers run the same indexed read with different keys, try [db.NewLookup](/reference/db#NewLookup) from the checkout after v0.8.0. It sends ready queries together without waiting to fill a batch. Each call executes its own statement and waits for its own PostgreSQL synchronization point. Equal keys still perform separate reads. No result cache or shared transaction is involved.
+When many callers run the same indexed read with different keys, try [db.NewLookup](/reference/db#NewLookup) in Forest v0.9.0. It sends ready queries together without waiting to fill a batch. Each call executes its own statement and waits for its own PostgreSQL synchronization point. Equal keys still perform separate reads. No result cache or shared transaction is involved.
 
 ```go
-// Requires Forest after v0.8.0.
 package example
 
 import (

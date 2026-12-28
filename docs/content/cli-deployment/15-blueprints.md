@@ -2,7 +2,7 @@
 
 Use a blueprint when several tables, API routes and tests need to change together. Forest reads one versioned YAML or JSON document. The CLI and MCP server use the same Go code to validate it, calculate changes and generate files.
 
-Install the [v0.8.0 CLI](/docs/cli-deployment#1-installing-the-forest-cli) with Go 1.26 or later. Start outside the Forest repository in a POSIX shell.
+Install the [v0.9.0 CLI](/docs/cli-deployment#1-installing-the-forest-cli) with Go 1.26 or later. Start outside the Forest repository in a POSIX shell.
 
 ```bash
 mkdir shop
@@ -96,7 +96,7 @@ forest build --all --verify
 forest build status
 ```
 
-The preview lists affected paths, the number of readable and writable models, and the migration SQL. `--verify` runs Go tests, which can execute project code and update module files. Use it only in trusted projects. The v0.8.0 CLI pins the matching Forest release in a new module. For local development against another revision, pass `--forest-dir /path/to/goforest` to the preview and build. That adds a machine-specific `replace` directive to `go.mod`.
+The preview lists affected paths, the number of readable and writable models, and the migration SQL. `--verify` runs Go tests, which can execute project code and update module files. Use it only in trusted projects. The v0.9.0 CLI pins the matching Forest release in a new module. For local development against another revision, pass `--forest-dir /path/to/goforest` to the preview and build. That adds a machine-specific `replace` directive to `go.mod`.
 
 After a successful build, status should show zero new statements and no file changes. Read `forest/migrations/000001.sql` before applying it to a new development database. Set a development-only bearer token in `FOREST_API_TOKEN` before starting the service.
 
