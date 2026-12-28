@@ -1,6 +1,8 @@
 package forest_test
 
 import (
+	"math"
+	"net/http"
 	"runtime/debug"
 	"runtime/metrics"
 	"testing"
@@ -137,6 +139,22 @@ func TestPerformanceMixedListeners(t *testing.T) {
 	}
 }
 
+func TestPerformanceRejectsGCOverflow(t *testing.T) {
+	if math.MaxInt == math.MaxInt32 {
+		t.Skip("GCPercent already fits in int32")
+	}
+	percent := math.MaxInt32
+	percent++
+	app := forest.New(nil, forest.WithPerformance(forest.PerformanceConfig{GCPercent: percent}))
+	if err := app.Init(t.Context()); err == nil {
+		t.Fatal("accepted overflowing GCPercent at application startup")
+	}
+	engine := fastengine.Engine{GCPercent: percent}
+	if _, err := engine.NewServer(forest.HTTPServerConfig{Handler: http.NotFoundHandler()}); err == nil {
+		t.Fatal("accepted overflowing GCPercent at engine startup")
+	}
+}
+
 func TestPerformanceValidation(t *testing.T) {
 	setPerformanceRuntime(t, 175, 512<<20)
 	for _, cfg := range []forest.PerformanceConfig{{Profile: "unknown"}, {MemoryLimit: -1}} {
@@ -146,4 +164,51 @@ func TestPerformanceValidation(t *testing.T) {
 		}
 		checkPerformanceRuntime(t, 175, 512<<20)
 	}
+}
+
+func TestAutoProfileResolvesFastListenerDefaults(t *testing.T) {
+	const limit = 512 << 20
+	for _, order := range [][2]int{{100, 0}, {0, 100}} {
+		setPerformanceRuntime(t, 175, limit)
+		app := forest.New(nil, forest.WithLogger(discardLogger()))
+		ls := startModes(t, app, forest.ListenerConfig{Engine: &fastengine.Engine{GCPercent: order[0]}}, forest.ListenerConfig{Engine: &fastengine.Engine{GCPercent: order[1]}})
+		// Both listeners must see a single target even before their first request.
+		checkPerformanceRuntime(t, 100, limit)
+		for _, ln := range ls {
+			modeRequest(t, ln, "GET", "/health", 200)
+			checkPerformanceRuntime(t, 100, limit)
+		}
+	}
+}
+
+func TestPerformanceConflictingListeners(t *testing.T) {
+	const limit = 512 << 20
+	setPerformanceRuntime(t, 175, limit)
+	listeners := []forest.ListenerConfig{
+		{Addr: "127.0.0.1:0", Engine: &fastengine.Engine{GCPercent: 100}},
+		{Addr: "127.0.0.1:0", Engine: &fastengine.Engine{GCPercent: 300}},
+	}
+	app := forest.New(nil)
+	if h, err := app.Start(t.Context(), listeners...); err == nil {
+		h.Shutdown(t.Context())
+		t.Fatal("accepted conflicting process-wide settings")
+	}
+	checkPerformanceRuntime(t, 175, limit)
+	startModes(t, forest.New(nil, forest.WithPerformance(forest.PerformanceConfig{Profile: forest.ProfileBalanced, DisableAutoMemoryLimit: true})), listeners...)
+	checkPerformanceRuntime(t, 400, limit)
+	t.Setenv("GOGC", "400")
+	startModes(t, app, listeners...)
+	checkPerformanceRuntime(t, 400, limit)
+}
+
+func TestAutoPerformanceIgnoresUnusedFastEngine(t *testing.T) {
+	const limit = 512 << 20
+	setPerformanceRuntime(t, 100, limit)
+	app := forest.New(nil, forest.WithHTTPMode("", &fastengine.Engine{GCPercent: 200}))
+	app.Router().GET("/stream", func(c *forest.Ctx) error { return c.Text(200, "stream") })
+	ln := startModes(t, app, forest.ListenerConfig{})[0]
+	if ln.Engine != "net/http" {
+		t.Fatalf("unexpected engine %s", ln.Engine)
+	}
+	checkPerformanceRuntime(t, 100, limit)
 }

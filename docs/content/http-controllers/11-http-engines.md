@@ -230,19 +230,21 @@ FOREST_PROFILE=auto ./ranger-api
 
 The app reads `FOREST_PROFILE` explicitly. You can pass `forest.ProfileThroughput` directly in code instead. Unknown names and negative memory limits fail initialization. An empty profile with a memory budget keeps automatic GC selection.
 
-Forest applies overrides once, after managed listeners are ready. They stay in effect after shutdown. Use one policy per process. Constructing the app or calling `ServeHTTP` directly leaves Go’s settings alone.
+Forest applies overrides once, after managed listeners are ready. They stay in effect after shutdown. Use one policy per process. In `auto`, a positive engine `GCPercent` takes priority over an implicit engine default, regardless of listener order. Conflicting positive values fail startup unless you set a single target with the application profile, the application’s `GCPercent` or `GOGC`. Engines that fall back to the standard server contribute no settings.
 
-- A positive `GCPercent` overrides the profile. A negative value keeps the current target. An explicit `GOGC` takes precedence over both.
+Constructing the app or calling `ServeHTTP` directly leaves Go’s settings alone.
+
+- A positive `GCPercent` overrides the profile. Values above 2,147,483,647 fail startup because the Go runtime stores this setting as a signed 32-bit integer. A negative value keeps the current target. An explicit `GOGC` takes precedence over both.
 - `MemoryLimit` is a soft target in bytes. Forest preserves a tighter existing runtime limit. It also caps an explicit budget at 90% of the detected Linux cgroup limit unless you set `DisableAutoMemoryLimit: true`. An explicit `GOMEMLIMIT` takes precedence.
 
 ### Check the automatic memory limit
 
 On Linux Forest reads the current cgroup and its visible parents. It uses **90% of the smallest finite hard limit** it finds in `memory.max` (v2) or `memory.limit_in_bytes` (v1). If no limit is readable, the group is unlimited or the process runs outside Linux, Forest skips the cgroup cap. Restart the process after changing the container limit to pick up the new value.
 
-For a 768 MiB container the automatic target is about 691.2 MiB. When the fast engine applies its own automatic limit, look for both values in bytes in its startup log.
+For a 768 MiB container the automatic target is about 691.2 MiB. When Forest applies the automatic limit for a managed listener, look for both values in bytes in its startup log.
 
 ```text
-fastengine: Go memory limit set memory_limit_bytes=724775731 cgroup_limit_bytes=805306368
+forest: Go memory limit set memory_limit_bytes=724775731 cgroup_limit_bytes=805306368
 ```
 
 [Go’s memory limit](https://go.dev/doc/gc-guide#Memory_limit) is a soft target for memory the runtime manages. The collector can exceed it, especially when most of the heap is still in use. Native allocations, external memory mappings and other processes sharing the container need their own room. The kernel can still kill a process under memory pressure.

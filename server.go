@@ -471,6 +471,14 @@ func (a *App) Start(ctx context.Context, listeners ...ListenerConfig) (*ServerHa
 		return nil, err
 	}
 
+	for i := range prepared {
+		prepared[i].selectRoutes(a.tree)
+	}
+	policy, err := a.performance.resolve(prepared)
+	if err != nil {
+		return nil, err
+	}
+
 	// Bind all non-supplied listeners before claiming httpRun so bind failures
 	// leave the app retryable and never leave partial listeners dangling.
 	endpoints := make([]*managedEndpoint, 0, len(prepared))
@@ -482,7 +490,6 @@ func (a *App) Start(ctx context.Context, listeners ...ListenerConfig) (*ServerHa
 		}
 	}
 	for _, p := range prepared {
-		p.selectRoutes(a.tree)
 		ep, err := bindListener(ctx, p)
 		if err != nil {
 			closeOpened()
@@ -579,9 +586,7 @@ func (a *App) Start(ctx context.Context, listeners ...ListenerConfig) (*ServerHa
 	run.serversReady = true
 	a.mu.Unlock()
 
-	if a.performance != (PerformanceConfig{}) {
-		a.performance.apply(a.logger)
-	}
+	policy.Apply(a.logger, "forest")
 	infos := buildListenerInfos(endpoints)
 	h := &ServerHandle{
 		app:       a,

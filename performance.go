@@ -2,7 +2,7 @@ package forest
 
 import (
 	"fmt"
-	"log/slog"
+	"os"
 
 	"github.com/nuulabhq/goforest/internal/gctune"
 )
@@ -58,22 +58,54 @@ func (c PerformanceConfig) validate() error {
 	if c.MemoryLimit < 0 {
 		return fmt.Errorf("forest: performance memory limit cannot be negative")
 	}
-	return nil
+	return gctune.CheckPercent(c.GCPercent)
 }
 
-func (c PerformanceConfig) apply(logger *slog.Logger) {
-	percent := c.GCPercent
-	if percent == 0 {
+// Engines can supply startup defaults without the framework importing them.
+type engineRuntimeSettings interface {
+	HTTPRuntimeSettings() (gcPercent int, disableAutoMemoryLimit bool)
+}
+
+// Resolve after route selection. A fast engine that fell back to net/http
+// must not tune the process. No listener goroutine owns shared settings.
+func (c PerformanceConfig) resolve(listeners []preparedListener) (gctune.Config, error) {
+	policy := gctune.Config{
+		GCPercent: c.GCPercent, MemoryLimit: c.MemoryLimit,
+		DisableAutoMemoryLimit: c.DisableAutoMemoryLimit || c == (PerformanceConfig{}),
+	}
+	if policy.GCPercent == 0 {
 		switch c.Profile {
 		case ProfileMemory:
-			percent = 100
-		case ProfileThroughput:
-			percent = 1600
+			policy.GCPercent = 100
 		case ProfileBalanced:
-			percent = 400
-		default:
-			percent = -1 // A budget alone leaves GC tuning to the selected engine.
+			policy.GCPercent = 400
+		case ProfileThroughput:
+			policy.GCPercent = 1600
 		}
 	}
-	gctune.Config{GCPercent: percent, MemoryLimit: c.MemoryLimit, DisableAutoMemoryLimit: c.DisableAutoMemoryLimit}.Apply(logger, "forest")
+	if policy.GCPercent != 0 {
+		return policy, nil
+	}
+
+	// A listener that opts out doesn't prevent another from opting in.
+	// An explicit percentage wins over an implicit engine default.
+	policy.GCPercent = -1
+	for _, p := range listeners {
+		e, ok := p.engine.(engineRuntimeSettings)
+		if !ok {
+			continue
+		}
+		percent, disableLimit := e.HTTPRuntimeSettings()
+		if err := gctune.CheckPercent(percent); err != nil {
+			return gctune.Config{}, err
+		}
+		if !disableLimit && !c.DisableAutoMemoryLimit {
+			policy.DisableAutoMemoryLimit = false
+		}
+		if percent > 0 && policy.GCPercent > 0 && policy.GCPercent != percent && os.Getenv("GOGC") == "" {
+			return gctune.Config{}, fmt.Errorf("forest: conflicting listener GC percentages %d and %d, set one application target with WithPerformance", policy.GCPercent, percent)
+		}
+		policy.GCPercent = max(percent, policy.GCPercent)
+	}
+	return policy, nil
 }

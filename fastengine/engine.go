@@ -71,6 +71,12 @@ type Engine struct {
 // New returns an engine for forest.WithHTTPEngine(fastengine.New()).
 func New() *Engine { return &Engine{} }
 
+// HTTPRuntimeSettings lets Forest resolve a single policy for all active
+// listeners before any start serving. It does not change the Go runtime.
+func (e Engine) HTTPRuntimeSettings() (gcPercent int, disableAutoMemoryLimit bool) {
+	return e.GCPercent, e.DisableAutoMemoryLimit
+}
+
 // NewServer creates one managed server. Forest's read timeout applies to the
 // entire request, including its body, since dispatch starts after buffering.
 func (e Engine) NewServer(cfg forest.HTTPServerConfig) (forest.HTTPServer, error) {
@@ -85,10 +91,11 @@ func (e Engine) NewServer(cfg forest.HTTPServerConfig) (forest.HTTPServer, error
 	if e.MaxActiveHandlers == 0 && e.QueueTimeout > 0 {
 		return nil, errors.New("fastengine: QueueTimeout requires MaxActiveHandlers")
 	}
-	if cfg.GCPercentManaged {
-		e.GCPercent = -1
+	if err := gctune.CheckPercent(e.GCPercent); err != nil {
+		return nil, err
 	}
-	if cfg.MemoryLimitManaged {
+	if cfg.RuntimeManaged {
+		e.GCPercent = -1
 		e.DisableAutoMemoryLimit = true
 	}
 	if e.MaxRequestBodySize == 0 {

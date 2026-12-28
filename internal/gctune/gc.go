@@ -2,6 +2,7 @@
 package gctune
 
 import (
+	"fmt"
 	"log/slog"
 	"math"
 	"os"
@@ -21,11 +22,23 @@ type Config struct {
 	DisableAutoMemoryLimit bool
 }
 
+// CheckPercent prevents a positive override from wrapping to a negative
+// int32 in debug.SetGCPercent, which would disable percentage-based GC.
+func CheckPercent(percent int) error {
+	if percent > math.MaxInt32 {
+		return fmt.Errorf("forest: GCPercent must not exceed %d", math.MaxInt32)
+	}
+	return nil
+}
+
 // Concurrent listeners share one runtime. Set the memory limit before raising
 // GOGC. Keep user-supplied logging callbacks outside the critical section.
 var mu sync.Mutex
 
 func (c Config) Apply(log *slog.Logger, source string) {
+	if c.GCPercent < 0 && c.DisableAutoMemoryLimit && c.MemoryLimit == 0 {
+		return
+	}
 	mu.Lock()
 	container, target := c.tuneMemoryLimit(ContainerMemoryLimit)
 	percent := tuneGC(c.GCPercent)
