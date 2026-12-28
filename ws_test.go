@@ -638,7 +638,9 @@ func TestWSGatewayShutdownDrainsClientsAndRejectsNewConnections(t *testing.T) {
 	connected := make(chan struct{}, 2)
 
 	gw := forest.NewWSGateway(
-		forest.WithWSHeartbeat(50*time.Millisecond, 150*time.Millisecond),
+		// Keep a heartbeat running, but leave the two writers idle for the
+		// graceful-close assertion. A blocked writer is tested separately.
+		forest.WithWSHeartbeat(time.Minute, 2*time.Minute),
 		forest.WithWSOnConnect(func(*forest.WSClient) {
 			connected <- struct{}{}
 		}),
@@ -648,6 +650,12 @@ func TestWSGatewayShutdownDrainsClientsAndRejectsNewConnections(t *testing.T) {
 	)
 	forest.OnTyped(gw, "ping", func(_ *forest.WSClient, req map[string]string) (any, error) {
 		return req, nil
+	})
+
+	idle := make(chan struct{})
+	gw.On("barrier", func(*forest.WSClient, forest.WSMessage) (any, error) {
+		close(idle)
+		return nil, nil
 	})
 
 	srv := newWSAppServer(t, func(r *forest.Router) {
@@ -684,6 +692,18 @@ func TestWSGatewayShutdownDrainsClientsAndRejectsNewConnections(t *testing.T) {
 		t.Fatalf("wsjson.Read: rep=%+v err=%v", rep, err)
 	}
 
+	// Receiving the ack does not guarantee that the server has returned
+	// from Write and released its lock. Dispatch the next message without
+	// requesting an ack so shutdown cannot race the previous write.
+	if err := wsjson.Write(ctx, c1, forest.WSMessage{Event: "barrier"}); err != nil {
+		t.Fatal(err)
+	}
+	select {
+	case <-idle:
+	case <-ctx.Done():
+		t.Fatal(ctx.Err())
+	}
+
 	// Shutdown gateway and verify active connections receive GoingAway and drain cleanly.
 	if err := gw.Shutdown(ctx); err != nil {
 		t.Fatalf("gw.Shutdown: %v", err)
@@ -692,9 +712,11 @@ func TestWSGatewayShutdownDrainsClientsAndRejectsNewConnections(t *testing.T) {
 		t.Fatalf("expected 2 disconnects and 0 remaining clients, got disconnects=%d count=%d", disconnects.Load(), gw.Count())
 	}
 
-	_, _, err1 := c1.Read(ctx)
-	if websocket.CloseStatus(err1) != websocket.StatusGoingAway {
-		t.Fatalf("expected StatusGoingAway on c1, got status=%v err=%v", websocket.CloseStatus(err1), err1)
+	for i, c := range []*websocket.Conn{c1, c2} {
+		_, _, err := c.Read(ctx)
+		if websocket.CloseStatus(err) != websocket.StatusGoingAway {
+			t.Fatalf("expected StatusGoingAway on c%d, got status=%v err=%v", i+1, websocket.CloseStatus(err), err)
+		}
 	}
 
 	// Subsequent upgrades are rejected with 503 Service Unavailable.

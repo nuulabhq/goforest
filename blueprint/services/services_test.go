@@ -1,6 +1,7 @@
 package services
 
 import (
+	"bufio"
 	"bytes"
 	"context"
 	"encoding/json"
@@ -432,6 +433,27 @@ func TestSignOutStopsStreamAndPendingRefresh(t *testing.T) {
 	if resp.StatusCode != 200 {
 		t.Fatal(resp.StatusCode)
 	}
+	// SSE flushes HTTP headers before revalidating the session. Wait for the
+	// actual reset event so this tests revocation of an established stream.
+	stream := bufio.NewReader(resp.Body)
+	var initial Event
+	for {
+		line, err := stream.ReadString('\n')
+		if err != nil {
+			t.Fatal("waiting for initial event:", err)
+		}
+		if line == "\n" {
+			break
+		}
+		if data, ok := strings.CutPrefix(line, "data: "); ok {
+			if err := json.Unmarshal([]byte(data), &initial); err != nil {
+				t.Fatal(err)
+			}
+		}
+	}
+	if initial.Event != "reset" {
+		t.Fatalf("first event = %q, want reset", initial.Event)
+	}
 	body := fmt.Sprintf("{\"refresh_token\":%q}", sess.RefreshToken)
 	result := make(chan int, 1)
 	go func() { result <- invoke(app, "POST", "/auth/refresh", "", body).Code }()
@@ -446,9 +468,9 @@ func TestSignOutStopsStreamAndPendingRefresh(t *testing.T) {
 	if status := <-result; status != 401 {
 		t.Fatal("sign out raced refresh", status)
 	}
-	events, err := io.ReadAll(resp.Body)
-	if err != nil || !bytes.Contains(events, []byte("reset")) {
-		t.Fatal("expected initial reset and closed stream", err)
+	events, err := io.ReadAll(stream)
+	if err != nil || len(events) != 0 {
+		t.Fatalf("expected stream to close without further events, got %d bytes, err=%v", len(events), err)
 	}
 	do(t, app, "GET", "/auth/user", sess.AccessToken, "", 401)
 }
